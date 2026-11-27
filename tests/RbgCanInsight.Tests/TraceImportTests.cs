@@ -220,7 +220,8 @@ public sealed class TraceImportTests
         var source = new[]
         {
             new CanFrame(0, 0x123, Enumerable.Range(0, 20).Select(i => (byte)i).ToArray(),
-                1_000_000, CanFrameFlags.FlexibleDataRate | CanFrameFlags.BitRateSwitch),
+                1_000_000, CanFrameFlags.FlexibleDataRate | CanFrameFlags.BitRateSwitch |
+                    CanFrameFlags.CanFdErrorStateKnown),
             new CanFrame(1, 0x456, [], 2_000_000, CanFrameFlags.Remote),
             new CanFrame(2, 0x123, [0xDE, 0xAD], 3_000_000, CanFrameFlags.Error)
         };
@@ -240,6 +241,7 @@ public sealed class TraceImportTests
             Assert.Equal(20, imported[0].DataLength);
             Assert.True(imported[0].Flags.HasFlag(CanFrameFlags.FlexibleDataRate));
             Assert.True(imported[0].Flags.HasFlag(CanFrameFlags.BitRateSwitch));
+            Assert.False(imported[0].IsCanFdErrorPassive);
             Assert.True(imported[1].Flags.HasFlag(CanFrameFlags.Remote));
             Assert.True(imported[2].IsError);
             Assert.Equal(0x123u, imported[2].Identifier);
@@ -316,7 +318,8 @@ public sealed class TraceImportTests
         {
             new(0, 0x1A0, [0x11, 0x22, 0x33], 1_500_000, CanFrameFlags.None, 1),
             new(1, 0x18FEF100, [0xAA], 2_500_000, CanFrameFlags.Extended, 2),
-            new(0, 0x200, Enumerable.Range(0, 20).Select(i => (byte)i).ToArray(), 3_500_000, CanFrameFlags.FlexibleDataRate, 3)
+            new(0, 0x200, Enumerable.Range(0, 20).Select(i => (byte)i).ToArray(), 3_500_000,
+                CanFrameFlags.FlexibleDataRate | CanFrameFlags.CanFdErrorStateKnown | CanFrameFlags.CanFdErrorPassive, 3)
         };
         var path = Path.Combine(Path.GetTempPath(), $"rbg-test-{Guid.NewGuid():N}.blf");
         try
@@ -342,6 +345,7 @@ public sealed class TraceImportTests
             Assert.Equal(source[2].Identifier, frames[2].Identifier);
             Assert.Equal(source[2].GetPayload(), frames[2].GetPayload());
             Assert.True(frames[2].Flags.HasFlag(CanFrameFlags.FlexibleDataRate));
+            Assert.True(frames[2].IsCanFdErrorPassive);
         }
         finally
         {

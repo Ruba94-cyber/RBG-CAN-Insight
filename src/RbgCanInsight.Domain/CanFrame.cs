@@ -13,7 +13,11 @@ public enum CanFrameFlags : byte
     BitRateSwitch = 16,
     /// <summary>Frame was transmitted by the logging node (Tx). Absent = received (Rx) or direction unknown.
     /// Uses a spare bit of the existing flag byte: no size change and no extra per-frame work.</summary>
-    Transmit = 32
+    Transmit = 32,
+    /// <summary>The CAN-FD ESI bit is present in the source format. Without this bit, ESI is unknown.</summary>
+    CanFdErrorStateKnown = 64,
+    /// <summary>ESI is 1, meaning the transmitting node reported Error Passive. Requires CanFdErrorStateKnown.</summary>
+    CanFdErrorPassive = 128
 }
 
 /// <summary>
@@ -68,6 +72,12 @@ public readonly record struct CanFrame
         {
             throw new ArgumentException("A data frame's declared byte length must equal its actual payload.");
         }
+        if (flags.HasFlag(CanFrameFlags.CanFdErrorStateKnown) &&
+            !flags.HasFlag(CanFrameFlags.FlexibleDataRate))
+            throw new ArgumentException("CAN-FD ESI is only valid on a CAN-FD frame.", nameof(flags));
+        if (flags.HasFlag(CanFrameFlags.CanFdErrorPassive) &&
+            !flags.HasFlag(CanFrameFlags.CanFdErrorStateKnown))
+            throw new ArgumentException("A passive ESI value must be marked known.", nameof(flags));
 
         Span<byte> storage = stackalloc byte[64];
         storage.Clear(); // Stable equality: unused payload bytes must never contain stack garbage.
@@ -103,6 +113,12 @@ public readonly record struct CanFrame
     public bool IsError => Flags.HasFlag(CanFrameFlags.Error);
     /// <summary>True for a frame the log marks as transmitted (Tx). Rx and "unknown" both read false.</summary>
     public bool IsTransmit => Flags.HasFlag(CanFrameFlags.Transmit);
+    /// <summary>True when the CAN-FD ESI bit was available in the input.</summary>
+    public bool HasCanFdErrorState => Flags.HasFlag(CanFrameFlags.CanFdErrorStateKnown);
+    /// <summary>Null when ESI was unavailable; otherwise true means the sender reported Error Passive.</summary>
+    public bool? IsCanFdErrorPassive => HasCanFdErrorState
+        ? Flags.HasFlag(CanFrameFlags.CanFdErrorPassive)
+        : null;
 
     public void CopyPayloadTo(Span<byte> destination)
     {

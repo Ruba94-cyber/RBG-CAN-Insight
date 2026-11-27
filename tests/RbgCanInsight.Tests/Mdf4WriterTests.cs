@@ -31,10 +31,11 @@ public sealed class Mdf4WriterTests
                 new CanFrame(1, 0x18FEF100, [9, 8, 7, 6, 5, 4, 3, 2], 2_000_001, CanFrameFlags.Extended),
                 new CanFrame(2, 0x1FFFFFFF, [], 3_123_456_789, CanFrameFlags.Extended),
                 new CanFrame(0, 0x7FF, new byte[12], 4_000_000_001,
-                    CanFrameFlags.FlexibleDataRate | CanFrameFlags.BitRateSwitch),
-                new CanFrame(3, 0x456, [0xAA, 0xBB], 5_000_000_000, CanFrameFlags.FlexibleDataRate),
+                    CanFrameFlags.FlexibleDataRate | CanFrameFlags.BitRateSwitch | CanFrameFlags.CanFdErrorStateKnown),
+                new CanFrame(3, 0x456, [0xAA, 0xBB], 5_000_000_000,
+                    CanFrameFlags.FlexibleDataRate | CanFrameFlags.CanFdErrorStateKnown | CanFrameFlags.CanFdErrorPassive),
                 new CanFrame(0, 0x1ABCDE0, Enumerable.Range(0, 64).Select(i => (byte)i).ToArray(),
-                    123_456_789_123, CanFrameFlags.Extended | CanFrameFlags.FlexibleDataRate),
+                    123_456_789_123, CanFrameFlags.Extended | CanFrameFlags.FlexibleDataRate | CanFrameFlags.CanFdErrorStateKnown),
                 new CanFrame(0, 0x100, [0xFF], 0, CanFrameFlags.None),
             };
             var result = await Mdf4Writer.WriteAsync(path, input);
@@ -54,6 +55,29 @@ public sealed class Mdf4WriterTests
                 // truncates back to the exact nanosecond, so values below ~104 days are exact.
                 Assert.Equal(expected[i].TimestampNanoseconds, output[i].TimestampNanoseconds);
             }
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public async Task SkipsAndReportsFdFramesWithUnknownEsiWhilePreservingKnownEsi()
+    {
+        var path = TempPath();
+        try
+        {
+            var active = new CanFrame(0, 0x120, new byte[12], 100,
+                CanFrameFlags.FlexibleDataRate | CanFrameFlags.CanFdErrorStateKnown);
+            var unknown = new CanFrame(0, 0x121, new byte[12], 200, CanFrameFlags.FlexibleDataRate);
+            var passive = new CanFrame(0, 0x122, new byte[12], 300,
+                CanFrameFlags.FlexibleDataRate | CanFrameFlags.CanFdErrorStateKnown | CanFrameFlags.CanFdErrorPassive);
+
+            var result = await Mdf4Writer.WriteAsync(path, [active, unknown, passive]);
+            Assert.Equal(2, result.FramesWritten);
+            Assert.Equal(1, result.UnknownEsiFramesSkipped);
+            Assert.Equal(1, result.FramesSkipped);
+
+            var output = await Import(path);
+            Assert.Equal(new bool?[] { false, true }, output.Select(frame => frame.IsCanFdErrorPassive).ToArray());
         }
         finally { File.Delete(path); }
     }

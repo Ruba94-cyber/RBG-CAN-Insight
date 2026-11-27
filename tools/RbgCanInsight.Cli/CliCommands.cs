@@ -19,11 +19,11 @@ public static partial class CliCommands
     public const string UsageText =
         """
         Usage: rbgcan <command> [arguments]
-          convert <in> <out>                         convert any importable trace (asc/blf/trc/csv/log/mf4/pcap/pcapng) to .asc/.csv/.blf/.trc/.mf4 (by extension of <out>)
+          convert <in> <out> [--assume-esi-active]   convert traces; the option explicitly writes unknown BLF ESI as Error Active
           info <trace> [--dbc a.dbc ...]             frame counts per channel, id count, time range, DBC coverage
-          merge <out> <in1> <in2> ...                time-merge traces (channels are offset per input so they do not collide)
-          cut <in> <out> --from <sec> --to <sec>     keep frames with from <= t < to, seconds relative to the first frame
-          shift <in> <out> --seconds <x>             shift all timestamps by x seconds (result must stay >= 0)
+          merge <out> <in1> <in2> ... [--assume-esi-active] time-merge traces (channels are offset per input)
+          cut <in> <out> --from <sec> --to <sec> [--assume-esi-active] keep frames with from <= t < to
+          shift <in> <out> --seconds <x> [--assume-esi-active] shift all timestamps; result must stay >= 0
           export-signals <trace> <dbc> <out.csv> [--signals A,B]   decoded physical values as CSV
           report j1939 <trace> <out.csv>             J1939 transport (BAM/RTS-CTS) reassembly, DM1/DM2 and address claims
           report xcp <trace> <out.csv> [--cmd-id <hex> --res-id <hex> [--protocol xcp|ccp] [--daq-ids <hex,hex>] [--channel <n>] [--extended true] [--timeout-ms <n>]] [--a2l <file.a2l>]
@@ -105,9 +105,9 @@ public static partial class CliCommands
 
     private static async Task ConvertAsync(string[] a, TextWriter o, TextWriter e, CancellationToken ct)
     {
-        var (pos, _) = Parse(a, 2, 2, []);
+        var (pos, opts) = Parse(a, 2, 2, ["--assume-esi-active"], flags: ["--assume-esi-active"]);
         var frames = await LoadAsync(pos[0], ct);
-        await WriteAsync(pos[1], frames, ct, e);
+        await WriteAsync(pos[1], frames, ct, e, ResolveEsiPolicy(pos[1], opts));
         await o.WriteLineAsync($"Converted {frames.Count} frames to {Path.GetFileName(pos[1])}.");
     }
 
@@ -143,7 +143,7 @@ public static partial class CliCommands
 
     private static async Task MergeAsync(string[] a, TextWriter o, TextWriter e, CancellationToken ct)
     {
-        var (pos, _) = Parse(a, 3, int.MaxValue, []);
+        var (pos, opts) = Parse(a, 3, int.MaxValue, ["--assume-esi-active"], flags: ["--assume-esi-active"]);
         var sources = new List<IReadOnlyList<CanFrame>>();
         var offsets = new List<int>();
         var next = 0;
@@ -155,28 +155,28 @@ public static partial class CliCommands
             next += frames.Count == 0 ? 0 : frames.Max(f => f.Channel) + 1;
         }
         var merged = TraceTools.Merge(sources, offsets);
-        await WriteAsync(pos[0], merged, ct, e);
+        await WriteAsync(pos[0], merged, ct, e, ResolveEsiPolicy(pos[0], opts));
         await o.WriteLineAsync($"Merged {sources.Count} traces into {merged.Count} frames.");
     }
 
     private static async Task CutAsync(string[] a, TextWriter o, TextWriter e, CancellationToken ct)
     {
-        var (pos, opts) = Parse(a, 2, 2, ["--from", "--to"]);
+        var (pos, opts) = Parse(a, 2, 2, ["--from", "--to", "--assume-esi-active"], flags: ["--assume-esi-active"]);
         var from = ParseSeconds(Required(opts, "--from"), "--from");
         var to = ParseSeconds(Required(opts, "--to"), "--to");
         var frames = await LoadAsync(pos[0], ct);
         var origin = frames.Count == 0 ? 0 : frames.Min(f => f.TimestampNanoseconds);
         var cut = TraceTools.Cut(frames, checked(origin + from), checked(origin + to));
-        await WriteAsync(pos[1], cut, ct, e);
+        await WriteAsync(pos[1], cut, ct, e, ResolveEsiPolicy(pos[1], opts));
         await o.WriteLineAsync($"Kept {cut.Count} of {frames.Count} frames.");
     }
 
     private static async Task ShiftAsync(string[] a, TextWriter o, TextWriter e, CancellationToken ct)
     {
-        var (pos, opts) = Parse(a, 2, 2, ["--seconds"]);
+        var (pos, opts) = Parse(a, 2, 2, ["--seconds", "--assume-esi-active"], flags: ["--assume-esi-active"]);
         var shift = ParseSeconds(Required(opts, "--seconds"), "--seconds");
         var shifted = TraceTools.ShiftTime(await LoadAsync(pos[0], ct), shift);
-        await WriteAsync(pos[1], shifted, ct, e);
+        await WriteAsync(pos[1], shifted, ct, e, ResolveEsiPolicy(pos[1], opts));
         await o.WriteLineAsync($"Shifted {shifted.Count} frames.");
     }
 
@@ -448,22 +448,42 @@ public static partial class CliCommands
         return list;
     }
 
-    public static async Task WriteAsync(string path, IReadOnlyList<CanFrame> frames, CancellationToken ct, TextWriter? warnings = null)
+    public static async Task WriteAsync(
+        string path, IReadOnlyList<CanFrame> frames, CancellationToken ct, TextWriter? warnings = null,
+        UnknownCanFdEsiExportPolicy unknownEsiPolicy = UnknownCanFdEsiExportPolicy.Reject)
     {
         switch (Path.GetExtension(path).ToLowerInvariant())
         {
             case ".asc": await TraceExporter.WriteAscAsync(path, frames, ct); break;
-            case ".csv": await TraceExporter.WriteCsvAsync(path, frames, ct); break;
-            case ".blf": await TraceExporter.WriteBlfAsync(path, frames, ct); break;
-            case ".trc": await TraceExporter.WriteTrcAsync(path, frames, ct); break;
+            case ".csv":
+            case ".trc":
+                var lossyFrames = TraceExporter.CountFramesWithUnrepresentedFlags(Path.GetExtension(path), frames);
+                if (Path.GetExtension(path).Equals(".csv", StringComparison.OrdinalIgnoreCase))
+                    await TraceExporter.WriteCsvAsync(path, frames, ct);
+                else
+                    await TraceExporter.WriteTrcAsync(path, frames, ct);
+                if (lossyFrames > 0 && warnings is not null)
+                    await warnings.WriteLineAsync(TraceExporter.DescribeUnrepresentedFlagsWarning(Path.GetExtension(path), lossyFrames));
+                break;
+            case ".blf": await TraceExporter.WriteBlfAsync(path, frames, ct, unknownEsiPolicy); break;
             case ".mf4":
                 var r = await Mdf4Writer.WriteAsync(path, frames, ct);
-                var skipped = r.RemoteFramesSkipped + r.ErrorFramesSkipped + r.InvalidLengthFramesSkipped + r.ChannelOutOfRangeFramesSkipped;
+                var skipped = r.FramesSkipped;
                 if (skipped > 0 && warnings is not null)
-                    await warnings.WriteLineAsync($"Warning: {skipped} frame(s) skipped for MDF4 (remote {r.RemoteFramesSkipped}, error {r.ErrorFramesSkipped}, invalid length {r.InvalidLengthFramesSkipped}, channel out of range {r.ChannelOutOfRangeFramesSkipped}).");
+                    await warnings.WriteLineAsync($"Warning: {skipped} frame(s) skipped for MDF4 (remote {r.RemoteFramesSkipped}, error {r.ErrorFramesSkipped}, invalid length {r.InvalidLengthFramesSkipped}, channel out of range {r.ChannelOutOfRangeFramesSkipped}, unknown FD ESI {r.UnknownEsiFramesSkipped}).");
                 break;
             default: throw new NotSupportedException("Output extension must be .asc, .csv, .blf, .trc or .mf4.");
         }
+    }
+
+    private static UnknownCanFdEsiExportPolicy ResolveEsiPolicy(
+        string outputPath, IReadOnlyDictionary<string, List<string>> options)
+    {
+        if (!options.ContainsKey("--assume-esi-active"))
+            return UnknownCanFdEsiExportPolicy.Reject;
+        if (!Path.GetExtension(outputPath).Equals(".blf", StringComparison.OrdinalIgnoreCase))
+            throw new UsageException("--assume-esi-active is only valid when the output is BLF.");
+        return UnknownCanFdEsiExportPolicy.AssumeErrorActive;
     }
 
     private static string Sec(long ns) => (ns / 1e9).ToString("0.000000", CultureInfo.InvariantCulture);
@@ -490,7 +510,7 @@ public static partial class CliCommands
     }
 
     private static (List<string> Positional, Dictionary<string, List<string>> Options) Parse(
-        string[] args, int minPos, int maxPos, string[] known, string[]? multi = null)
+        string[] args, int minPos, int maxPos, string[] known, string[]? multi = null, string[]? flags = null)
     {
         var pos = new List<string>();
         var opts = new Dictionary<string, List<string>>(StringComparer.Ordinal);
@@ -500,6 +520,11 @@ public static partial class CliCommands
             {
                 var name = args[i];
                 if (!known.Contains(name)) throw new UsageException($"Unknown option '{name}'.");
+                if (flags?.Contains(name) == true)
+                {
+                    if (!opts.TryAdd(name, ["true"])) throw new UsageException($"Option '{name}' given twice.");
+                    continue;
+                }
                 if (++i >= args.Length) throw new UsageException($"Option '{name}' needs a value.");
                 if (!opts.TryGetValue(name, out var list)) opts[name] = list = [];
                 else if (multi is null || !multi.Contains(name)) throw new UsageException($"Option '{name}' given twice.");

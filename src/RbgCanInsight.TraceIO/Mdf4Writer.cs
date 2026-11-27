@@ -20,8 +20,9 @@ public sealed record Mdf4WriteResult(
     long InvalidLengthFramesSkipped,
     long ChannelOutOfRangeFramesSkipped)
 {
+    public long UnknownEsiFramesSkipped { get; init; }
     public long FramesSkipped => RemoteFramesSkipped + ErrorFramesSkipped +
-        InvalidLengthFramesSkipped + ChannelOutOfRangeFramesSkipped;
+        InvalidLengthFramesSkipped + ChannelOutOfRangeFramesSkipped + UnknownEsiFramesSkipped;
 }
 
 /// <summary>Layout options of <see cref="Mdf4Writer"/>.</summary>
@@ -43,8 +44,9 @@ public sealed record Mdf4WriteOptions(
 /// (bytes), Dir, EDL, BRS, ESI, DataBytes (8 or 64 bytes depending on whether any FD frame is present).</para>
 /// <para>Known limitations: timestamps are stored as f64 seconds (exact round-trip to the nanosecond
 /// while |t| is below ~2^53 ns, i.e. about 104 days; beyond that precision degrades). The header start
-/// time is 0, so timestamps are relative. <c>Dir</c> is always 0 (Rx) and <c>ESI</c> always 0 because
-/// <see cref="CanFrame"/> carries neither. <c>Sequence</c> is not stored (the importer reassigns it
+/// time is 0, so timestamps are relative. <c>Dir</c> is always 0 (Rx) by convention. FD frames with
+/// unknown ESI are skipped and counted; known active/passive ESI values are preserved.
+/// <c>Sequence</c> is not stored (the importer reassigns it
 /// in record order).</para>
 /// </summary>
 public static class Mdf4Writer
@@ -61,7 +63,7 @@ public static class Mdf4Writer
         if (options.MaxRecordsPerDataBlock < 1)
             throw new ArgumentOutOfRangeException(nameof(options), "MaxRecordsPerDataBlock must be positive.");
         var accepted = new List<CanFrame>();
-        long remote = 0, error = 0, invalid = 0, channel = 0;
+        long remote = 0, error = 0, invalid = 0, channel = 0, unknownEsi = 0;
         var anyFd = false;
         foreach (var frame in frames)
         {
@@ -75,6 +77,7 @@ public static class Mdf4Writer
                 continue;
             }
             if (frame.Channel > 254) { channel++; continue; }
+            if (fd && !frame.HasCanFdErrorState) { unknownEsi++; continue; }
             anyFd |= fd;
             accepted.Add(frame);
         }
@@ -151,7 +154,10 @@ public static class Mdf4Writer
         }
         _ = dtOffset;
         await stream.FlushAsync(cancellationToken);
-        return new Mdf4WriteResult(accepted.Count, remote, error, invalid, channel);
+        return new Mdf4WriteResult(accepted.Count, remote, error, invalid, channel)
+        {
+            UnknownEsiFramesSkipped = unknownEsi
+        };
     }
 
     private static async Task WriteRecordsAsync(Stream stream, List<CanFrame> frames, int first, int count,
@@ -211,7 +217,7 @@ public static class Mdf4Writer
         var fd = frame.Flags.HasFlag(CanFrameFlags.FlexibleDataRate);
         record[17] = fd ? (byte)1 : (byte)0;
         record[18] = frame.Flags.HasFlag(CanFrameFlags.BitRateSwitch) ? (byte)1 : (byte)0;
-        record[19] = 0; // ESI: not representable in CanFrame.
+        record[19] = frame.IsCanFdErrorPassive == true ? (byte)1 : (byte)0;
         frame.CopyPayloadTo(record.Slice(HeaderRecordBytes, payloadBytes));
     }
 

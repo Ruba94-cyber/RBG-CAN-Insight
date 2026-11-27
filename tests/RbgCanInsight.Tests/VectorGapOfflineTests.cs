@@ -534,6 +534,8 @@ public sealed class VectorGapOfflineTests
             Assert.Equal(Enumerable.Range(0, 12).Select(value => (byte)value), fd.GetPayload());
             Assert.True(fd.Flags.HasFlag(CanFrameFlags.FlexibleDataRate));
             Assert.True(fd.Flags.HasFlag(CanFrameFlags.BitRateSwitch));
+            Assert.True(fd.HasCanFdErrorState);
+            Assert.False(fd.IsCanFdErrorPassive);
         }
         finally
         {
@@ -550,6 +552,7 @@ public sealed class VectorGapOfflineTests
             "date Tue Jan 02 10:00:00.000 2024",
             "base hex  timestamps absolute",
             "   0.010000 CANFD 1 Rx 100 BRS 0 ESI 0 0 0",
+            "   0.015000 CANFD 1 Rx 104 BRS 1 ESI 1 9 12 00 01 02 03 04 05 06 07 08 09 0A 0B",
             "   0.020000 CANFD 1 Rx 101 BRS 0 ESI 0 9 11 00 01 02 03 04 05 06 07 08 09 0A",
             "   0.030000 CANFD 1 Rx 102 BRS 0 ESI 0 9 12 00 01 02 03 04 05 06 07 08 09 0A",
             "   0.040000 CANFD 1 Rx 103 BRS 2 ESI 0 0 0 00 00 00 00"
@@ -557,10 +560,42 @@ public sealed class VectorGapOfflineTests
         try
         {
             var result = await TraceImporter.ReadAllAsync(path);
-            var frame = Assert.Single(result.CanFrames);
+            Assert.Equal(2, result.CanFrames.Count);
+            var frame = result.CanFrames[0];
             Assert.Equal(0x100u, frame.Identifier);
             Assert.Empty(frame.GetPayload());
             Assert.Equal(3, result.Health.RejectedRecords);
+            Assert.True(frame.HasCanFdErrorState);
+            Assert.False(frame.IsCanFdErrorPassive);
+            Assert.Equal(0x104u, result.CanFrames[1].Identifier);
+            Assert.True(result.CanFrames[1].IsCanFdErrorPassive);
+            Assert.True(result.CanFrames[1].Flags.HasFlag(CanFrameFlags.BitRateSwitch));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public async Task AscCanFdPositionalFieldsPreserveBothEsiValues()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"rbg-canfd-positional-{Guid.NewGuid():N}.asc");
+        await File.WriteAllLinesAsync(path,
+        [
+            "date Tue Jan 02 10:00:00.000 2024",
+            "base hex  timestamps absolute",
+            "   0.010000 CANFD 1 Rx 100 0 0 9 12 00 01 02 03 04 05 06 07 08 09 0A 0B",
+            "   0.020000 CANFD 1 Tx 101 1 1 9 12 10 11 12 13 14 15 16 17 18 19 1A 1B"
+        ]);
+        try
+        {
+            var result = await TraceImporter.ReadAllAsync(path);
+            Assert.Equal(2, result.CanFrames.Count);
+            Assert.Equal(false, result.CanFrames[0].IsCanFdErrorPassive);
+            Assert.Equal(true, result.CanFrames[1].IsCanFdErrorPassive);
+            Assert.True(result.CanFrames[1].IsTransmit);
+            Assert.True(result.CanFrames[1].Flags.HasFlag(CanFrameFlags.BitRateSwitch));
         }
         finally
         {

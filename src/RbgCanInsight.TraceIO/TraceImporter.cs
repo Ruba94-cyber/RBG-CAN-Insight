@@ -374,6 +374,8 @@ public static partial class TraceImporter
 
             var labeledFlags = CanFrameFlags.FlexibleDataRate;
             if (span[cells[i + 1]][0] == '1') labeledFlags |= CanFrameFlags.BitRateSwitch;
+            labeledFlags |= CanFrameFlags.CanFdErrorStateKnown;
+            if (span[cells[i + 3]][0] == '1') labeledFlags |= CanFrameFlags.CanFdErrorPassive;
             if (extended) labeledFlags |= CanFrameFlags.Extended;
             labeledFlags |= AscDirection(span[cells[3]]);
             return new CanFrame(Math.Max(0, channelNumber - 1), identifier, labeledData, timestamp, labeledFlags);
@@ -396,6 +398,8 @@ public static partial class TraceImporter
                     return null;
             var flags = CanFrameFlags.FlexibleDataRate;
             if (span[cells[i]][0] == '1') flags |= CanFrameFlags.BitRateSwitch;
+            flags |= CanFrameFlags.CanFdErrorStateKnown;
+            if (span[cells[i + 1]][0] == '1') flags |= CanFrameFlags.CanFdErrorPassive;
             if (extended) flags |= CanFrameFlags.Extended;
             flags |= AscDirection(span[cells[3]]);
             return new CanFrame(Math.Max(0, channelNumber - 1), identifier, data, timestamp, flags);

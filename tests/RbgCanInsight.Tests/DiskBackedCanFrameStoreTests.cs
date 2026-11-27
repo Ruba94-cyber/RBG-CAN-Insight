@@ -15,7 +15,8 @@ public sealed class DiskBackedCanFrameStoreTests
             new CanFrame(1, 0x18FEF100, [0xAA, 0xBB], 1_000_000, CanFrameFlags.Extended, 2),
             new CanFrame(0, 0x7FF, [], 2_000_000, CanFrameFlags.Remote, 3, declaredDataLength: 8),
             new CanFrame(2, 0x1FFFFFFF, Enumerable.Range(0, 64).Select(i => (byte)i).ToArray(),
-                3_000_000, CanFrameFlags.Extended | CanFrameFlags.FlexibleDataRate | CanFrameFlags.BitRateSwitch, 4),
+                3_000_000, CanFrameFlags.Extended | CanFrameFlags.FlexibleDataRate | CanFrameFlags.BitRateSwitch |
+                    CanFrameFlags.CanFdErrorStateKnown | CanFrameFlags.CanFdErrorPassive, 4),
             new CanFrame(0, 0x7E8, [0x00], long.MaxValue / 2, CanFrameFlags.Error, 5)
         };
 
@@ -39,6 +40,7 @@ public sealed class DiskBackedCanFrameStoreTests
                     Assert.Equal(source[i].IsExtended, store[i].IsExtended);
                     Assert.Equal(source[i].TimestampNanoseconds, store[i].TimestampNanoseconds);
                     Assert.Equal(source[i].Flags, store[i].Flags);
+                    Assert.Equal(source[i].IsCanFdErrorPassive, store[i].IsCanFdErrorPassive);
                     Assert.Equal(source[i].DataLength, store[i].DataLength);
                     Assert.Equal(source[i].DeclaredDataLength, store[i].DeclaredDataLength);
                     Assert.Equal(source[i].GetPayload(), store[i].GetPayload());

@@ -604,6 +604,7 @@ public static class Mdf4Importer
         private ChannelField? _dataBytes;
         private ChannelField? _fdFormat;
         private ChannelField? _bitRateSwitch;
+        private ChannelField? _errorStateIndicator;
         private ChannelField? _busChannel;
         private ChannelField? _ide;
         private double _timeFactor = 1;
@@ -659,6 +660,7 @@ public static class Mdf4Importer
                     _dataBytes = layout._dataBytes,
                     _fdFormat = layout._fdFormat,
                     _bitRateSwitch = layout._bitRateSwitch,
+                    _errorStateIndicator = layout._errorStateIndicator,
                     _busChannel = layout._busChannel,
                     _ide = layout._ide,
                     _timeFactor = layout._timeFactor,
@@ -738,6 +740,9 @@ public static class Mdf4Importer
                     case "BRS" or "BitRateSwitch":
                         _bitRateSwitch ??= field;
                         break;
+                    case "ESI" or "ErrorStateIndicator":
+                        _errorStateIndicator ??= field;
+                        break;
                     case "DataBytes":
                         _dataBytes ??= field;
                         break;
@@ -792,6 +797,12 @@ public static class Mdf4Importer
                 flags |= CanFrameFlags.FlexibleDataRate;
             if (_bitRateSwitch is { } brs && brs.ReadUnsigned(record) != 0)
                 flags |= CanFrameFlags.BitRateSwitch;
+            if ((flags & CanFrameFlags.FlexibleDataRate) != 0 && _errorStateIndicator is { } esi)
+            {
+                flags |= CanFrameFlags.CanFdErrorStateKnown;
+                if (esi.ReadUnsigned(record) != 0)
+                    flags |= CanFrameFlags.CanFdErrorPassive;
+            }
             var extended = _ide is { } ide ? ide.ReadUnsigned(record) != 0 : (id & 0x1FFF_F800) != 0 && id > 0x7FF;
             if (extended)
             {

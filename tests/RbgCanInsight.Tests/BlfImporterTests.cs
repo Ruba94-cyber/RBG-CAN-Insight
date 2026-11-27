@@ -119,7 +119,7 @@ public sealed class BlfImporterTests
         body[17] = 12; // 24-byte CAN FD DLC
         body[18] = 24;
         BinaryPrimitives.WriteUInt32LittleEndian(body.AsSpan(20), 0x18DAF110u | 0x8000_0000u);
-        BinaryPrimitives.WriteUInt32LittleEndian(body.AsSpan(28), 0x1000u | 0x2000u);
+        BinaryPrimitives.WriteUInt32LittleEndian(body.AsSpan(28), 0x1000u | 0x2000u | 0x4000u);
         values.CopyTo(body.AsSpan(56));
         var frame = Assert.Single(await ReadAsync(BuildBlf(
             LogContainer(WrapObject(101, body, headerSize: 32), compress: true))));
@@ -130,7 +130,23 @@ public sealed class BlfImporterTests
         Assert.True(frame.IsExtended);
         Assert.True(frame.Flags.HasFlag(CanFrameFlags.FlexibleDataRate));
         Assert.True(frame.Flags.HasFlag(CanFrameFlags.BitRateSwitch));
+        Assert.True(frame.HasCanFdErrorState);
+        Assert.True(frame.IsCanFdErrorPassive);
         Assert.Equal(values, frame.GetPayload());
+    }
+
+    [Fact]
+    public async Task ReadsCanFdMessageEsiKnownActiveAndPassive()
+    {
+        var active = CanFdMessageObject(1, 0x100, 10_000_000, [0x01, 0x02], brs: false, esi: false);
+        var passive = CanFdMessageObject(1, 0x101, 20_000_000, [0x03, 0x04], brs: true, esi: true);
+        var frames = await ReadAsync(BuildBlf(LogContainer(Concat(active, passive), compress: true)));
+
+        Assert.Equal(2, frames.Count);
+        Assert.False(frames[0].IsCanFdErrorPassive);
+        Assert.True(frames[1].IsCanFdErrorPassive);
+        Assert.False(frames[0].Flags.HasFlag(CanFrameFlags.BitRateSwitch));
+        Assert.True(frames[1].Flags.HasFlag(CanFrameFlags.BitRateSwitch));
     }
 
     [Fact]
@@ -282,6 +298,22 @@ public sealed class BlfImporterTests
         data.CopyTo(body.AsSpan(24));
 
         return WrapObject(1, body, headerSize: 32);
+    }
+
+    private static byte[] CanFdMessageObject(
+        ushort channel, uint id, ulong timestampNs, byte[] data, bool brs, bool esi, bool fd = true)
+    {
+        var body = new byte[16 + 20 + 64];
+        BinaryPrimitives.WriteUInt32LittleEndian(body, 2);
+        BinaryPrimitives.WriteUInt64LittleEndian(body.AsSpan(8), timestampNs);
+        BinaryPrimitives.WriteUInt16LittleEndian(body.AsSpan(16), channel);
+        body[18] = 0; // flags
+        body[19] = (byte)data.Length; // DLC for test lengths <= 8
+        BinaryPrimitives.WriteUInt32LittleEndian(body.AsSpan(20), id);
+        body[16 + 13] = (byte)((fd ? 0x1 : 0) | (brs ? 0x2 : 0) | (esi ? 0x4 : 0));
+        body[16 + 14] = (byte)data.Length;
+        data.CopyTo(body.AsSpan(16 + 20));
+        return WrapObject(100, body, headerSize: 32);
     }
 
     private static byte[] LogContainer(byte[] contained, bool compress)

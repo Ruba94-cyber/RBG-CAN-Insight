@@ -317,7 +317,7 @@ public sealed class ParserFuzzTests : IDisposable
 
     // ------------------------------------------------------------------ seed builders
 
-    private static List<CanFrame> RandomFrames(Random rng, int count, bool allowAnything)
+    private static List<CanFrame> RandomFrames(Random rng, int count, bool allowAnything, bool includeKnownEsi = false)
     {
         var frames = new List<CanFrame>();
         long ts = rng.Next(0, 1000) * 1000L;
@@ -331,6 +331,11 @@ public sealed class ParserFuzzTests : IDisposable
             {
                 flags |= CanFrameFlags.FlexibleDataRate;
                 if (rng.Next(2) == 0) flags |= CanFrameFlags.BitRateSwitch;
+                if (includeKnownEsi)
+                {
+                    flags |= CanFrameFlags.CanFdErrorStateKnown;
+                    if (rng.Next(2) == 0) flags |= CanFrameFlags.CanFdErrorPassive;
+                }
             }
             var id = (uint)rng.NextInt64(0, flags.HasFlag(CanFrameFlags.Extended) ? 0x2000_0000L : 0x800L);
             byte[] payload;
@@ -401,7 +406,14 @@ public sealed class ParserFuzzTests : IDisposable
     {
         var seeds = new List<Seed>();
         foreach (var n in new[] { 1, 6, 25 })
-            seeds.Add(new Seed(ext, await Export(ext, RandomFrames(new Random(n), n * 4, ext is ".blf" or ".trc" ? true : false)), kind));
+        {
+            var frames = RandomFrames(new Random(n), n * 4,
+                ext is ".blf" or ".trc", includeKnownEsi: ext == ".blf");
+            // ASC's writer deliberately refuses CAN FD. Keep generated parser seeds within the
+            // writer's supported domain; CAN-FD rejection is asserted by a dedicated test.
+            if (ext == ".asc") frames = frames.Where(frame => !frame.Flags.HasFlag(CanFrameFlags.FlexibleDataRate)).ToList();
+            seeds.Add(new Seed(ext, await Export(ext, frames), kind));
+        }
         seeds.AddRange(OnlineSeeds("python-can", "*" + ext, kind));
         return seeds;
     }
@@ -795,6 +807,7 @@ public sealed class ParserFuzzTests : IDisposable
         // MDF4 writer skips remote and error frames by design (reported in Mdf4WriteResult).
         ".mf4" => f.Flags.HasFlag(CanFrameFlags.Remote) ? "MDF4 writer skips remote frames"
             : f.Flags.HasFlag(CanFrameFlags.Error) ? "MDF4 writer skips error frames"
+            : f.Flags.HasFlag(CanFrameFlags.FlexibleDataRate) && !f.HasCanFdErrorState ? "MDF4 writer skips FD frames with unknown ESI"
             : null,
         _ => "unknown"
     };
@@ -811,13 +824,26 @@ public sealed class ParserFuzzTests : IDisposable
         for (var round = 0; round < 25; round++)
         {
             var rng = new Random(seed * 1000 + round);
-            var frames = RandomFrames(rng, rng.Next(1, 60), allowAnything: true);
+            var frames = RandomFrames(rng, rng.Next(1, 60), allowAnything: true, includeKnownEsi: ext == ".blf");
             var path = Path.Combine(_dir, $"rt{round}{ext}");
-            await Export(path, ext, frames);
+            if (ext == ".asc" && frames.Any(frame => !frame.IsError &&
+                    (frame.Flags.HasFlag(CanFrameFlags.FlexibleDataRate) || frame.DataLength > 8)))
+            {
+                await Assert.ThrowsAsync<NotSupportedException>(() => TraceExporter.WriteAscAsync(path, frames));
+                Assert.False(File.Exists(path), "Unsupported ASC CAN-FD export must not leave a partial output.");
+                Assert.Empty(Directory.EnumerateFiles(_dir, Path.GetFileName(path) + ".*.tmp"));
+                continue;
+            }
+
+            Mdf4WriteResult? mdf4Result = null;
+            if (ext == ".mf4") mdf4Result = await Mdf4Writer.WriteAsync(path, frames);
+            else await Export(path, ext, frames);
 
             var back = await ReadBack(path);
             var expected = frames.Where(f => LossReason(ext, f) is null).ToList();
             var lossy = frames.Where(f => LossReason(ext, f) is not null).ToList();
+            if (mdf4Result is not null)
+                Assert.Equal(lossy.Count, mdf4Result.FramesSkipped);
 
             // Frames the format cannot hold may be dropped or degraded, but never crash the reader and
             // never exceed the number written; representable frames must survive exactly and in order.

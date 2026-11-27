@@ -121,6 +121,14 @@ public partial class TraceToolsWindow : Window
         };
         if (dialog.ShowDialog(this) != true) return;
 
+        var unknownEsiPolicy = UnknownCanFdEsiExportPolicy.Reject;
+        if (Path.GetExtension(dialog.FileName).Equals(".blf", StringComparison.OrdinalIgnoreCase) &&
+            !CanFdEsiExportPrompt.TryChoose(this, outcome.Segments.SelectMany(segment => segment), out unknownEsiPolicy))
+        {
+            ResultText.Text = "Save cancelled; no output was written.";
+            return;
+        }
+
         SaveButton.IsEnabled = false;
         try
         {
@@ -132,7 +140,7 @@ public partial class TraceToolsWindow : Window
                     MessageBox.Show(this, $"{path} already exists. Overwrite it?", "Overwrite file",
                         MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
                     continue;
-                var note = await WriteAsync(path, outcome.Segments[i]);
+                var note = await WriteAsync(path, outcome.Segments[i], unknownEsiPolicy);
                 report.AppendLine($"Saved {outcome.Segments[i].Count:N0} frames to {path}.{note}");
             }
             ResultText.Text = report.ToString().TrimEnd() + "\nThe original trace file was not modified.";
@@ -147,18 +155,26 @@ public partial class TraceToolsWindow : Window
         }
     }
 
-    private static async Task<string> WriteAsync(string path, IReadOnlyList<CanFrame> frames)
+    private static async Task<string> WriteAsync(
+        string path, IReadOnlyList<CanFrame> frames,
+        UnknownCanFdEsiExportPolicy unknownEsiPolicy = UnknownCanFdEsiExportPolicy.Reject)
     {
         switch (Path.GetExtension(path).ToLowerInvariant())
         {
-            case ".csv": await TraceExporter.WriteCsvAsync(path, frames); break;
-            case ".trc": await TraceExporter.WriteTrcAsync(path, frames); break;
-            case ".blf": await TraceExporter.WriteBlfAsync(path, frames); break;
+            case ".csv":
+            case ".trc":
+                var lossyFrames = TraceExporter.CountFramesWithUnrepresentedFlags(Path.GetExtension(path), frames);
+                if (Path.GetExtension(path).Equals(".csv", StringComparison.OrdinalIgnoreCase))
+                    await TraceExporter.WriteCsvAsync(path, frames);
+                else
+                    await TraceExporter.WriteTrcAsync(path, frames);
+                return lossyFrames == 0 ? "" : " " + TraceExporter.DescribeUnrepresentedFlagsWarning(Path.GetExtension(path), lossyFrames);
+            case ".blf": await TraceExporter.WriteBlfAsync(path, frames, unknownEsiPolicy: unknownEsiPolicy); break;
             case ".mf4":
                 var r = await Mdf4Writer.WriteAsync(path, frames);
                 return r.FramesSkipped == 0 ? "" :
                     $" {r.FramesSkipped:N0} frame(s) were skipped because MDF4 cannot hold them (remote {r.RemoteFramesSkipped}, " +
-                    $"error {r.ErrorFramesSkipped}, invalid length {r.InvalidLengthFramesSkipped}, channel out of range {r.ChannelOutOfRangeFramesSkipped}).";
+                    $"error {r.ErrorFramesSkipped}, invalid length {r.InvalidLengthFramesSkipped}, channel out of range {r.ChannelOutOfRangeFramesSkipped}, unknown FD ESI {r.UnknownEsiFramesSkipped}).";
             default: await TraceExporter.WriteAscAsync(path, frames); break;
         }
         return "";

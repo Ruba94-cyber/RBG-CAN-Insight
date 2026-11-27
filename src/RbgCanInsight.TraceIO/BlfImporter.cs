@@ -365,6 +365,9 @@ public static class BlfImporter
         if ((canFdFlags & 0x1) != 0)
         {
             frameFlags |= CanFrameFlags.FlexibleDataRate;
+            frameFlags |= CanFrameFlags.CanFdErrorStateKnown;
+            if ((canFdFlags & 0x4) != 0)
+                frameFlags |= CanFrameFlags.CanFdErrorPassive;
         }
 
         if ((canFdFlags & 0x2) != 0)
@@ -409,6 +412,9 @@ public static class BlfImporter
         if ((fdFlags & 0x1000) != 0)
         {
             frameFlags |= CanFrameFlags.FlexibleDataRate;
+            frameFlags |= CanFrameFlags.CanFdErrorStateKnown;
+            if ((fdFlags & 0x4000) != 0)
+                frameFlags |= CanFrameFlags.CanFdErrorPassive;
         }
 
         if ((fdFlags & 0x2000) != 0)

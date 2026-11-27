@@ -14,7 +14,7 @@ using RbgCanInsight.TraceIO;
 // Prints no raw payloads or full local paths, only summary statistics and a digest.
 if (args.Length == 0 || args.Any(arg => arg is "--help" or "-h"))
 {
-    Console.WriteLine("Usage: dotnet run --project tools/RbgCanInsight.TraceVerify -- <trace> [--expect-count=N] [--dump=<frames.csv>] [--dbc=<network.dbc> --signal-dump=<signals.csv> [--dbc-channel=N]] [--catalog=<definition.cdd|odx|pdx> --uds-field-dump=<fields.csv> [--strict-uds-source]] [--benchmark]");
+    Console.WriteLine("Usage: dotnet run --project tools/RbgCanInsight.TraceVerify -- <trace> [--expect-count=N] [--dump=<frames.csv>] [--export-blf=<file.blf> [--assume-esi-active]] [--dbc=<network.dbc> --signal-dump=<signals.csv> [--dbc-channel=N]] [--catalog=<definition.cdd|odx|pdx> --uds-field-dump=<fields.csv> [--strict-uds-source]] [--benchmark]");
     return args.Length == 0 ? 2 : 0;
 }
 
@@ -26,6 +26,7 @@ string? ArgValue(string name) => args.Skip(1)
     .FirstOrDefault(value => value.StartsWith(name + "=", StringComparison.Ordinal))?[(name.Length + 1)..];
 var dumpPath = ArgValue("--dump");
 var exportBlfPath = ArgValue("--export-blf");
+var assumeEsiActive = args.Skip(1).Contains("--assume-esi-active", StringComparer.Ordinal);
 var dbcPath = ArgValue("--dbc");
 var signalDumpPath = ArgValue("--signal-dump");
 var dbcChannelText = ArgValue("--dbc-channel");
@@ -39,10 +40,15 @@ var supportedAssignments = new[]
     "--dbc-channel=", "--catalog=", "--uds-field-dump=", "--expect-count="
 };
 if (args.Skip(1).Any(arg =>
-    arg is not ("--benchmark" or "--strict-uds-source") &&
+    arg is not ("--benchmark" or "--strict-uds-source" or "--assume-esi-active") &&
     !supportedAssignments.Any(prefix => arg.StartsWith(prefix, StringComparison.Ordinal))))
 {
     Console.Error.WriteLine("Unknown command-line argument. See --help.");
+    return 2;
+}
+if (assumeEsiActive && exportBlfPath is null)
+{
+    Console.Error.WriteLine("--assume-esi-active requires --export-blf and explicitly writes ESI=0 for frames whose ESI is unknown.");
     return 2;
 }
 if (strictUdsSource && udsFieldDumpPath is null)
@@ -241,7 +247,18 @@ if (udsFieldDumpPath is not null && catalogPath is not null && udsFrames is not 
 
 if (exportBlfPath is not null && exportFrames is not null)
 {
-    await TraceExporter.WriteBlfAsync(exportBlfPath, exportFrames);
+    try
+    {
+        await TraceExporter.WriteBlfAsync(exportBlfPath, exportFrames,
+            unknownEsiPolicy: assumeEsiActive
+                ? UnknownCanFdEsiExportPolicy.AssumeErrorActive
+                : UnknownCanFdEsiExportPolicy.Reject);
+    }
+    catch (NotSupportedException exception)
+    {
+        Console.Error.WriteLine($"BLF export refused: {exception.Message}");
+        return 2;
+    }
 }
 
 var report = new

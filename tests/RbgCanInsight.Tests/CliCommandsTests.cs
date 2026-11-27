@@ -56,6 +56,47 @@ public sealed class CliCommandsTests : IDisposable
     }
 
     [Fact]
+    public async Task Mdf4SourceOmitsAndReportsUnknownEsiBeforeBlfConversion()
+    {
+        var source = P("unknown-esi.mf4");
+        var output = P("unknown-esi.blf");
+        var frame = new CanFrame(0, 0x123, Enumerable.Range(0, 12).Select(i => (byte)i).ToArray(), 0,
+            CanFrameFlags.FlexibleDataRate);
+        var sourceResult = await Mdf4Writer.WriteAsync(source, [frame]);
+        Assert.Equal(1, sourceResult.UnknownEsiFramesSkipped);
+
+        var result = await Run("convert", source, output);
+
+        Assert.Equal(0, result.Code);
+        Assert.True(File.Exists(output));
+        var exported = await TraceImporter.ReadAllAsync(output);
+        Assert.Empty(exported.CanFrames);
+    }
+
+    [Theory]
+    [InlineData(".csv")]
+    [InlineData(".trc")]
+    public async Task ConvertWarnsWhenTextOutputOmitsCanFdFlags(string extension)
+    {
+        var source = P("fd.asc");
+        var output = P("fd" + extension);
+        await File.WriteAllLinesAsync(source,
+        [
+            "date Thu Jan 01 00:00:00.000 1970",
+            "base hex  timestamps absolute",
+            "internal events logged",
+            "0.000000 CANFD 1 Rx 123 BRS 1 ESI 1 9 12 00 01 02 03 04 05 06 07 08 09 0A 0B 0 0 0 0 0"
+        ]);
+
+        var result = await Run("convert", source, output);
+
+        Assert.Equal(0, result.Code);
+        Assert.True(File.Exists(output));
+        Assert.Contains("without represented flags", result.Err, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(extension.TrimStart('.').ToUpperInvariant(), result.Err, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task ConvertShiftCutRoundTrip()
     {
         var src = await MakeTrace("a.asc", 0, 0, 1);

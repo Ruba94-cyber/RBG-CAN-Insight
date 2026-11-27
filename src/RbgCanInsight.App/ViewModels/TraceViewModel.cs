@@ -1999,18 +1999,31 @@ public sealed class TraceViewModel : ObservableObject
 
         try
         {
-            var frames = EnumerateVisibleFrames();
+            var frames = EnumerateVisibleFrames().ToList();
+            var lossyTextFlagCount = 0;
+            string? lossyTextFormat = null;
+            var unknownEsiPolicy = UnknownCanFdEsiExportPolicy.Reject;
+            if (dialog.FileName.EndsWith(".blf", StringComparison.OrdinalIgnoreCase) &&
+                !CanFdEsiExportPrompt.TryChoose(Application.Current?.MainWindow, frames, out unknownEsiPolicy))
+            {
+                FindStatus = "BLF export cancelled; no output was written.";
+                return;
+            }
             if (dialog.FileName.EndsWith(".csv", StringComparison.OrdinalIgnoreCase))
             {
+                lossyTextFlagCount = TraceExporter.CountFramesWithUnrepresentedFlags(".csv", frames);
+                lossyTextFormat = "CSV";
                 await TraceExporter.WriteCsvAsync(dialog.FileName, frames);
             }
             else if (dialog.FileName.EndsWith(".trc", StringComparison.OrdinalIgnoreCase))
             {
+                lossyTextFlagCount = TraceExporter.CountFramesWithUnrepresentedFlags(".trc", frames);
+                lossyTextFormat = "TRC 2.1";
                 await TraceExporter.WriteTrcAsync(dialog.FileName, frames);
             }
             else if (dialog.FileName.EndsWith(".blf", StringComparison.OrdinalIgnoreCase))
             {
-                await TraceExporter.WriteBlfAsync(dialog.FileName, frames);
+                await TraceExporter.WriteBlfAsync(dialog.FileName, frames, unknownEsiPolicy: unknownEsiPolicy);
             }
             else if (dialog.FileName.EndsWith(".mf4", StringComparison.OrdinalIgnoreCase))
             {
@@ -2018,7 +2031,7 @@ public sealed class TraceViewModel : ObservableObject
                 if (result.FramesSkipped > 0)
                     MessageBox.Show(
                         $"{result.FramesWritten:N0} frames written. {result.FramesSkipped:N0} frame(s) cannot be represented in an MDF4 CAN_DataFrame log and were skipped: " +
-                        $"{result.RemoteFramesSkipped:N0} remote, {result.ErrorFramesSkipped:N0} error, {result.InvalidLengthFramesSkipped:N0} invalid length, {result.ChannelOutOfRangeFramesSkipped:N0} channel out of range.",
+                        $"{result.RemoteFramesSkipped:N0} remote, {result.ErrorFramesSkipped:N0} error, {result.InvalidLengthFramesSkipped:N0} invalid length, {result.ChannelOutOfRangeFramesSkipped:N0} channel out of range, {result.UnknownEsiFramesSkipped:N0} FD with unknown ESI.",
                         "MDF4 export", MessageBoxButton.OK, MessageBoxImage.Information);
             }
             else
@@ -2027,6 +2040,10 @@ public sealed class TraceViewModel : ObservableObject
             }
 
             FindStatus = $"exported {Rows.Count:N0} frames";
+            if (lossyTextFlagCount > 0)
+                MessageBox.Show(
+                    $"Export completed. {TraceExporter.DescribeUnrepresentedFlagsWarning(lossyTextFormat == "TRC 2.1" ? ".trc" : ".csv", lossyTextFlagCount)}",
+                    "Export completed with omitted flags", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         catch (Exception exception)
         {
