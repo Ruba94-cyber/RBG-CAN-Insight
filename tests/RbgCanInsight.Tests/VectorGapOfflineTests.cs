@@ -528,7 +528,39 @@ public sealed class VectorGapOfflineTests
             Assert.False(byId[0x123].IsTransmit);
             Assert.True(byId[0x124].IsTransmit);
             Assert.False(byId[0x125].IsTransmit);      // a transmit REQUEST is not a transmitted frame
-            if (byId.TryGetValue(0x126, out var fd)) Assert.True(fd.IsTransmit);
+            var fd = byId[0x126];
+            Assert.True(fd.IsTransmit);
+            Assert.Equal(1, fd.Channel);
+            Assert.Equal(Enumerable.Range(0, 12).Select(value => (byte)value), fd.GetPayload());
+            Assert.True(fd.Flags.HasFlag(CanFrameFlags.FlexibleDataRate));
+            Assert.True(fd.Flags.HasFlag(CanFrameFlags.BitRateSwitch));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public async Task AscCanFdValidatesDlcAndPreservesZeroByteFrames()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "rbg-canfd-" + Guid.NewGuid().ToString("N") + ".asc");
+        await File.WriteAllLinesAsync(path,
+        [
+            "date Tue Jan 02 10:00:00.000 2024",
+            "base hex  timestamps absolute",
+            "   0.010000 CANFD 1 Rx 100 BRS 0 ESI 0 0 0",
+            "   0.020000 CANFD 1 Rx 101 BRS 0 ESI 0 9 11 00 01 02 03 04 05 06 07 08 09 0A",
+            "   0.030000 CANFD 1 Rx 102 BRS 0 ESI 0 9 12 00 01 02 03 04 05 06 07 08 09 0A",
+            "   0.040000 CANFD 1 Rx 103 BRS 2 ESI 0 0 0 00 00 00 00"
+        ]);
+        try
+        {
+            var result = await TraceImporter.ReadAllAsync(path);
+            var frame = Assert.Single(result.CanFrames);
+            Assert.Equal(0x100u, frame.Identifier);
+            Assert.Empty(frame.GetPayload());
+            Assert.Equal(3, result.Health.RejectedRecords);
         }
         finally
         {

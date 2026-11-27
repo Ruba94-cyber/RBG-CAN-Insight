@@ -1,0 +1,11 @@
+VERSION ""
+
+NS_ :
+
+BS_:
+
+BU_: ECU
+
+BO_ 291 DemoStatus: 2 ECU
+ SG_ Temperature : 0|8@1+ (0.5,-40) [-40|87.5] "degC" ECU
+ SG_ Enabled : 8|1@1+ (1,0) [0|1] "" ECU

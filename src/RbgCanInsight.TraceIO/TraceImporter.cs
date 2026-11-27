@@ -346,13 +346,48 @@ public static partial class TraceImporter
 
         static bool IsBit(ReadOnlySpan<char> token) => token.Length == 1 && (token[0] is '0' or '1');
         // An optional symbolic message name (no spaces) may precede the BRS/ESI/DLC/length group.
+        // Vector's labeled ASC form spells out the first two fields as "BRS 1 ESI 0";
+        // locating them by label avoids mistaking numeric payload bytes for metadata.
+        var hasLabeledFdFields = false;
+        for (var i = 5; i + 5 < count; i++)
+        {
+            if (span[cells[i]].Equals("BRS", StringComparison.OrdinalIgnoreCase) ||
+                span[cells[i]].Equals("ESI", StringComparison.OrdinalIgnoreCase))
+                hasLabeledFdFields = true;
+            if (!span[cells[i]].Equals("BRS", StringComparison.OrdinalIgnoreCase) ||
+                !IsBit(span[cells[i + 1]]) ||
+                !span[cells[i + 2]].Equals("ESI", StringComparison.OrdinalIgnoreCase) ||
+                !IsBit(span[cells[i + 3]]))
+                continue;
+
+            var dlcToken = span[cells[i + 4]];
+            if (!TryGetCanFdPayloadLength(dlcToken, out var dlcLength) ||
+                !int.TryParse(span[cells[i + 5]], NumberStyles.Integer, CultureInfo.InvariantCulture, out var length) ||
+                length != dlcLength || count - (i + 6) < length)
+                return null;
+
+            var labeledData = new byte[length];
+            for (var index = 0; index < length; index++)
+                if (!byte.TryParse(span[cells[i + 6 + index]], NumberStyles.HexNumber,
+                        CultureInfo.InvariantCulture, out labeledData[index]))
+                    return null;
+
+            var labeledFlags = CanFrameFlags.FlexibleDataRate;
+            if (span[cells[i + 1]][0] == '1') labeledFlags |= CanFrameFlags.BitRateSwitch;
+            if (extended) labeledFlags |= CanFrameFlags.Extended;
+            labeledFlags |= AscDirection(span[cells[3]]);
+            return new CanFrame(Math.Max(0, channelNumber - 1), identifier, labeledData, timestamp, labeledFlags);
+        }
+        if (hasLabeledFdFields)
+            return null; // Do not reinterpret a malformed labeled record as positional metadata.
+
         for (var i = 5; i + 3 < count; i++)
         {
             var dlcToken = span[cells[i + 2]];
-            if (!IsBit(span[cells[i]]) || !IsBit(span[cells[i + 1]]) || dlcToken.Length != 1 ||
-                !uint.TryParse(dlcToken, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out _) ||
+            if (!IsBit(span[cells[i]]) || !IsBit(span[cells[i + 1]]) ||
+                !TryGetCanFdPayloadLength(dlcToken, out var dlcLength) ||
                 !int.TryParse(span[cells[i + 3]], NumberStyles.Integer, CultureInfo.InvariantCulture, out var length) ||
-                length is < 0 or > 64 || count - (i + 4) < length)
+                length != dlcLength || count - (i + 4) < length)
                 continue;
             var data = new byte[length];
             for (var index = 0; index < length; index++)
@@ -366,6 +401,26 @@ public static partial class TraceImporter
             return new CanFrame(Math.Max(0, channelNumber - 1), identifier, data, timestamp, flags);
         }
         return null;
+    }
+
+    private static bool TryGetCanFdPayloadLength(ReadOnlySpan<char> dlcToken, out int length)
+    {
+        length = 0;
+        if (dlcToken.Length != 1 ||
+            !byte.TryParse(dlcToken, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var dlc) || dlc > 0xF)
+            return false;
+        length = dlc switch
+        {
+            <= 8 => dlc,
+            9 => 12,
+            10 => 16,
+            11 => 20,
+            12 => 24,
+            13 => 32,
+            14 => 48,
+            _ => 64
+        };
+        return true;
     }
 
     private static CanFrame? ParseCandump(string line)
