@@ -418,4 +418,117 @@ public partial class MainWindow
         window.Content = panel;
         return window.ShowDialog() == true;
     }
+
+    private async void OnImportVectorConfigurationClick(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "Import Vector configuration (non-destructive)",
+            Filter = "Vector configuration & exports (*.cfg;*.vector-snapshot.json;*.xvp;*.vsysvar)|*.cfg;*.vector-snapshot.json;*.xvp;*.vsysvar|Vector configuration (*.cfg)|*.cfg|Vector snapshot JSON (*.json)|*.json|Vector panel (*.xvp)|*.xvp|Vector system variables (*.vsysvar)|*.vsysvar",
+            CheckFileExists = true,
+            Multiselect = false
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        await ImportVectorConfigurationFileAsync(dialog.FileName);
+    }
+
+    private async Task ImportVectorConfigurationFileAsync(string inputPath)
+    {
+        try
+        {
+            var report = await Task.Run(() => RbgCanInsight.Analysis.Projects.VectorConfigurationImportManager.Import(inputPath));
+            Func<Task<(RbgCanInsight.Analysis.Projects.VectorConfigurationImportReport Report, string Note)>>? onReadCom = null;
+            if (string.Equals(Path.GetExtension(inputPath), ".cfg", StringComparison.OrdinalIgnoreCase) &&
+                OperatingSystem.IsWindows() &&
+                Type.GetTypeFromProgID("CANalyzer.Application", throwOnError: false) is not null)
+            {
+                onReadCom = async () =>
+                {
+                    var comResult = await Task.Run(() => Projects.VectorComMetadataReader.TryReadCfgMetadata(inputPath));
+                    var updated = await Task.Run(() => RbgCanInsight.Analysis.Projects.VectorConfigurationImportManager.Import(inputPath, comResult.Snapshot));
+                    return (updated, comResult.StatusMessage);
+                };
+            }
+
+            var (choice, finalReport) = Projects.VectorImportSummaryDialog.Show(this, report, onReadCom: onReadCom);
+            report = finalReport;
+            if (choice == Projects.VectorImportDialogAction.Close)
+            {
+                _viewModel.StatusText = $"Vector import closed ({report.ImportedCount} imported, {report.PartialCount} partial, {report.UnsupportedCount} unsupported, {report.MissingCount} missing).";
+                return;
+            }
+
+            if (choice == Projects.VectorImportDialogAction.LoadIntoWorkspace)
+            {
+                if (report.ResolvedTracePaths.Count > 0)
+                    await _viewModel.LoadTraceSessionAsync(report.ResolvedTracePaths, RbgCanInsight.TraceIO.TraceMergeMode.ByTime);
+                if (report.ResolvedDbcSources.Count > 0)
+                {
+                    await _viewModel.LoadDbcAsync(report.ResolvedDbcSources.Select(d => d.Path).ToArray());
+                    foreach (var d in report.ResolvedDbcSources)
+                    {
+                        var row = _viewModel.DbcDatabases.FirstOrDefault(r =>
+                            string.Equals(Path.GetFullPath(r.Path), Path.GetFullPath(d.Path), StringComparison.OrdinalIgnoreCase));
+                        if (row is null) continue;
+                        if (d.BusChannel is int bus && bus + 1 < row.ChannelChoices.Count) row.ChannelIndex = bus + 1;
+                        row.MatchByPgn = d.J1939Pgn;
+                    }
+                }
+                if (report.ResolvedCatalogPaths.Count > 0)
+                    await _viewModel.Mapping.LoadCatalogsAsync(report.ResolvedCatalogPaths);
+
+                var mappedViz = RbgCanInsight.Analysis.Projects.VectorConfigurationImportManager.BuildVisualizationConfiguration(
+                    report.ConfigurationName,
+                    report.Panels,
+                    _viewModel.Signals.AllSeries.Select(s => s.Timeline).ToArray());
+                var plottedFromPanels = 0;
+                if (mappedViz is not null)
+                {
+                    foreach (var res in NativeAnalysisConfigurationResolver.Resolve(mappedViz, _viewModel.Signals.AllSeries.Select(s => s.Timeline).ToArray()))
+                    {
+                        if (res.Status != NativeBindingStatus.Matched || res.Timeline is null) continue;
+                        var series = _viewModel.Signals.AllSeries.FirstOrDefault(s => ReferenceEquals(s.Timeline, res.Timeline));
+                        if (series is not null && !series.IsPlotted)
+                        {
+                            series.IsPlotted = true;
+                            plottedFromPanels++;
+                        }
+                    }
+                }
+
+                _viewModel.StatusText = $"Imported '{report.ConfigurationName}': {report.ResolvedDbcSources.Count} DBC(s), " +
+                    $"{report.ResolvedCatalogPaths.Count} catalog(s), {report.ResolvedTracePaths.Count} trace(s)" +
+                    (plottedFromPanels > 0 ? $", {plottedFromPanels} panel signal(s) plotted." : ".");
+                return;
+            }
+
+            if (choice == Projects.VectorImportDialogAction.SavePortableProject)
+            {
+                var save = new SaveFileDialog
+                {
+                    Title = "Save portable RBG analysis project",
+                    Filter = Projects.ProjectCommands.FileFilter,
+                    DefaultExt = ".rbgproj",
+                    AddExtension = true,
+                    FileName = string.IsNullOrWhiteSpace(report.ConfigurationName) ? "vector-import" : report.ConfigurationName
+                };
+                if (save.ShowDialog(this) != true) return;
+                var capture = RbgCanInsight.Analysis.Projects.ProjectAssembler.Capture(
+                    save.FileName,
+                    null,
+                    report.ResolvedTracePaths,
+                    report.ResolvedDbcSources,
+                    report.ResolvedCatalogPaths,
+                    []);
+                RbgCanInsight.Analysis.Projects.ProjectStore.Save(save.FileName, capture.Project);
+                Projects.ProjectSession.Set(capture.Project, save.FileName);
+                _viewModel.StatusText = $"Saved portable project '{Path.GetFileName(save.FileName)}' ({report.ImportedCount} imported, {report.UnsupportedCount} unsupported).";
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException or NotSupportedException or System.Text.Json.JsonException or System.Xml.XmlException)
+        {
+            MessageBox.Show(this, ex.Message, "Vector configuration import failed", MessageBoxButton.OK, MessageBoxImage.Error);
+            _viewModel.StatusText = "Vector configuration import failed: " + ex.Message;
+        }
+    }
 }

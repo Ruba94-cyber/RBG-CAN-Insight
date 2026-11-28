@@ -92,7 +92,7 @@ public sealed class CliCommandsTests : IDisposable
 
         Assert.Equal(0, result.Code);
         Assert.True(File.Exists(output));
-        Assert.Contains("without represented flags", result.Err, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("with unrepresented flags or metadata", result.Err, StringComparison.OrdinalIgnoreCase);
         Assert.Contains(extension.TrimStart('.').ToUpperInvariant(), result.Err, StringComparison.OrdinalIgnoreCase);
     }
 
@@ -155,6 +155,34 @@ public sealed class CliCommandsTests : IDisposable
         Assert.EndsWith(",5,km/h", lines[2]); // raw 10 * 0.5
         Assert.Equal(0, (await Run("export-signals", a, dbc, csv, "--signals", "Other")).Code);
         Assert.Single(File.ReadAllLines(csv));
+    }
+
+    [Fact]
+    public async Task ConvertToTrcAndAscWarnsSeparatelyForOmittedErrorsAndUnrepresentedFlags()
+    {
+        var blf = P("mixed.blf");
+        var frames = new[]
+        {
+            new CanFrame(0, 0x321, [0xDE, 0xAD], 1_000_000_000, CanFrameFlags.Error),
+            new CanFrame(0, 0x123, [0x11, 0x22], 2_000_000_000),
+            new CanFrame(0, 0x200, Enumerable.Range(0, 12).Select(i => (byte)i).ToArray(),
+                3_000_000_000, CanFrameFlags.FlexibleDataRate | CanFrameFlags.BitRateSwitch | CanFrameFlags.CanFdErrorStateKnown),
+        };
+        await TraceExporter.WriteBlfAsync(blf, frames);
+
+        var trc = P("out.trc");
+        var trcRes = await Run("convert", blf, trc);
+        Assert.Equal(0, trcRes.Code);
+        Assert.Contains("1 error frame(s) were omitted", trcRes.Err);
+        Assert.Contains("1 frame(s) were exported with unrepresented flags or metadata", trcRes.Err);
+
+        var classicBlf = P("classic-err.blf");
+        await TraceExporter.WriteBlfAsync(classicBlf, frames[..2]);
+        var asc = P("out.asc");
+        var ascRes = await Run("convert", classicBlf, asc);
+        Assert.Equal(0, ascRes.Code);
+        Assert.Contains("1 frame(s) were exported with unrepresented flags or metadata", ascRes.Err);
+        Assert.Contains("ErrorFrame", await File.ReadAllTextAsync(asc));
     }
 
     [Fact]

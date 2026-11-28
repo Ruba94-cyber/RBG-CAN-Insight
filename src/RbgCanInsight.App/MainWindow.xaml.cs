@@ -1751,7 +1751,7 @@ public partial class MainWindow : Window
             var merged = TraceIO.TraceTools.MergeSession(sources, mergeMode).Frames;
             var ext = System.IO.Path.GetExtension(save.FileName).ToLowerInvariant();
             var unknownEsiPolicy = TraceIO.UnknownCanFdEsiExportPolicy.Reject;
-            var lossyTextFlags = 0;
+            var warning = string.Empty;
             if (ext == ".blf" &&
                 !CanFdEsiExportPrompt.TryChoose(this, merged, out unknownEsiPolicy))
             {
@@ -1760,25 +1760,24 @@ public partial class MainWindow : Window
             }
             if (ext == ".csv")
             {
-                lossyTextFlags = TraceIO.TraceExporter.CountFramesWithUnrepresentedFlags(ext, merged);
+                warning = TraceIO.TraceExporter.DescribeExportWarnings(ext, merged);
                 await TraceIO.TraceExporter.WriteCsvAsync(save.FileName, merged);
             }
             else if (ext == ".trc")
             {
-                lossyTextFlags = TraceIO.TraceExporter.CountFramesWithUnrepresentedFlags(ext, merged);
+                warning = TraceIO.TraceExporter.DescribeExportWarnings(ext, merged);
                 await TraceIO.TraceExporter.WriteTrcAsync(save.FileName, merged);
             }
             else if (ext == ".asc")
             {
-                lossyTextFlags = TraceIO.TraceExporter.CountFramesWithUnrepresentedFlags(ext, merged);
+                warning = TraceIO.TraceExporter.DescribeExportWarnings(ext, merged);
                 await TraceIO.TraceExporter.WriteAscAsync(save.FileName, merged);
             }
             else if (ext == ".blf") await TraceIO.TraceExporter.WriteBlfAsync(save.FileName, merged, unknownEsiPolicy: unknownEsiPolicy);
             else await TraceIO.TraceExporter.WriteAscAsync(save.FileName, merged);
             _viewModel.StatusText = $"Merged {open.FileNames.Length} traces into {merged.Count:N0} frames: {System.IO.Path.GetFileName(save.FileName)}. Original files were not modified.";
-            if (lossyTextFlags > 0)
+            if (!string.IsNullOrEmpty(warning))
             {
-                var warning = TraceIO.TraceExporter.DescribeUnrepresentedFlagsWarning(ext, lossyTextFlags);
                 _viewModel.StatusText += " " + warning;
                 MessageBox.Show(this, warning, "Merge completed with omitted information",
                     MessageBoxButton.OK, MessageBoxImage.Warning);

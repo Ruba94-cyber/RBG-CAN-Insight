@@ -245,6 +245,44 @@ public sealed class TraceImportTests
     }
 
     [Fact]
+    public async Task TrcExportOmitsErrorFramesInsteadOfWritingThemAsData()
+    {
+        var error = new CanFrame(0, 0x321, [0xDE, 0xAD], 1_000_000_000,
+            CanFrameFlags.Error | CanFrameFlags.Extended);
+        var data = new CanFrame(0, 0x123, [0x11, 0x22], 2_000_000_000);
+        var fd = new CanFrame(0, 0x200, Enumerable.Range(0, 12).Select(i => (byte)i).ToArray(),
+            3_000_000_000, CanFrameFlags.FlexibleDataRate | CanFrameFlags.BitRateSwitch | CanFrameFlags.CanFdErrorStateKnown);
+        var path = Path.Combine(Path.GetTempPath(), $"rbg-trc-error-{Guid.NewGuid():N}.trc");
+        try
+        {
+            Assert.Equal(1, TraceExporter.CountOmittedFrames(".trc", [error, data]));
+            Assert.Equal(0, TraceExporter.CountFramesWithUnrepresentedFlags(".trc", [error, data]));
+            Assert.Equal(1, TraceExporter.CountFramesWithUnrepresentedFlags(".trc", [error, data, fd]));
+
+            var warning = TraceExporter.DescribeExportWarnings(".trc", [error, data, fd]);
+            Assert.Contains("1 error frame(s) were omitted", warning);
+            Assert.Contains("1 frame(s) were exported with unrepresented flags or metadata", warning);
+            Assert.DoesNotContain("omits error/", warning);
+
+            await TraceExporter.WriteTrcAsync(path, [error, data]);
+            var text = await File.ReadAllTextAsync(path);
+            Assert.DoesNotContain("00000321", text, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("DE AD", text, StringComparison.OrdinalIgnoreCase);
+
+            var imported = new List<CanFrame>();
+            await foreach (var frame in TraceImporter.ReadAsync(path)) imported.Add(frame);
+            var actual = Assert.Single(imported);
+            Assert.False(actual.IsError);
+            Assert.Equal(data.Identifier, actual.Identifier);
+            Assert.Equal(data.GetPayload(), actual.GetPayload());
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public async Task ExportedBlfPreservesCanFdDlcErrorAndRemoteFlags()
     {
         var source = new[]

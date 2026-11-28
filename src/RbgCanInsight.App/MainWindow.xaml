@@ -189,8 +189,11 @@
                   Click="OnSaveNativeAnalysisConfigurationClick" Margin="0,4,0,0"
                   ToolTip="Save plotted and watched signals and plot settings for reuse with another recording. Trace files are not included." />
           <Button Content="Load analysis configuration…" AutomationProperties.AutomationId="utilities.loadAnalysisConfiguration" Style="{StaticResource SubtleButton}" HorizontalAlignment="Left"
-                  Click="OnLoadNativeAnalysisConfigurationClick" Margin="0,4,0,8"
+                  Click="OnLoadNativeAnalysisConfigurationClick" Margin="0,4,0,4"
                   ToolTip="Review exact, missing and ambiguous signal matches before applying a saved analysis configuration." />
+          <Button Content="Import Vector configuration…" AutomationProperties.AutomationId="utilities.importVectorConfiguration" Style="{StaticResource SubtleButton}" HorizontalAlignment="Left"
+                  Click="OnImportVectorConfigurationClick" Margin="0,0,0,8"
+                  ToolTip="Non-destructively import DBCs, diagnostic catalogs, traces, XVP panel bindings and sysvars from a Vector .cfg folder, .vector-snapshot.json, .xvp or .vsysvar." />
           <Button Content="Save preset" AutomationProperties.AutomationId="utilities.savePreset" Style="{StaticResource SubtleButton}" HorizontalAlignment="Left"
                   Command="{Binding SavePresetCommand}"
                   ToolTip="UI settings only (view, playback speed, theme) — use Save session instead to also remember which files were loaded" />

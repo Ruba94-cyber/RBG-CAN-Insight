@@ -18,18 +18,30 @@ public enum UnknownCanFdEsiExportPolicy
 /// exporting a selected interval or converting between the formats this app can already read.</summary>
 public static class TraceExporter
 {
-    /// <summary>Counts frames whose CAN flags or error-record metadata are not represented by the selected text writer.</summary>
+    /// <summary>Counts frames that cannot be written to the selected format and are omitted during export.</summary>
+    public static int CountOmittedFrames(string extension, IEnumerable<CanFrame> frames)
+    {
+        ArgumentNullException.ThrowIfNull(frames);
+        var normalized = NormalizeExtension(extension);
+        return normalized switch
+        {
+            ".trc" => frames.Count(frame => frame.IsError),
+            _ => 0
+        };
+    }
+
+    /// <summary>Counts exported frames whose CAN flags or error-record metadata are not represented by the selected text writer.</summary>
     public static int CountFramesWithUnrepresentedFlags(string extension, IEnumerable<CanFrame> frames)
     {
         ArgumentNullException.ThrowIfNull(frames);
-        var normalized = extension.StartsWith('.') ? extension.ToLowerInvariant() : "." + extension.ToLowerInvariant();
+        var normalized = NormalizeExtension(extension);
         return normalized switch
         {
             ".csv" => frames.Count(frame => frame.Flags != CanFrameFlags.None),
-            ".trc" => frames.Count(frame => frame.IsError || frame.DataLength > 8 ||
+            ".trc" => frames.Count(frame => !frame.IsError && (frame.DataLength > 8 ||
                 frame.Flags.HasFlag(CanFrameFlags.FlexibleDataRate) ||
                 frame.Flags.HasFlag(CanFrameFlags.BitRateSwitch) ||
-                frame.HasCanFdErrorState),
+                frame.HasCanFdErrorState)),
             ".asc" => frames.Count(frame => frame.IsError),
             _ => 0
         };
@@ -38,17 +50,35 @@ public static class TraceExporter
     public static string DescribeUnrepresentedFlagsWarning(string extension, int frameCount)
     {
         if (frameCount <= 0) return string.Empty;
-        var normalized = extension.StartsWith('.') ? extension.ToLowerInvariant() : "." + extension.ToLowerInvariant();
+        var normalized = NormalizeExtension(extension);
         var format = normalized.ToUpperInvariant();
         var fields = normalized switch
         {
             ".csv" => "CSV omits all CAN flags",
-            ".trc" => "TRC 2.1 omits error/CAN-FD/BRS/ESI flags",
+            ".trc" => "TRC 2.1 omits CAN-FD/BRS/ESI flags and payloads above 8 bytes",
             ".asc" => "ASC ErrorFrame records preserve channel/type and timestamps at microsecond precision, but omit the source error-frame ID and payload and additional flags",
             _ => $"{format} does not represent all CAN flags"
         };
         return $"Warning: {frameCount:N0} frame(s) were exported with unrepresented flags or metadata ({fields}).";
     }
+
+    /// <summary>Builds a combined export warning distinguishing omitted frames from exported frames with unrepresented flags.</summary>
+    public static string DescribeExportWarnings(string extension, IEnumerable<CanFrame> frames)
+    {
+        ArgumentNullException.ThrowIfNull(frames);
+        var materialized = frames as IReadOnlyCollection<CanFrame> ?? frames.ToArray();
+        var omitted = CountOmittedFrames(extension, materialized);
+        var unrepresented = CountFramesWithUnrepresentedFlags(extension, materialized);
+        var parts = new List<string>(2);
+        if (omitted > 0)
+            parts.Add($"Warning: {omitted:N0} error frame(s) were omitted because TRC 2.1 has no CAN error-frame data record.");
+        if (unrepresented > 0)
+            parts.Add(DescribeUnrepresentedFlagsWarning(extension, unrepresented));
+        return string.Join(" ", parts);
+    }
+
+    private static string NormalizeExtension(string extension) =>
+        extension.StartsWith('.') ? extension.ToLowerInvariant() : "." + extension.ToLowerInvariant();
 
     public static async Task WriteAscAsync(
         string path,
@@ -159,6 +189,8 @@ public static class TraceExporter
         foreach (var frame in frames)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            // TRC 2.1 has no CAN error-frame data record; omitting it avoids writing it as a normal data/remote frame.
+            if (frame.IsError) continue;
             number++;
             var id = frame.Identifier.ToString(frame.IsExtended ? "X8" : "X3", CultureInfo.InvariantCulture);
             var data = string.Join(' ', frame.GetPayload().Select(value =>

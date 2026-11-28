@@ -42,6 +42,7 @@ public static partial class CliCommands
           check-cdd <cdd|odx|pdx> [--out report.csv] [--fail-on error|warning|review]   catalog consistency check (CAT-0xx rules), same exit codes
           compare <a> <b> [--out report.csv]         compare two DBCs or two CDD/ODX/PDX descriptions (same kind); exit 1 when they differ
           export-odx <cdd|odx|pdx> <out.odx> [--ecu <name>]   write the catalog as ODX 2.2 and structurally validate it; exit 1 on problems
+          import-vector <in> [--out project.rbgproj] [--report summary.json]   non-destructively import Vector snapshot/XVP/sysvar/CFG folder metadata
           report timing <trace> <out.csv> [--p2-ms <n>] [--p2star-ms <n>] [--s3-ms <n>] [--nbs-ms <n>] [--ncr-ms <n>]   UDS/ISO-TP timing findings (P2, P2*, NRC 0x78, S3, N_Bs, N_Cr, STmin); exit 1 on errors
           report faults <trace> <out.csv>             per-ECU fault memory table with status bits and decoded snapshot / extended data
         Exit codes: 0 ok, 1 findings or errors, 2 usage. Report commands print a single summary line on stdout.
@@ -76,6 +77,7 @@ public static partial class CliCommands
                 case "check-cdd": code = await CheckCddAsync(rest, stdout, ct); break;
                 case "compare": code = await CompareAsync(rest, stdout, ct); break;
                 case "export-odx": code = await ExportOdxAsync(rest, stdout, ct); break;
+                case "import-vector": code = await ImportVectorAsync(rest, stdout, ct); break;
                 default: throw new UsageException($"Unknown command '{args[0]}'.");
             }
             return code;
@@ -454,16 +456,19 @@ public static partial class CliCommands
     {
         switch (Path.GetExtension(path).ToLowerInvariant())
         {
-            case ".asc": await TraceExporter.WriteAscAsync(path, frames, ct); break;
+            case ".asc":
             case ".csv":
             case ".trc":
-                var lossyFrames = TraceExporter.CountFramesWithUnrepresentedFlags(Path.GetExtension(path), frames);
-                if (Path.GetExtension(path).Equals(".csv", StringComparison.OrdinalIgnoreCase))
+                var ext = Path.GetExtension(path);
+                var warning = TraceExporter.DescribeExportWarnings(ext, frames);
+                if (ext.Equals(".asc", StringComparison.OrdinalIgnoreCase))
+                    await TraceExporter.WriteAscAsync(path, frames, ct);
+                else if (ext.Equals(".csv", StringComparison.OrdinalIgnoreCase))
                     await TraceExporter.WriteCsvAsync(path, frames, ct);
                 else
                     await TraceExporter.WriteTrcAsync(path, frames, ct);
-                if (lossyFrames > 0 && warnings is not null)
-                    await warnings.WriteLineAsync(TraceExporter.DescribeUnrepresentedFlagsWarning(Path.GetExtension(path), lossyFrames));
+                if (!string.IsNullOrEmpty(warning) && warnings is not null)
+                    await warnings.WriteLineAsync(warning);
                 break;
             case ".blf": await TraceExporter.WriteBlfAsync(path, frames, ct, unknownEsiPolicy); break;
             case ".mf4":
@@ -507,6 +512,36 @@ public static partial class CliCommands
     {
         if (s.Length > 0 && s[0] is '=' or '+' or '-' or '@') s = "'" + s;
         return s.IndexOfAny([',', '"', '\n', '\r']) >= 0 ? "\"" + s.Replace("\"", "\"\"") + "\"" : s;
+    }
+
+    private static async Task<int> ImportVectorAsync(string[] args, TextWriter stdout, CancellationToken ct)
+    {
+        var (pos, opts) = Parse(args, 1, 1, ["--out", "--report"]);
+        var input = pos[0];
+        var report = RbgCanInsight.Analysis.Projects.VectorConfigurationImportManager.Import(input);
+        if (opts.TryGetValue("--out", out var outList))
+        {
+            var outProj = Path.GetFullPath(outList[0]);
+            var capture = RbgCanInsight.Analysis.Projects.ProjectAssembler.Capture(
+                outProj,
+                null,
+                report.ResolvedTracePaths,
+                report.ResolvedDbcSources,
+                report.ResolvedCatalogPaths,
+                []);
+            RbgCanInsight.Analysis.Projects.ProjectStore.Save(outProj, capture.Project);
+        }
+        if (opts.TryGetValue("--report", out var repList))
+        {
+            var repPath = Path.GetFullPath(repList[0]);
+            var json = System.Text.Json.JsonSerializer.Serialize(report, new System.Text.Json.JsonSerializerOptions { WriteIndented = true });
+            await File.WriteAllTextAsync(repPath, json, ct);
+        }
+        await stdout.WriteLineAsync(
+            $"Vector import '{report.ConfigurationName}' ({report.ImportMethod}): " +
+            $"Imported={report.ImportedCount}, Partial={report.PartialCount}, " +
+            $"Unsupported={report.UnsupportedCount}, Missing={report.MissingCount}");
+        return 0;
     }
 
     private static (List<string> Positional, Dictionary<string, List<string>> Options) Parse(

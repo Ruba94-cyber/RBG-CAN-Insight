@@ -863,12 +863,6 @@ public sealed class ParserFuzzTests : IDisposable
         Assert.True(mismatches.Count == 0, string.Join("\n", mismatches.Take(8)));
     }
 
-    /// <summary>
-    /// KNOWN DEFECT (reported, not fixed here): TraceExporter.WriteCsvAsync writes "time_s,channel,id_hex,dlc,data"
-    /// but TraceImporter.ParseCsv (TraceImporter.cs ~line 347) treats EVERY cell from index 3 on as payload bytes,
-    /// so the dlc column becomes a spurious first data byte and the contiguous hex blob "AABBCC" is rejected
-    /// (byte.Parse overflow -> line dropped). Exporter output therefore does not re-import. Un-skip after fixing.
-    /// </summary>
     [Fact]
     public async Task RoundTrip_Csv_ShouldPreservePayload()
     {
@@ -877,9 +871,9 @@ public sealed class ParserFuzzTests : IDisposable
         var empty = new CanFrame(0, 0x124, ReadOnlySpan<byte>.Empty, 2_000_000_000);
         await TraceExporter.WriteCsvAsync(path, [frame, empty]);
         var back = await ReadBack(path);
-        Assert.Equal(2, back.Count);                        // 1st line is currently dropped
+        Assert.Equal(2, back.Count);
         Assert.True(SameFrame(frame, back[0], 1));
-        Assert.True(SameFrame(empty, back[1], 1));          // currently comes back with a 1-byte payload { 0x00 }
+        Assert.True(SameFrame(empty, back[1], 1));
     }
 
     private static CanFrame NearestById(List<CanFrame> back, CanFrame e) =>

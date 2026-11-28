@@ -116,3 +116,21 @@ The J1939 report passes per-frame logger identity to transport reassembly. Sessi
 ## Partial Vector metadata project mapper (2026-11-28)
 
 A library-only mapper converts a separately supplied, normalized metadata snapshot and approved files already staged beneath a project directory into a portable `.rbgproj`. It retains Vector qualifier and network metadata as uninterpreted project extension data and checks path boundaries, extensions, and ambiguous database bindings. Six synthetic tests passed, including project save/load/plan. This component does not open CFG files, acquire COM metadata, copy Vector files, import visual layouts, or expose a user-facing import workflow. Actual CFG compatibility remains open.
+
+
+## TRC error-frame omission, Vector Configuration Import Manager, and verification (2026-11-28)
+
+### Implemented source
+- **TRC error-frame export (`src/RbgCanInsight.TraceIO/TraceExporter.cs`, `MainWindow.xaml.cs`, `TraceToolsWindow.xaml.cs`, `tools/RbgCanInsight.Cli/CliCommands.cs`)**: `WriteTrcAsync` omits CAN error frames (`frame.IsError`) instead of writing them as ordinary data/remote frames. Added `CountOmittedFrames` and `DescribeExportWarnings` to distinguish omitted error frames from exported frames with unrepresented flags (`TRC 2.1 omits CAN-FD/BRS/ESI flags and payloads above 8 bytes`), and wired CLI `convert` to emit `.asc` `ErrorFrame` metadata warnings as well.
+- **Vector Configuration Import Manager (`src/RbgCanInsight.Analysis/Projects/VectorConfigurationImport.cs`, `src/RbgCanInsight.App/Projects/VectorComMetadataReader.cs`, `src/RbgCanInsight.App/Projects/VectorImportSummaryDialog.cs`, `MainWindow.xaml`, `MainWindow.AnalysisConfiguration.cs`, `CliCommands.cs`)**: Non-destructive importer supporting `.vector-snapshot.json`, `.xvp` (safe `DtdProcessing.Prohibit` XML parsing extracting symbol bindings), `.vsysvar`, and `.cfg` + `.cfg.ini` + co-located folder discovery, plus optional late-bound read-only COM metadata reader (refuses when `CANw64.exe` is running, never calls `Save()` or `Measurement.Start()`). Classifies every item as `Imported`, `Partial`, `Unsupported` (explicitly listing binary `.cfg` Graphics curves/colors/Y-axes, Trace/Desktop layout, and CAPL derived formulas), or `Missing`. Added GUI dialog (`VectorImportSummaryDialog`) with Load into workspace / Save `.rbgproj` / optional COM read, and CLI `import-vector`.
+
+### Automated tests, GUI, and benchmarks
+- `dotnet build RbgCanInsight.sln -c Release --no-restore`: **0 errors**.
+- `dotnet test tests/RbgCanInsight.Tests/RbgCanInsight.Tests.csproj -c Release --no-build`: **2,018 passed, 0 failed, 0 skipped** (includes `VectorConfigurationImportTests`, updated `TraceImportTests`, `CliCommandsTests`, and `CanFdEsiTests`).
+- Targeted FlaUI GUI (`tests/RbgCanInsight.GuiTests`, filter `GuiVectorImportTests|GuiNativeAnalysisConfigurationTests|GuiCanFdEsiExportWorkflowTests`): **6 passed, 0 failed, 0 skipped** (verifies snapshot import, non-destructive `.cfg` folder import, untouched `.cfg` bytes, and existing native `.rbgconfig` / unsupported `.cfg` probe workflows).
+- Local isolated Vector `.cfg` check (outside public repo): `rbgcan import-vector` on `RBG_ECU_Compile_Verified.cfg` reported `Imported=10, Partial=1, Unsupported=3, Missing=0`.
+- `PerfBench` 100k-frame synthetic benchmark (3 reps, `-SkipCli`, `artifacts/perfbench-post`):
+  - ASC (6,275,869 bytes): import median **345.6 ms** (289,326 frames/s), peak working set **121 MB**, verify 62.3 ms, stats 63.5 ms, DBC 198.6 ms, UDS 78.0 ms, seek 163.3 ms, timeline 431.1 ms.
+  - BLF (2,450,912 bytes): import median **191.1 ms** (523,395 frames/s), peak working set **114 MB**, verify 74.4 ms, stats 64.7 ms, DBC 191.5 ms, UDS 76.4 ms, seek 149.3 ms, timeline 338.1 ms.
+  - Matching canonical SHA-256 across both formats: `D75A16F0332A1B96FF20AD6D5C6B2C2D1531B6D8BE351CF16D6E340561C3D2A7`.
+- `RbgCanInsight.App.exe` (Release) startup to `MainWindowHandle`: **1,350 ms** (run 1), **1,184 ms** (run 2), **1,194 ms** (run 3) — above the 700 ms aspirational target.

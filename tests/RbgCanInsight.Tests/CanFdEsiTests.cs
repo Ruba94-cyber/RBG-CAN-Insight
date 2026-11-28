@@ -16,7 +16,8 @@ public sealed class CanFdEsiTests
         var plain = new CanFrame(0, 0x101, [0x03], 2);
 
         Assert.Equal(2, TraceExporter.CountFramesWithUnrepresentedFlags(".csv", [fd, error, plain]));
-        Assert.Equal(2, TraceExporter.CountFramesWithUnrepresentedFlags(".trc", [fd, error, plain]));
+        Assert.Equal(1, TraceExporter.CountOmittedFrames(".trc", [fd, error, plain]));
+        Assert.Equal(1, TraceExporter.CountFramesWithUnrepresentedFlags(".trc", [fd, error, plain]));
         Assert.Contains("2 frame(s)", TraceExporter.DescribeUnrepresentedFlagsWarning(".csv", 2));
         Assert.Contains("omits all CAN flags", TraceExporter.DescribeUnrepresentedFlagsWarning(".csv", 2));
         Assert.Contains("BRS/ESI", TraceExporter.DescribeUnrepresentedFlagsWarning(".trc", 2));
