@@ -101,7 +101,8 @@ internal sealed class GuiSession : IDisposable
         throw new FileNotFoundException("Build the app first: dotnet build RbgCanInsight.sln -c Release");
     }
 
-    public T Until<T>(Func<T?> probe, string operation, int timeoutSeconds = 25) where T : class
+    public T Until<T>(Func<T?> probe, string operation, int timeoutSeconds = 25,
+        Func<string>? timeoutDetail = null) where T : class
     {
         var elapsed = Stopwatch.StartNew();
         while (elapsed.Elapsed < TimeSpan.FromSeconds(timeoutSeconds))
@@ -113,7 +114,17 @@ internal sealed class GuiSession : IDisposable
             catch (System.Runtime.InteropServices.COMException) { /* re-created UIA peer */ }
             Thread.Sleep(125);
         }
-        throw new TimeoutException("FlaUI timed out: " + operation);
+        var detail = string.Empty;
+        try
+        {
+            if (timeoutDetail is not null)
+                detail = " (" + timeoutDetail() + ")";
+        }
+        catch (Exception)
+        {
+            // Timeout diagnostics must not replace the original wait failure.
+        }
+        throw new TimeoutException("FlaUI timed out: " + operation + detail);
     }
 
     public AutomationElement? Find(string id)
@@ -178,9 +189,15 @@ internal sealed class GuiSession : IDisposable
     public void Fill(string id, string value) => Visible(id).AsTextBox().Text = value;
     public string Text(string id) => Visible(id).AsTextBox().Text;
     public string Status => Find("app.status")?.Name ?? "";
-    public void AwaitStatus(string expected) =>
-        Until(() => Status.Contains(expected, StringComparison.OrdinalIgnoreCase) ? "ok" : null,
-            "status containing " + expected + " (last status: " + Status + ")", 35);
+    public void AwaitStatus(string expected)
+    {
+        var lastStatus = "<not read yet>";
+        Until(() =>
+        {
+            lastStatus = Status;
+            return lastStatus.Contains(expected, StringComparison.OrdinalIgnoreCase) ? "ok" : null;
+        }, "status containing " + expected, 35, () => "last status: " + lastStatus);
+    }
 
     public void AwaitMappingStatus(string expected) =>
         Until(() => Find("mapping.status")?.Name?.Contains(expected,

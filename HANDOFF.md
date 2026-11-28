@@ -80,3 +80,5 @@ Validation on the modified tree: 1,985 unit tests passed; a deterministic task-d
 ## Statistics accumulator optimization
 
 On identical synthetic 1,000,000-frame ASC and BLF fixtures, five interleaved baseline/candidate runs per format measured median statistics time of 332.3 to 240.8 ms (ASC) and 338.3 to 243.0 ms (BLF). All import+stats runs reported correct; sampled working set was broadly similar. The candidate updates dictionary accumulators in place without changing grouping or ordering. Full unit suite on the isolated candidate: 1,985 passed. These measurements are machine/load dependent and do not represent GUI latency or real-world traces.
+
+The GUI harness was then corrected: `AwaitStatus` previously evaluated the UIA status once outside the retry loop, allowing one transient COM timeout to fail immediately. Status reads now occur within polling, and timeout diagnostics cannot replace the original timeout. The affected scenario passed once after rebuilding the fix, in addition to three isolated passes before it. The original full run remains 229/230; it has not been repeated after the harness change.
