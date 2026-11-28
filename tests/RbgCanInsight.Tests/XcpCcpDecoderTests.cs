@@ -86,6 +86,24 @@ public sealed class XcpCcpDecoderTests
     }
 
     [Fact]
+    public void XcpResponseAcrossFullTimestampRangeDoesNotMatchExpiredCommand()
+    {
+        var frames = new[]
+        {
+            new CanFrame(0, Master, [0xFD, 0], long.MinValue),
+            new CanFrame(0, Slave, [0xFF, 0, 0, 0, 0, 0, 0, 0], long.MaxValue)
+        };
+
+        var analysis = XcpCcpDecoder.Decode(frames, Xcp);
+
+        Assert.Single(analysis.Transactions);
+        Assert.Equal(CalibrationResult.Timeout, analysis.Transactions[0].Result);
+        Assert.Null(analysis.Transactions[0].ResponseFrameIndex);
+        Assert.Equal(1, analysis.Summary.Unanswered);
+        Assert.Equal(1, analysis.Summary.UnmatchedResponses);
+    }
+
+    [Fact]
     public void CcpConnectAndCounterPairing()
     {
         var frames = new[]
@@ -101,6 +119,24 @@ public sealed class XcpCcpDecoderTests
         Assert.Contains(c.RequestFields, x => x.Name == "stationAddress" && x.Value == "0x1234");
         var s = a.Transactions.Single(t => t.CommandName == "GET_S_STATUS");
         Assert.Equal(2, s.ResponseFrameIndex);
+    }
+
+    [Fact]
+    public void CcpResponseAcrossFullTimestampRangeDoesNotMatchExpiredCommand()
+    {
+        var frames = new[]
+        {
+            new CanFrame(0, Master, [0x0D, 7, 0, 0, 0, 0, 0, 0], long.MinValue),
+            new CanFrame(0, Slave, [0xFF, 0, 7, 0, 0, 0, 0, 0], long.MaxValue)
+        };
+
+        var analysis = XcpCcpDecoder.Decode(frames, Ccp);
+
+        Assert.Single(analysis.Transactions);
+        Assert.Equal(CalibrationResult.Timeout, analysis.Transactions[0].Result);
+        Assert.Null(analysis.Transactions[0].ResponseFrameIndex);
+        Assert.Equal(1, analysis.Summary.Unanswered);
+        Assert.Equal(1, analysis.Summary.UnmatchedResponses);
     }
 
     [Fact]
@@ -129,6 +165,39 @@ public sealed class XcpCcpDecoderTests
         var c = Assert.Single(ccp);
         Assert.Equal(CalibrationProtocol.Ccp, c.Endpoint.Protocol);
         Assert.Equal(2, c.Evidence);
+    }
+
+    [Fact]
+    public void EndpointSuggestionFindsInWindowReplyAfterOutOfWindowFrame()
+    {
+        var frames = new[]
+        {
+            F(Master, 0, 0xFF, 0x00),
+            F(0x650, 1000, 0x00, 0, 0),
+            F(Slave, 100, 0xFF, 0x15, 0, 8, 8, 0, 1, 1)
+        };
+
+        var endpoint = Assert.Single(XcpCcpDecoder.SuggestEndpoints(frames));
+
+        Assert.Equal(Xcp, endpoint.Endpoint);
+    }
+
+    [Fact]
+    public void ZeroTimeoutAllowsOnlySameTimestampAndNegativeTimeoutIsRejected()
+    {
+        var frames = new[]
+        {
+            new CanFrame(0, Master, [0xFF, 0], 0),
+            new CanFrame(0, Slave, [0xFF, 0x15, 0, 8, 8, 0, 1, 1], 0)
+        };
+
+        Assert.Single(XcpCcpDecoder.SuggestEndpoints(frames, TimeSpan.Zero));
+        var analysis = XcpCcpDecoder.Decode(frames, Xcp, TimeSpan.Zero);
+        Assert.Equal(CalibrationResult.Positive, Assert.Single(analysis.Transactions).Result);
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            XcpCcpDecoder.SuggestEndpoints(frames, TimeSpan.FromTicks(-1)));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            XcpCcpDecoder.Decode(frames, Xcp, TimeSpan.FromTicks(-1)));
     }
 
     [Fact]

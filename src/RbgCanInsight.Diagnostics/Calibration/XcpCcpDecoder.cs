@@ -67,7 +67,8 @@ public static class XcpCcpDecoder
     public static IReadOnlyList<CalibrationEndpointCandidate> SuggestEndpoints(
         IReadOnlyList<CanFrame> frames, TimeSpan? window = null)
     {
-        var limit = (window ?? DefaultTimeout).Ticks * 100L; // ns
+        var limit = TimeoutNanoseconds(window ?? DefaultTimeout, nameof(window));
+        var suffixMinimumByChannel = BuildSuffixMinimumByChannel(frames);
         var counts = new Dictionary<CalibrationEndpoint, int>();
         for (var i = 0; i < frames.Count; i++)
         {
@@ -79,10 +80,17 @@ public static class XcpCcpDecoder
 
             for (var j = i + 1; j < frames.Count; j++)
             {
+                var minimumIndex = suffixMinimumByChannel[j];
+                if (minimumIndex < 0 ||
+                    TryElapsedNanoseconds(frames[minimumIndex].TimestampNanoseconds,
+                        f.TimestampNanoseconds, out var minimumElapsed) && minimumElapsed > limit)
+                    break;
+
                 var r = frames[j];
-                var dt = r.TimestampNanoseconds - f.TimestampNanoseconds;
-                if (dt > limit) break;
-                if (dt < 0 || !IsData(r) || r.Channel != f.Channel) continue;
+                if (r.Channel != f.Channel || !IsData(r)) continue;
+                if (!TryElapsedNanoseconds(r.TimestampNanoseconds, f.TimestampNanoseconds,
+                        out var dt)) continue;
+                if (dt > limit) continue;
                 if (r.Identifier == f.Identifier && r.IsExtended == f.IsExtended) continue;
                 if (r.DataLength < 3 || r.GetByte(0) != 0xFF) continue;
 
@@ -107,7 +115,7 @@ public static class XcpCcpDecoder
     public static CalibrationAnalysis Decode(
         IReadOnlyList<CanFrame> frames, CalibrationEndpoint endpoint, TimeSpan? timeout = null)
     {
-        var ctx = new Context(endpoint, (timeout ?? DefaultTimeout).Ticks * 100L);
+        var ctx = new Context(endpoint, TimeoutNanoseconds(timeout ?? DefaultTimeout, nameof(timeout)));
         for (var i = 0; i < frames.Count; i++)
         {
             var f = frames[i];
@@ -124,6 +132,42 @@ public static class XcpCcpDecoder
 
     private static bool IsData(CanFrame f) => !f.IsError && !f.Flags.HasFlag(CanFrameFlags.Remote);
 
+    private static ulong TimeoutNanoseconds(TimeSpan timeout, string parameterName)
+    {
+        if (timeout < TimeSpan.Zero)
+            throw new ArgumentOutOfRangeException(parameterName, "Timeout cannot be negative.");
+        if (timeout == TimeSpan.Zero) return 0;
+        var ticks = (ulong)timeout.Ticks;
+        return ticks > ulong.MaxValue / 100 ? ulong.MaxValue : ticks * 100;
+    }
+
+    private static int[] BuildSuffixMinimumByChannel(IReadOnlyList<CanFrame> frames)
+    {
+        var result = new int[frames.Count + 1];
+        result[frames.Count] = -1;
+        var minimumByChannel = new Dictionary<int, int>();
+        for (var i = frames.Count - 1; i >= 0; i--)
+        {
+            var channel = frames[i].Channel;
+            if (!minimumByChannel.TryGetValue(channel, out var minimumIndex) ||
+                frames[i].TimestampNanoseconds < frames[minimumIndex].TimestampNanoseconds)
+                minimumByChannel[channel] = i;
+            result[i] = minimumByChannel[channel];
+        }
+        return result;
+    }
+
+    private static bool TryElapsedNanoseconds(long later, long earlier, out ulong elapsed)
+    {
+        if (later < earlier)
+        {
+            elapsed = 0;
+            return false;
+        }
+        elapsed = unchecked((ulong)later - (ulong)earlier);
+        return true;
+    }
+
     private sealed class Pending
     {
         public int Index;
@@ -134,7 +178,7 @@ public static class XcpCcpDecoder
         public List<CalibrationField> Fields = [];
     }
 
-    private sealed class Context(CalibrationEndpoint ep, long timeoutNs)
+    private sealed class Context(CalibrationEndpoint ep, ulong timeoutNs)
     {
         private readonly List<CalibrationTransaction> _tx = [];
         private readonly List<CalibrationDaqSample> _daq = [];
@@ -165,7 +209,13 @@ public static class XcpCcpDecoder
                 case 0xFF:
                 case 0xFE:
                     if (_xcpPending.Count == 0) { _unmatched++; return; }
-                    var cmd = _xcpPending.Dequeue();
+                    var cmd = _xcpPending.Peek();
+                    if (!TryElapsedNanoseconds(ts, cmd.Ts, out var elapsed) || elapsed > timeoutNs)
+                    {
+                        _unmatched++;
+                        return;
+                    }
+                    _xcpPending.Dequeue();
                     var ok = d[0] == 0xFF;
                     var resp = new List<CalibrationField>();
                     byte? err = null;
@@ -193,7 +243,9 @@ public static class XcpCcpDecoder
 
         private void ExpireXcp(long now)
         {
-            while (_xcpPending.Count > 0 && now - _xcpPending.Peek().Ts > timeoutNs)
+            while (_xcpPending.Count > 0 &&
+                   TryElapsedNanoseconds(now, _xcpPending.Peek().Ts, out var elapsed) &&
+                   elapsed > timeoutNs)
                 _tx.Add(Make(_xcpPending.Dequeue(), null, 0, [], CalibrationResult.Timeout, null, null));
         }
 
@@ -295,7 +347,10 @@ public static class XcpCcpDecoder
             }
             if (d[0] == 0xFF)
             {
-                if (d.Length < 3 || !_ccpPending.Remove(d[2], out var cmd)) { _unmatched++; return; }
+                if (d.Length < 3 || !_ccpPending.TryGetValue(d[2], out var cmd) ||
+                    !TryElapsedNanoseconds(ts, cmd.Ts, out var elapsed) || elapsed > timeoutNs)
+                { _unmatched++; return; }
+                _ccpPending.Remove(d[2]);
                 var rc = d[1];
                 var name = CcpReturnCodeName(rc) ?? $"unknown 0x{rc:X2}";
                 var resp = new List<CalibrationField> { new("returnCode", name) };
@@ -311,7 +366,9 @@ public static class XcpCcpDecoder
 
         private void ExpireCcp(long now)
         {
-            foreach (var kv in _ccpPending.Where(k => now - k.Value.Ts > timeoutNs).ToList())
+            foreach (var kv in _ccpPending.Where(k =>
+                         TryElapsedNanoseconds(now, k.Value.Ts, out var elapsed) &&
+                         elapsed > timeoutNs).ToList())
             {
                 _ccpPending.Remove(kv.Key);
                 _tx.Add(Make(kv.Value, null, 0, [], CalibrationResult.Timeout, null, null));
@@ -345,7 +402,15 @@ public static class XcpCcpDecoder
             CalibrationResult result, byte? err, string? errName) =>
             new(ep.Protocol, cmd.Index, cmd.Ts, respIdx, respIdx is null ? null : respTs, cmd.Code, cmd.Name,
                 cmd.Fields, resp, result, err, errName,
-                respIdx is null ? null : (respTs - cmd.Ts) / 1_000_000.0);
+                respIdx is null ? null : ElapsedMilliseconds(respTs, cmd.Ts));
+
+        private static double ElapsedMilliseconds(long later, long earlier)
+        {
+            if (TryElapsedNanoseconds(later, earlier, out var elapsed))
+                return elapsed / 1_000_000d;
+            _ = TryElapsedNanoseconds(earlier, later, out elapsed);
+            return -(double)elapsed / 1_000_000d;
+        }
 
         public CalibrationAnalysis Finish()
         {
