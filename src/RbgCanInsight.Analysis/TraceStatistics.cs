@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using RbgCanInsight.Domain;
 
 namespace RbgCanInsight.Analysis;
@@ -66,9 +67,9 @@ public static class TraceStatistics
         {
             var frame = frames[index];
             var key = (frame.Channel, frame.Identifier, frame.IsExtended);
-            accumulators.TryGetValue(key, out var accumulator);
+            ref var accumulator = ref CollectionsMarshal.GetValueRefOrAddDefault(
+                accumulators, key, out _);
             accumulator.Add(frame);
-            accumulators[key] = accumulator;
         }
 
         var unorderedKeys = accumulators.Where(pair => !pair.Value.IsChronological)
@@ -124,9 +125,9 @@ public static class TraceStatistics
                 "A CAN frame has no valid original recording index.");
             var frame = frames[index];
             var key = (source, frame.Channel, frame.Identifier, frame.IsExtended);
-            accumulators.TryGetValue(key, out var acc);
-            acc.Add(frame);
-            accumulators[key] = acc;
+            ref var accumulator = ref CollectionsMarshal.GetValueRefOrAddDefault(
+                accumulators, key, out _);
+            accumulator.Add(frame);
         }
 
         var unorderedKeys = accumulators.Where(pair => !pair.Value.IsChronological)
