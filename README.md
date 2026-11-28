@@ -13,6 +13,7 @@
   <a href="https://github.com/Ruba94-cyber/RBG-CAN-Insight/releases/latest"><strong>Download for Windows</strong></a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="docs/USER_GUIDE.md">User guide</a> ·
+  <a href="docs/VECTOR_IMPORT_GUIDE.md">Vector import guide</a> ·
   <a href="#real-world-examples">Examples</a> ·
   <a href="https://github.com/Ruba94-cyber/RBG-CAN-Insight/issues">Feedback</a> ·
   <a href="#support-development">Donate</a>
