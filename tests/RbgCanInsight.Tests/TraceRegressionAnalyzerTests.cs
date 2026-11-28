@@ -94,7 +94,7 @@ public sealed class TraceRegressionAnalyzerTests
         Assert.Equal(RegressionSeverity.Info, findings[^1].Severity);
     }
 
-    private static IReadOnlyList<SignalChangeReport> Signals(byte[][] payloads)
+    private static IReadOnlyList<SignalChangeReport> Signals(byte[][] payloads, int originalSourceIndex = -1)
     {
         var database = new DbcParser().Parse("t", new StringReader(
             """
@@ -103,11 +103,19 @@ public sealed class TraceRegressionAnalyzerTests
             """));
         var decoder = new DbcDecoder(database);
         var frames = payloads.Select((payload, i) => new CanFrame(0, 256, payload, i * 10_000_000L)).ToArray();
-        var timelines = SignalTimelineBuilder.Build(frames, [decoder]);
+        var timelines = SignalTimelineBuilder.Build(
+            frames,
+            [decoder],
+            sourceAt: originalSourceIndex >= 0 ? _ => originalSourceIndex : null);
         return SignalChangeAnalyzer.Analyze(timelines, [database],
             frames.Select(f => f.Identifier).ToHashSet(),
-            seenFrameIdentities: frames.Select(f => (f.Channel, f.Identifier, f.IsExtended)).ToHashSet(),
-            activeDecoders: [decoder]);
+            seenFrameIdentities: originalSourceIndex >= 0
+                ? null
+                : frames.Select(f => (f.Channel, f.Identifier, f.IsExtended)).ToHashSet(),
+            activeDecoders: [decoder],
+            seenSourceFrameIdentities: originalSourceIndex >= 0
+                ? frames.Select(f => (originalSourceIndex, f.Channel, f.Identifier, f.IsExtended)).ToHashSet()
+                : null);
     }
 
     [Fact]
@@ -129,6 +137,19 @@ public sealed class TraceRegressionAnalyzerTests
         var worse = Assert.Single(TraceRegressionAnalyzer.Compare([], [], variable, outOfRange));
         Assert.Equal(RegressionSeverity.Warning, worse.Severity);
         Assert.Equal("Anomalous", worse.Candidate);
+    }
+
+    [Fact]
+    public void CrossRecordingSignalComparisonMatchesAcrossLoggerAndStandaloneTraces()
+    {
+        var baseline = Signals([[10], [10], [10]], originalSourceIndex: 0);
+        var candidate = Signals([[10], [20], [30]], originalSourceIndex: -1);
+
+        var change = Assert.Single(TraceRegressionAnalyzer.Compare([], [], baseline, candidate));
+        Assert.Equal("Signal", change.Category);
+        Assert.Equal("Signal status changed", change.Summary);
+        Assert.Equal("Stable", change.Baseline);
+        Assert.Equal("Variable", change.Candidate);
     }
 
     private static DiagnosticServiceStatistic Service(

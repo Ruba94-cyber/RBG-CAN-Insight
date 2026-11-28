@@ -450,7 +450,7 @@ public partial class MainWindow
                 };
             }
 
-            var (choice, finalReport) = Projects.VectorImportSummaryDialog.Show(this, report, onReadCom: onReadCom);
+            var (choice, finalReport, selectedPaths) = Projects.VectorImportSummaryDialog.Show(this, report, onReadCom: onReadCom);
             report = finalReport;
             if (choice == Projects.VectorImportDialogAction.Close)
             {
@@ -458,14 +458,24 @@ public partial class MainWindow
                 return;
             }
 
+            var chosenTraces = report.ResolvedTracePaths
+                .Where(p => selectedPaths.Count == 0 || selectedPaths.Contains(Path.GetFullPath(p)))
+                .ToArray();
+            var chosenDbcs = report.ResolvedDbcSources
+                .Where(d => selectedPaths.Count == 0 || selectedPaths.Contains(Path.GetFullPath(d.Path)))
+                .ToArray();
+            var chosenCatalogs = report.ResolvedCatalogPaths
+                .Where(p => selectedPaths.Count == 0 || selectedPaths.Contains(Path.GetFullPath(p)))
+                .ToArray();
+
             if (choice == Projects.VectorImportDialogAction.LoadIntoWorkspace)
             {
-                if (report.ResolvedTracePaths.Count > 0)
-                    await _viewModel.LoadTraceSessionAsync(report.ResolvedTracePaths, RbgCanInsight.TraceIO.TraceMergeMode.ByTime);
-                if (report.ResolvedDbcSources.Count > 0)
+                if (chosenTraces.Length > 0)
+                    await _viewModel.LoadTraceSessionAsync(chosenTraces, RbgCanInsight.TraceIO.TraceMergeMode.ByTime);
+                if (chosenDbcs.Length > 0)
                 {
-                    await _viewModel.LoadDbcAsync(report.ResolvedDbcSources.Select(d => d.Path).ToArray());
-                    foreach (var d in report.ResolvedDbcSources)
+                    await _viewModel.LoadDbcAsync(chosenDbcs.Select(d => d.Path).ToArray());
+                    foreach (var d in chosenDbcs)
                     {
                         var row = _viewModel.DbcDatabases.FirstOrDefault(r =>
                             string.Equals(Path.GetFullPath(r.Path), Path.GetFullPath(d.Path), StringComparison.OrdinalIgnoreCase));
@@ -474,8 +484,8 @@ public partial class MainWindow
                         row.MatchByPgn = d.J1939Pgn;
                     }
                 }
-                if (report.ResolvedCatalogPaths.Count > 0)
-                    await _viewModel.Mapping.LoadCatalogsAsync(report.ResolvedCatalogPaths);
+                if (chosenCatalogs.Length > 0)
+                    await _viewModel.Mapping.LoadCatalogsAsync(chosenCatalogs);
 
                 var mappedViz = RbgCanInsight.Analysis.Projects.VectorConfigurationImportManager.BuildVisualizationConfiguration(
                     report.ConfigurationName,
@@ -488,17 +498,54 @@ public partial class MainWindow
                     {
                         if (res.Status != NativeBindingStatus.Matched || res.Timeline is null) continue;
                         var series = _viewModel.Signals.AllSeries.FirstOrDefault(s => ReferenceEquals(s.Timeline, res.Timeline));
-                        if (series is not null && !series.IsPlotted)
+                        if (series is null) continue;
+                        if (!series.IsPlotted)
                         {
                             series.IsPlotted = true;
                             plottedFromPanels++;
                         }
+                        if (!_viewModel.WatchSignals.Any(w => w.Series.Timeline.Key == series.Timeline.Key))
+                        {
+                            var watch = new WatchSignalRow(series);
+                            watch.Update(_viewModel.PlotCursorNanoseconds);
+                            _viewModel.WatchSignals.Add(watch);
+                        }
                     }
                 }
 
-                _viewModel.StatusText = $"Imported '{report.ConfigurationName}': {report.ResolvedDbcSources.Count} DBC(s), " +
-                    $"{report.ResolvedCatalogPaths.Count} catalog(s), {report.ResolvedTracePaths.Count} trace(s)" +
+                if (plottedFromPanels > 0)
+                    _viewModel.SelectedNavIndex = 3;
+                else if (chosenTraces.Length > 0)
+                    _viewModel.SelectedNavIndex = 1;
+
+                _viewModel.StatusText = $"Imported '{report.ConfigurationName}': {chosenDbcs.Length} DBC(s), " +
+                    $"{chosenCatalogs.Length} catalog(s), {chosenTraces.Length} trace(s)" +
                     (plottedFromPanels > 0 ? $", {plottedFromPanels} panel signal(s) plotted." : ".");
+                return;
+            }
+
+            if (choice == Projects.VectorImportDialogAction.SaveSharedVisualization)
+            {
+                var mappedViz = RbgCanInsight.Analysis.Projects.VectorConfigurationImportManager.BuildVisualizationConfiguration(
+                    report.ConfigurationName,
+                    report.Panels,
+                    _viewModel.Signals.AllSeries.Select(s => s.Timeline).ToArray());
+                if (mappedViz is null)
+                {
+                    _viewModel.StatusText = "No XVP panel signals matched currently loaded DBC/trace timelines; load the trace and DBC first.";
+                    return;
+                }
+                var saveViz = new SaveFileDialog
+                {
+                    Title = "Save shared RBG analysis visualization",
+                    Filter = "RBG analysis configuration (*.rbgconfig)|*.rbgconfig",
+                    DefaultExt = ".rbgconfig",
+                    AddExtension = true,
+                    FileName = string.IsNullOrWhiteSpace(report.ConfigurationName) ? "vector-viz" : report.ConfigurationName
+                };
+                if (saveViz.ShowDialog(this) != true) return;
+                RbgCanInsight.Analysis.Projects.VectorConfigurationImportManager.SaveSharedVisualization(saveViz.FileName, mappedViz);
+                _viewModel.StatusText = $"Saved shared visualization '{Path.GetFileName(saveViz.FileName)}' ({mappedViz.Bindings.Count} signal binding(s)).";
                 return;
             }
 
@@ -516,9 +563,9 @@ public partial class MainWindow
                 var capture = RbgCanInsight.Analysis.Projects.ProjectAssembler.Capture(
                     save.FileName,
                     null,
-                    report.ResolvedTracePaths,
-                    report.ResolvedDbcSources,
-                    report.ResolvedCatalogPaths,
+                    chosenTraces,
+                    chosenDbcs,
+                    chosenCatalogs,
                     []);
                 RbgCanInsight.Analysis.Projects.ProjectStore.Save(save.FileName, capture.Project);
                 Projects.ProjectSession.Set(capture.Project, save.FileName);

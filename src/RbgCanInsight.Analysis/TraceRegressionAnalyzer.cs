@@ -148,39 +148,54 @@ public static class TraceRegressionAnalyzer
         IReadOnlyList<SignalChangeReport> baseline, IReadOnlyList<SignalChangeReport> candidate,
         List<RegressionFinding> findings)
     {
-        var left = baseline.GroupBy(report => report.Timeline.Key).ToDictionary(g => g.Key, g => g.First());
-        var right = candidate.GroupBy(report => report.Timeline.Key).ToDictionary(g => g.Key, g => g.First());
-        foreach (var (key, report) in left)
+        var left = baseline
+            .GroupBy(report => report.Timeline.CrossRecordingKey, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.ToArray(), StringComparer.Ordinal);
+        var right = candidate
+            .GroupBy(report => report.Timeline.CrossRecordingKey, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.ToArray(), StringComparer.Ordinal);
+        foreach (var (key, reports) in left)
         {
-            if (!right.TryGetValue(key, out var other))
+            if (!right.TryGetValue(key, out var others))
             {
+                var report = reports[0];
                 findings.Add(new(RegressionSeverity.Info, "Signal", SignalName(report),
                     "Signal is not reported in the candidate trace", report.Activity.ToString(), "—"));
                 continue;
             }
 
-            if (report.Activity != other.Activity)
+            if (reports.Length > 1 || others.Length > 1)
+            {
+                findings.Add(new(RegressionSeverity.Info, "Signal", SignalName(reports[0]),
+                    "Multiple logger series share this signal key",
+                    $"{reports.Length} series", $"{others.Length} series"));
+                continue;
+            }
+
+            var leftReport = reports[0];
+            var other = others[0];
+            if (leftReport.Activity != other.Activity)
             {
                 var worse = other.Activity is SignalActivity.Missing or SignalActivity.Anomalous;
                 findings.Add(new(worse ? RegressionSeverity.Warning : RegressionSeverity.Info, "Signal",
-                    SignalName(report), "Signal status changed",
-                    report.Activity.ToString(), other.Activity.ToString()));
+                    SignalName(leftReport), "Signal status changed",
+                    leftReport.Activity.ToString(), other.Activity.ToString()));
             }
-            else if (report.HasOutOfRange != other.HasOutOfRange)
+            else if (leftReport.HasOutOfRange != other.HasOutOfRange)
             {
                 findings.Add(new(other.HasOutOfRange ? RegressionSeverity.Warning : RegressionSeverity.Info,
-                    "Signal", SignalName(report),
+                    "Signal", SignalName(leftReport),
                     other.HasOutOfRange ? "Values now leave the DBC range" : "Values no longer leave the DBC range",
-                    report.HasOutOfRange ? "out of range" : "in range",
+                    leftReport.HasOutOfRange ? "out of range" : "in range",
                     other.HasOutOfRange ? "out of range" : "in range"));
             }
         }
 
-        foreach (var (key, report) in right)
+        foreach (var (key, others) in right)
         {
             if (!left.ContainsKey(key))
-                findings.Add(new(RegressionSeverity.Info, "Signal", SignalName(report),
-                    "Signal is reported only in the candidate trace", "—", report.Activity.ToString()));
+                findings.Add(new(RegressionSeverity.Info, "Signal", SignalName(others[0]),
+                    "Signal is reported only in the candidate trace", "—", others[0].Activity.ToString()));
         }
     }
 

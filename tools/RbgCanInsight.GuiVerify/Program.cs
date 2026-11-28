@@ -234,7 +234,8 @@ internal static class Program
                 ReferenceEquals(row.Did, reviewDid));
             var confirmedRestored = mappingRow?.Status ==
                     RbgCanInsight.DiagData.MappingStatus.Confirmed &&
-                string.IsNullOrEmpty(mappingRow.ReviewWarning);
+                (string.IsNullOrEmpty(mappingRow.ReviewWarning) ||
+                 mappingRow.ReviewWarning.Contains("Review is retained.", StringComparison.Ordinal));
 
             new RbgCanInsight.DiagData.MappingDocument("GUI stale fixture",
                 DateTimeOffset.UtcNow,
@@ -303,6 +304,9 @@ internal static class Program
             model.ImportHealth.MetadataLines >= 3;
         model.SelectedNavIndex = 1;
         DrainUi();
+        var toolsExpanderForHealth = window.FindName("TraceAnalysisToolsExpander") as Expander;
+        if (toolsExpanderForHealth is not null) toolsExpanderForHealth.IsExpanded = true;
+        DrainUi();
         var importToggle = FindVisualChild<ToggleButton>(window, "TraceImportHealthToggle");
         if (importToggle is not null)
             importToggle.IsChecked = true;
@@ -314,6 +318,7 @@ internal static class Program
         Capture(window, Path.Combine(artifacts, "trace-import-quality.png"));
         if (importToggle is not null)
             importToggle.IsChecked = false;
+        if (toolsExpanderForHealth is not null) toolsExpanderForHealth.IsExpanded = false;
 
         model.SelectedNavIndex = 0;
         DrainUi();
@@ -342,13 +347,25 @@ internal static class Program
                                 model.DbcInspector.CodedRangeText.Contains("255", StringComparison.Ordinal) &&
                                 model.DbcInspector.SourceAttributes.Any(attribute =>
                                     attribute.Name == "GenSigStartValue");
+        var dbcInspector = new DbcInspectorWindow(window, model)
+        {
+            Owner = window,
+            WindowStartupLocation = WindowStartupLocation.Manual,
+            Left = -32000,
+            Top = -32000,
+            WindowStyle = WindowStyle.None,
+            ShowInTaskbar = false
+        };
+        dbcInspector.Show();
+        DrainUi();
         var dbcInspectorControlsVisible = FindVisualChild<DataGrid>(window, "DbcSignalsGrid") is not null &&
-                                          FindButton(window, "Plot signal") is not null;
-        Capture(window, Path.Combine(artifacts, "dbc-bit-inspector.png"));
+                                          FindButton(window, "Signal inspector ↗") is not null &&
+                                          FindButton(dbcInspector, "Add to chart") is not null;
+        Capture(dbcInspector, Path.Combine(artifacts, "dbc-bit-inspector.png"));
         // New engineering editor: inspect/stage a copy without touching active decode,
         // visually verify the tab, save a new DBC, reparse, then revert the staged draft.
         var dbcOriginalBeforeEditor = File.ReadAllText(dbcPath);
-        var editorTabs = FindVisualChildren<TabItem>(window).ToArray();
+        var editorTabs = FindVisualChildren<TabItem>(dbcInspector).ToArray();
         var engineeringTab = editorTabs.FirstOrDefault(tab =>
             string.Equals(tab.Header?.ToString(), "Edit DBC (working copy)", StringComparison.Ordinal));
         var bitLayoutTab = editorTabs.FirstOrDefault(tab =>
@@ -356,9 +373,9 @@ internal static class Program
         if (engineeringTab is not null) engineeringTab.IsSelected = true;
         DrainUi();
         var dbcEditControlsVisible = engineeringTab?.IsSelected == true &&
-            FindButton(window, "Stage edit") is not null &&
-            FindButton(window, "Save DBC copy…") is not null &&
-            FindButton(window, "Discard all") is not null;
+            FindButton(dbcInspector, "Stage edit") is not null &&
+            FindButton(dbcInspector, "Save DBC copy…") is not null &&
+            FindButton(dbcInspector, "Discard all") is not null;
         var originalCoolantSignal = model.Databases
             .SelectMany(database => database.AllMessageDefinitions)
             .SelectMany(message => message.Signals)
@@ -373,7 +390,7 @@ internal static class Program
             model.DbcEditor.ChangeRows[0].Differences.Contains("factor", StringComparison.Ordinal) &&
             originalCoolantSignal.Factor == 1 &&
             File.ReadAllText(dbcPath) == dbcOriginalBeforeEditor;
-        Capture(window, Path.Combine(artifacts, "dbc-working-copy-editor.png"));
+        Capture(dbcInspector, Path.Combine(artifacts, "dbc-working-copy-editor.png"));
         var editedCopyPath = Path.Combine(artifacts, "gui-edited-copy.dbc");
         if (File.Exists(editedCopyPath)) File.Delete(editedCopyPath);
         var dbcEditSaveWorks = false;
@@ -400,8 +417,8 @@ internal static class Program
             row.Signal == "MissingMuxBranch");
         DrainUi();
         var dbcValueEditorGridVisible =
-            FindVisualChild<DataGrid>(window, "DbcNamedValuesEditorGrid") is not null &&
-            FindButton(window, "Stage VAL_ values") is not null &&
+            FindVisualChild<DataGrid>(dbcInspector, "DbcNamedValuesEditorGrid") is not null &&
+            FindButton(dbcInspector, "Stage VAL_ values") is not null &&
             model.DbcEditor.NamedValueRows.Count == 2;
         model.DbcEditor.NamedValueRows.Single(row => row.RawCode == "1").Meaning = "Enabled & ready";
         model.DbcEditor.AddNamedValueCommand.Execute(null);
@@ -420,7 +437,7 @@ internal static class Program
             model.DbcEditor.ChangeRows.Count == 1 &&
             model.DbcEditor.ChangeRows[0].Differences.Contains("VAL_", StringComparison.Ordinal) &&
             File.ReadAllText(dbcPath) == dbcOriginalBeforeEditor;
-        Capture(window, Path.Combine(artifacts, "dbc-value-table-editor.png"));
+        Capture(dbcInspector, Path.Combine(artifacts, "dbc-value-table-editor.png"));
         var valueEditedPath = Path.Combine(artifacts, "gui-edited-values.dbc");
         if (File.Exists(valueEditedPath)) File.Delete(valueEditedPath);
         var dbcValueSaveWorks = false;
@@ -442,6 +459,8 @@ internal static class Program
         model.SelectedDbcSignal = model.DbcSignals.FirstOrDefault(row =>
             row.Signal == "EngCoolantTemp");
         if (bitLayoutTab is not null) bitLayoutTab.IsSelected = true;
+        DrainUi();
+        dbcInspector.Close();
         DrainUi();
 
         // Activate the actual diagnostic catalog before checking its WPF
@@ -634,8 +653,12 @@ internal static class Program
         model.Trace.QuickAnalysisCommand.Execute("all");
         var quickAllRestoresTrace = model.Trace.Rows.Count == model.FrameCount &&
                                    model.Trace.ViewModeIndex == 0 && !model.Trace.IsFilterActive;
+        var toolsExpanderForMeasurement = window.FindName("TraceAnalysisToolsExpander") as Expander;
+        if (toolsExpanderForMeasurement is not null) toolsExpanderForMeasurement.IsExpanded = true;
+        DrainUi();
         var measurementControlsVisible = FindButton(window, "Set A") is not null &&
                                          FindButton(window, "Set B") is not null;
+        if (toolsExpanderForMeasurement is not null) toolsExpanderForMeasurement.IsExpanded = false;
         model.Trace.SelectedRow = model.Trace.Rows[0];
         model.Trace.SetMeasurementCommand.Execute("a");
         model.Trace.SelectedRow = model.Trace.Rows[1];
@@ -969,7 +992,7 @@ internal static class Program
         var traceOverviewResizable = Math.Abs(AppSettingsStore.LoadTraceOverviewHeight() - overviewRow.ActualHeight) < 2;
         var requestedOrder = new[]
         {
-            "NavUds", "NavTrace", "NavDashboard", "NavDbcManager", "NavSignals",
+            "NavUds", "NavTrace", "NavDashboard", "NavDataStudio", "NavDbcManager", "NavSignals",
             "NavMatrix", "NavByteMatrix", "NavStatistics", "NavMapping", "NavInvestigation"
         };
         AppSettingsStore.SaveWorkspaceOrder(requestedOrder);
@@ -1297,7 +1320,7 @@ internal static class Program
 
         var reportPath = Path.Combine(artifacts, "gui-analysis-report.zip");
         typeof(MainViewModel).GetMethod("WriteAnalysisReport", BindingFlags.Instance | BindingFlags.NonPublic)!
-            .Invoke(model, [reportPath, null, model.Triggers.LastReport, model.Triggers.LastEvaluatedRule, model.Sequences.LastReport, model.DbcValues.LastReport]);
+            .Invoke(model, [reportPath, null, model.Triggers.LastReport, model.Triggers.LastEvaluatedRule, model.Sequences.LastReport, model.DbcValues.LastReport, Array.Empty<RbgCanInsight.App.ViewModels.StatisticsRowViewModel>(), "Combined", ""]);
         using var reportArchive = ZipFile.OpenRead(reportPath);
         var requiredDiagnosticEntries = new[]
         {

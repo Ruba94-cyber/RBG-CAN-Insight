@@ -29,7 +29,9 @@ public sealed record VectorPanelControlBinding(
     string NamespaceOrDatabase,
     string MessageName,
     string SignalOrVariableName,
-    bool ReadOnly);
+    bool ReadOnly,
+    double? MinAlarm = null,
+    double? MaxAlarm = null);
 
 public sealed record VectorPanelBindingSummary(
     string PanelTitle,
@@ -237,6 +239,8 @@ public static class VectorConfigurationImportManager
             }
         }
 
+        EnrichPanelDbcMatches(items, panels, dbcs);
+
         // Explicitly declare unsupported proprietary binary .cfg visual state
         items.Add(new VectorImportItem(
             "Graphics Window",
@@ -336,6 +340,7 @@ public static class VectorConfigurationImportManager
 
         var bindings = new List<NativeSignalBinding>();
         var nativePanels = new List<NativePanel>();
+        var axes = new List<NativeAxisSetting>();
         var usedBindingNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var panel in panels)
@@ -360,6 +365,17 @@ public static class VectorConfigurationImportManager
                         NativeSignalReference.FromTimeline(tl),
                         IsPlotted: true,
                         IsWatched: true));
+                    if (ctrl.MinAlarm is { } min && ctrl.MaxAlarm is { } max &&
+                        double.IsFinite(min) && double.IsFinite(max) && min < max)
+                    {
+                        axes.Add(new NativeAxisSetting(
+                            $"{tl.Message.Name}.{tl.Signal.Name}",
+                            [bName],
+                            min,
+                            max,
+                            "linear",
+                            string.IsNullOrWhiteSpace(tl.Signal.Unit) ? null : tl.Signal.Unit));
+                    }
                 }
                 panelBindingNames.Add(bName);
             }
@@ -377,7 +393,68 @@ public static class VectorConfigurationImportManager
             string.IsNullOrWhiteSpace(configurationName) ? "Vector Import" : configurationName,
             new NativePlotSettings(TimeWindowSeconds: 10.0, YAxisModeIndex: 0, ShowInlineLegend: true, LinearInterpolation: false),
             bindings,
-            new NativeAnalysisExtras(Panels: nativePanels));
+            new NativeAnalysisExtras(
+                Axes: axes.Count > 0 ? axes : null,
+                Panels: nativePanels));
+    }
+
+    public static void SaveSharedVisualization(string outputPath, NativeAnalysisConfiguration configuration)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(outputPath);
+        ArgumentNullException.ThrowIfNull(configuration);
+        new NativeAnalysisConfigurationStore(outputPath).Write(configuration);
+    }
+
+    private static void EnrichPanelDbcMatches(
+        List<VectorImportItem> items,
+        List<VectorPanelBindingSummary> panels,
+        List<ProjectDbcSource> dbcs)
+    {
+        if (panels.Count == 0 || dbcs.Count == 0) return;
+
+        var dbcLookup = new List<DbcDatabase>();
+        var parser = new DbcParser();
+        foreach (var d in dbcs)
+        {
+            if (!string.Equals(Path.GetExtension(d.Path), ".dbc", StringComparison.OrdinalIgnoreCase) || !File.Exists(d.Path))
+                continue;
+            try
+            {
+                using var reader = File.OpenText(d.Path);
+                dbcLookup.Add(parser.Parse(Path.GetFileNameWithoutExtension(d.Path), reader));
+            }
+            catch
+            {
+                // Best-effort enrichment only; malformed DBCs remain surfaced when loaded.
+            }
+        }
+        if (dbcLookup.Count == 0) return;
+
+        foreach (var panel in panels)
+        {
+            var matched = 0;
+            var sysVars = 0;
+            foreach (var c in panel.Controls)
+            {
+                if (c.SymbolKind == "SystemVariable") { sysVars++; continue; }
+                var found = dbcLookup.Any(db => db.Messages.Values.Any(m =>
+                    (string.IsNullOrWhiteSpace(c.MessageName) || string.Equals(m.Name, c.MessageName, StringComparison.OrdinalIgnoreCase)) &&
+                    m.Signals.Any(s => string.Equals(s.Name, c.SignalOrVariableName, StringComparison.OrdinalIgnoreCase))));
+                if (found) matched++;
+            }
+
+            var idx = items.FindIndex(i =>
+                i.Category == "Panel (XVP)" &&
+                string.Equals(i.SourcePath, panel.FilePath, StringComparison.OrdinalIgnoreCase));
+            if (idx >= 0)
+            {
+                var orig = items[idx];
+                items[idx] = orig with
+                {
+                    Detail = $"Panel '{panel.PanelTitle}': {panel.Controls.Count} binding(s) ({matched} matched in DBC, {sysVars} system variable(s))."
+                };
+            }
+        }
     }
 
     private static VectorPanelBindingSummary ParseXvp(string path, List<VectorImportItem> items)
@@ -401,10 +478,11 @@ public static class VectorConfigurationImportManager
                     continue;
 
                 var parts = sym.Split(';');
-                if (parts.Length < 6) continue;
-                var nsOrDb = parts[2];
-                var msgName = parts[4];
-                var sigOrVar = parts[5];
+                if (parts.Length < 5) continue;
+                var nsOrDb = parts.Length > 2 ? parts[2] : "";
+                var msgName = parts.Length > 4 ? parts[4] : "";
+                var sigOrVar = parts.Length > 5 ? parts[5] : parts[^1];
+                if (string.IsNullOrWhiteSpace(sigOrVar)) continue;
                 var ctrlName = obj.Attribute("ControlName")?.Value ?? obj.Attribute("Name")?.Value ?? sigOrVar;
                 var typeAttr = obj.Attribute("Type")?.Value ?? "";
                 var kind = typeAttr.Split(',')[0].Split('.').LastOrDefault() ?? "Control";
@@ -412,9 +490,23 @@ public static class VectorConfigurationImportManager
                 var ro = props.TryGetValue("ReadOnlyControl", out var roStr) &&
                     string.Equals(roStr, "True", StringComparison.OrdinalIgnoreCase);
                 var symKind = string.IsNullOrWhiteSpace(msgName) ? "SystemVariable" : "Signal";
+                double? minAlarm = null;
+                double? maxAlarm = null;
+                if (props.TryGetValue("AlarmGeneralSettings", out var alarm) && !string.IsNullOrWhiteSpace(alarm))
+                {
+                    var ap = alarm.Split(';');
+                    if (ap.Length >= 4 &&
+                        double.TryParse(ap[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var lo) &&
+                        double.TryParse(ap[3], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var hi) &&
+                        lo < hi)
+                    {
+                        minAlarm = lo;
+                        maxAlarm = hi;
+                    }
+                }
 
                 controls.Add(new VectorPanelControlBinding(
-                    panelTitle, ctrlName, kind, label, symKind, nsOrDb, msgName, sigOrVar, ro));
+                    panelTitle, ctrlName, kind, label, symKind, nsOrDb, msgName, sigOrVar, ro, minAlarm, maxAlarm));
             }
         }
 

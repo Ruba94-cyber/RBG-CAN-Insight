@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -11,16 +12,50 @@ public enum VectorImportDialogAction
 {
     Close,
     LoadIntoWorkspace,
-    SavePortableProject
+    SavePortableProject,
+    SaveSharedVisualization
 }
 
 /// <summary>
 /// Non-destructive preview dialog showing Imported, Partial, Unsupported, and Missing items
-/// from a Vector configuration import before any workspace change or project save.
+/// from a Vector configuration import, with status filtering, search, selective inclusion, and
+/// optional read-only COM metadata refresh.
 /// </summary>
 public static class VectorImportSummaryDialog
 {
-    public static (VectorImportDialogAction Action, VectorConfigurationImportReport Report) Show(
+    private sealed class SelectableImportRow : INotifyPropertyChanged
+    {
+        private bool _included;
+        public SelectableImportRow(VectorImportItem item)
+        {
+            Item = item;
+            CanSelect = item.Status is VectorImportItemStatus.Imported or VectorImportItemStatus.Partial
+                && !string.IsNullOrWhiteSpace(item.SourcePath);
+            _included = CanSelect;
+        }
+
+        public VectorImportItem Item { get; }
+        public bool CanSelect { get; }
+        public bool Included
+        {
+            get => _included;
+            set
+            {
+                if (!CanSelect || _included == value) return;
+                _included = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Included)));
+            }
+        }
+        public VectorImportItemStatus Status => Item.Status;
+        public string Category => Item.Category;
+        public string Name => Item.Name;
+        public string Detail => Item.Detail;
+        public string? SourcePath => Item.SourcePath;
+
+        public event PropertyChangedEventHandler? PropertyChanged;
+    }
+
+    public static (VectorImportDialogAction Action, VectorConfigurationImportReport Report, IReadOnlySet<string> SelectedSourcePaths) Show(
         Window owner,
         VectorConfigurationImportReport initialReport,
         string? extraNote = null,
@@ -33,10 +68,10 @@ public static class VectorImportSummaryDialog
             Title = $"Vector Configuration Import — {report.ConfigurationName}",
             Owner = owner,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Width = 920,
-            Height = 580,
-            MinWidth = 680,
-            MinHeight = 420,
+            Width = 960,
+            Height = 610,
+            MinWidth = 700,
+            MinHeight = 440,
             ShowInTaskbar = false
         };
         window.SetResourceReference(Window.BackgroundProperty, "BackgroundBrush");
@@ -55,11 +90,57 @@ public static class VectorImportSummaryDialog
         {
             Text = FormatSummary(report, extraNote),
             TextWrapping = TextWrapping.Wrap,
-            Margin = new Thickness(0, 0, 0, 10)
+            Margin = new Thickness(0, 0, 0, 8)
         };
         AutomationProperties.SetAutomationId(header, "vectorImport.summary");
         DockPanel.SetDock(header, Dock.Top);
         panel.Children.Add(header);
+
+        var filterBar = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Margin = new Thickness(0, 0, 0, 8)
+        };
+        filterBar.Children.Add(new TextBlock { Text = "Status:", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) });
+        var statusFilter = new ComboBox
+        {
+            Width = 140,
+            Margin = new Thickness(0, 0, 12, 0),
+            ItemsSource = new[] { "All", "Imported", "Partial", "Unsupported", "Missing" },
+            SelectedIndex = 0
+        };
+        AutomationProperties.SetAutomationId(statusFilter, "vectorImport.statusFilter");
+        filterBar.Children.Add(statusFilter);
+        filterBar.Children.Add(new TextBlock { Text = "Search:", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) });
+        var searchBox = new TextBox { Width = 260 };
+        AutomationProperties.SetAutomationId(searchBox, "vectorImport.search");
+        filterBar.Children.Add(searchBox);
+        DockPanel.SetDock(filterBar, Dock.Top);
+        panel.Children.Add(filterBar);
+
+        var rows = report.Items.Select(i => new SelectableImportRow(i)).ToList();
+        var view = CollectionViewSource.GetDefaultView(rows);
+
+        void ApplyFilter()
+        {
+            var selectedStatus = statusFilter.SelectedItem as string ?? "All";
+            var query = searchBox.Text?.Trim() ?? string.Empty;
+            view.Filter = obj =>
+            {
+                if (obj is not SelectableImportRow r) return false;
+                if (selectedStatus != "All" && !string.Equals(r.Status.ToString(), selectedStatus, StringComparison.OrdinalIgnoreCase))
+                    return false;
+                if (query.Length > 0 &&
+                    !r.Name.Contains(query, StringComparison.OrdinalIgnoreCase) &&
+                    !r.Category.Contains(query, StringComparison.OrdinalIgnoreCase) &&
+                    !r.Detail.Contains(query, StringComparison.OrdinalIgnoreCase))
+                    return false;
+                return true;
+            };
+            view.Refresh();
+        }
+        statusFilter.SelectionChanged += (_, _) => ApplyFilter();
+        searchBox.TextChanged += (_, _) => ApplyFilter();
 
         var buttons = new StackPanel
         {
@@ -73,7 +154,7 @@ public static class VectorImportSummaryDialog
             var btn = new Button
             {
                 Content = text,
-                MinWidth = 110,
+                MinWidth = 100,
                 Margin = new Thickness(8, 0, 0, 0),
                 Padding = new Thickness(12, 5, 12, 5),
                 IsDefault = isDefault,
@@ -90,33 +171,43 @@ public static class VectorImportSummaryDialog
         var hasLoadable = CanLoad(report);
         var loadBtn = MakeButton("Load into workspace", "vectorImport.loadWorkspace", VectorImportDialogAction.LoadIntoWorkspace, isDefault: hasLoadable);
         loadBtn.IsEnabled = hasLoadable;
-        var saveBtn = MakeButton("Save portable project (.rbgproj)…", "vectorImport.saveProject", VectorImportDialogAction.SavePortableProject);
+        var saveBtn = MakeButton("Save project (.rbgproj)…", "vectorImport.saveProject", VectorImportDialogAction.SavePortableProject);
         saveBtn.IsEnabled = hasLoadable;
+        var vizBtn = MakeButton("Save visualization (.rbgconfig)…", "vectorImport.saveVisualization", VectorImportDialogAction.SaveSharedVisualization);
+        vizBtn.IsEnabled = report.Panels.Count > 0;
         var closeBtn = MakeButton("Close", "vectorImport.close", VectorImportDialogAction.Close, isCancel: true);
 
         var grid = new DataGrid
         {
-            ItemsSource = report.Items,
+            ItemsSource = view,
             AutoGenerateColumns = false,
             CanUserAddRows = false,
             CanUserDeleteRows = false,
-            IsReadOnly = true,
+            IsReadOnly = false,
             SelectionMode = DataGridSelectionMode.Single,
             HeadersVisibility = DataGridHeadersVisibility.Column,
             GridLinesVisibility = DataGridGridLinesVisibility.Horizontal
         };
         AutomationProperties.SetAutomationId(grid, "vectorImport.grid");
-        grid.Columns.Add(new DataGridTextColumn { Header = "Status", Binding = new Binding(nameof(VectorImportItem.Status)), Width = 100 });
-        grid.Columns.Add(new DataGridTextColumn { Header = "Category", Binding = new Binding(nameof(VectorImportItem.Category)), Width = 165 });
-        grid.Columns.Add(new DataGridTextColumn { Header = "Item", Binding = new Binding(nameof(VectorImportItem.Name)), Width = 220 });
-        grid.Columns.Add(new DataGridTextColumn { Header = "Detail", Binding = new Binding(nameof(VectorImportItem.Detail)), Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
+
+        var checkFactory = new FrameworkElementFactory(typeof(CheckBox));
+        checkFactory.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Center);
+        checkFactory.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
+        checkFactory.SetBinding(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty,
+            new Binding(nameof(SelectableImportRow.Included)) { Mode = BindingMode.TwoWay, UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged });
+        checkFactory.SetBinding(UIElement.IsEnabledProperty, new Binding(nameof(SelectableImportRow.CanSelect)));
+        grid.Columns.Add(new DataGridTemplateColumn { Header = "Use", CellTemplate = new DataTemplate { VisualTree = checkFactory }, Width = 46 });
+        grid.Columns.Add(new DataGridTextColumn { Header = "Status", Binding = new Binding(nameof(SelectableImportRow.Status)), IsReadOnly = true, Width = 96 });
+        grid.Columns.Add(new DataGridTextColumn { Header = "Category", Binding = new Binding(nameof(SelectableImportRow.Category)), IsReadOnly = true, Width = 155 });
+        grid.Columns.Add(new DataGridTextColumn { Header = "Item", Binding = new Binding(nameof(SelectableImportRow.Name)), IsReadOnly = true, Width = 200 });
+        grid.Columns.Add(new DataGridTextColumn { Header = "Detail", Binding = new Binding(nameof(SelectableImportRow.Detail)), IsReadOnly = true, Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
 
         if (onReadCom is not null)
         {
             var comBtn = new Button
             {
-                Content = "Read Vector COM metadata (read-only)",
-                MinWidth = 180,
+                Content = "Read Vector COM (read-only)",
+                MinWidth = 170,
                 Margin = new Thickness(0, 0, 8, 0),
                 Padding = new Thickness(12, 5, 12, 5)
             };
@@ -129,10 +220,13 @@ public static class VectorImportSummaryDialog
                     var (updated, note) = await onReadCom();
                     report = updated;
                     header.Text = FormatSummary(report, note);
-                    grid.ItemsSource = report.Items;
+                    rows.Clear();
+                    rows.AddRange(report.Items.Select(i => new SelectableImportRow(i)));
+                    ApplyFilter();
                     var can = CanLoad(report);
                     loadBtn.IsEnabled = can;
                     saveBtn.IsEnabled = can;
+                    vizBtn.IsEnabled = report.Panels.Count > 0;
                 }
                 finally
                 {
@@ -144,6 +238,7 @@ public static class VectorImportSummaryDialog
 
         buttons.Children.Add(loadBtn);
         buttons.Children.Add(saveBtn);
+        buttons.Children.Add(vizBtn);
         buttons.Children.Add(closeBtn);
         DockPanel.SetDock(buttons, Dock.Bottom);
         panel.Children.Add(buttons);
@@ -151,6 +246,11 @@ public static class VectorImportSummaryDialog
         panel.Children.Add(grid);
         window.Content = panel;
         window.ShowDialog();
-        return (action, report);
+
+        var selectedPaths = rows
+            .Where(r => r.Included && !string.IsNullOrWhiteSpace(r.SourcePath))
+            .Select(r => System.IO.Path.GetFullPath(r.SourcePath!))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return (action, report, selectedPaths);
     }
 }

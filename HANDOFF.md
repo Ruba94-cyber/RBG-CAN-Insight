@@ -1,5 +1,12 @@
 # Public handoff
 
+## v5.3.0 Release verification snapshot
+
+- **Engineering verification (`pwsh -NoProfile -File tools/verify-engineering.ps1 -SkipRestore`)**: exited `0` (Release solution build 0 errors; `RbgCanInsight.Tests` **2,020/2,020 passed**, 0 failed, 0 skipped; `RbgCanInsight.GuiVerify` passed all required checks with only `LocalOemConfigured: false` in `artifacts/gui-verification/gui-verification.json`).
+- **Targeted FlaUI GUI tests**: **10/10 passed** (`GuiVectorImportTests` 2/2, `GuiNativeAnalysisConfigurationTests` 4/4, `GuiCanFdEsiExportWorkflowTests` 2/2, `GuiErrorFrameExportWorkflowTests` 1/1, `GuiAnalysisToolsContentTests.J1939MultiLoggerReportShowsSeparateLoggerColumnInRealGui` 1/1).
+- **Vector configuration import**: non-destructive import for `.vector-snapshot.json`, `.xvp` (including 5+ field `SymbolConfiguration`, `AlarmGeneralSettings` min/max bounds, and DBC cross-matching), and `.vsysvar` (including `<valuetable>`); selective import checkboxes, status filter, search box, `.rbgconfig` export, Dashboard `"Import Vector…"` button, and drag-and-drop routing. `.cfg` files remain explicitly reported as unsupported for direct parsing without Vector COM.
+- **Trace regression**: `TraceRegressionAnalyzer.CompareSignals` now groups by `CrossRecordingKey` so standalone candidate traces match logger-indexed baseline traces, with an explicit `Info` finding when multiple logger series share a key.
+
 ## Synthetic CANalyzer comparison fixture
 
 - Fixture: `tests/RbgCanInsight.Tests/fixtures/vector_canalyzer_compare/minimal.asc` and `minimal.dbc`.

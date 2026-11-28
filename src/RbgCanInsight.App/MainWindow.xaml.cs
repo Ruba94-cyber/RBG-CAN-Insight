@@ -2084,7 +2084,17 @@ public partial class MainWindow : Window
     {
         if (e.Data.GetData(DataFormats.FileDrop) is string[] paths && paths.Length > 0)
         {
-            await _viewModel.HandleDroppedFilesAsync(paths);
+            var vectorFiles = paths.Where(p =>
+            {
+                var ext = Path.GetExtension(p).ToLowerInvariant();
+                return ext is ".cfg" or ".xvp" or ".vsysvar" ||
+                       p.EndsWith(".vector-snapshot.json", StringComparison.OrdinalIgnoreCase);
+            }).ToArray();
+            var otherFiles = paths.Except(vectorFiles, StringComparer.OrdinalIgnoreCase).ToArray();
+            if (otherFiles.Length > 0)
+                await _viewModel.HandleDroppedFilesAsync(otherFiles);
+            foreach (var vf in vectorFiles)
+                await ImportVectorConfigurationFileAsync(vf);
         }
     }
 

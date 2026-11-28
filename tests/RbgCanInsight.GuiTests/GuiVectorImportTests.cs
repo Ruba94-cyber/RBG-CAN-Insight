@@ -78,6 +78,8 @@ public sealed class GuiVectorImportTests
         Assert.Contains("Imported: 2", summary!.Text);
         Assert.Contains("Partial (folder): 1", summary.Text);
         Assert.Contains("Unsupported: 3", summary.Text);
+        Assert.NotNull(dlg.FindFirstDescendant(cf => cf.ByAutomationId("vectorImport.statusFilter")));
+        Assert.NotNull(dlg.FindFirstDescendant(cf => cf.ByAutomationId("vectorImport.search")));
 
         var loadBtn = dlg.FindFirstDescendant(cf => cf.ByAutomationId("vectorImport.loadWorkspace"))?.AsButton();
         Assert.NotNull(loadBtn);

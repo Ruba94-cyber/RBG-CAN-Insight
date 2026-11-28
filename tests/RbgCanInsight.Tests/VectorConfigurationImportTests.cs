@@ -84,10 +84,58 @@ public sealed class VectorConfigurationImportTests : IDisposable
         Assert.Single(report.Panels);
         Assert.Single(report.Panels[0].Controls);
         Assert.Equal("Speed", report.Panels[0].Controls[0].SignalOrVariableName);
+        var panelItem = Assert.Single(report.Items, i => i.Category == "Panel (XVP)");
+        Assert.Contains("1 matched in DBC", panelItem.Detail);
         Assert.Single(report.SystemVariables);
         Assert.Equal("TargetSpeed", report.SystemVariables[0].Name);
         Assert.NotNull(report.SystemVariables[0].ValueTable);
         Assert.Equal("Cruise", report.SystemVariables[0].ValueTable!["1"]);
+    }
+
+    [Fact]
+    public void BuildsAndRoundTripsSharedVisualizationWithAlarmAxisBounds()
+    {
+        var dbcPath = Path.Combine(_dir, "veh.dbc");
+        File.WriteAllText(dbcPath, "VERSION \"\"\nBO_ 256 Engine: 8 ECU\n SG_ Speed : 0|16@1+ (1,0) [0|300] \"km/h\" Rx\n");
+        var xvpPath = Path.Combine(_dir, "speed.xvp");
+        File.WriteAllText(xvpPath,
+            """
+            <?xml version="1.0" encoding="utf-8"?>
+            <Panel Type="Vector.CANalyzer.Panels.PanelSerializer, Vector.CANalyzer.Panels.Serializer, Version=20.2.89.0">
+              <Object Type="Vector.CANalyzer.Panels.Runtime.Panel" Name="Panel" ControlName="SpeedPanel">
+                <Object Type="Vector.CANalyzer.Panels.Design.TextBoxControl" Name="TB1" ControlName="SpeedBox">
+                  <Property Name="AlarmGeneralSettings">1;0;10;220</Property>
+                  <Property Name="SymbolConfiguration">8;16;veh;;Engine;Speed;1</Property>
+                </Object>
+              </Object>
+            </Panel>
+            """);
+
+        var report = VectorConfigurationImportManager.Import(xvpPath);
+        var ctrl = Assert.Single(report.Panels[0].Controls);
+        Assert.Equal(10d, ctrl.MinAlarm);
+        Assert.Equal(220d, ctrl.MaxAlarm);
+
+        RbgCanInsight.Dbc.DbcDatabase db;
+        using (var reader = File.OpenText(dbcPath))
+            db = new RbgCanInsight.Dbc.DbcParser().Parse("veh", reader);
+        var msg = db.Messages[256];
+        var sig = Assert.Single(msg.Signals);
+        var tl = new RbgCanInsight.Analysis.SignalTimeline(msg, sig, "veh", 0, 256u, false, 0);
+
+        var cfg = VectorConfigurationImportManager.BuildVisualizationConfiguration("SpeedPanel", report.Panels, [tl]);
+        Assert.NotNull(cfg);
+        Assert.Single(cfg!.Bindings);
+        Assert.NotNull(cfg.Extras?.Axes);
+        var axis = Assert.Single(cfg.Extras!.Axes!);
+        Assert.Equal(10d, axis.Min);
+        Assert.Equal(220d, axis.Max);
+
+        var outCfg = Path.Combine(_dir, "shared.rbgconfig");
+        VectorConfigurationImportManager.SaveSharedVisualization(outCfg, cfg);
+        var reloaded = new RbgCanInsight.Analysis.NativeAnalysisConfigurationStore(outCfg).Read();
+        Assert.Equal("SpeedPanel", reloaded.Name);
+        Assert.Single(reloaded.Bindings);
     }
 
     [Fact]
