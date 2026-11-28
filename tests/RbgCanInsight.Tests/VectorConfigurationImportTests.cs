@@ -65,7 +65,12 @@ public sealed class VectorConfigurationImportTests : IDisposable
             <?xml version="1.0" encoding="utf-8"?>
             <systemvariables version="4">
               <namespace name="DemoNS">
-                <variable name="TargetSpeed" type="int" unit="km/h" startValue="0" />
+                <variable name="TargetSpeed" type="int" unit="km/h" startValue="0">
+                  <valuetable name="TargetSpeed" definesMinMax="false">
+                    <valuetableentry value="0" lowerBound="0" upperBound="0" description="Stop" displayString="Stop" />
+                    <valuetableentry value="1" lowerBound="1" upperBound="1" description="Cruise" displayString="Cruise" />
+                  </valuetable>
+                </variable>
               </namespace>
             </systemvariables>
             """);
@@ -81,6 +86,8 @@ public sealed class VectorConfigurationImportTests : IDisposable
         Assert.Equal("Speed", report.Panels[0].Controls[0].SignalOrVariableName);
         Assert.Single(report.SystemVariables);
         Assert.Equal("TargetSpeed", report.SystemVariables[0].Name);
+        Assert.NotNull(report.SystemVariables[0].ValueTable);
+        Assert.Equal("Cruise", report.SystemVariables[0].ValueTable!["1"]);
     }
 
     [Fact]

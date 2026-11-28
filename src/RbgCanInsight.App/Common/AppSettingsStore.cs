@@ -126,13 +126,27 @@ public static class AppSettingsStore
         });
     }
 
+    private static readonly object CacheLock = new();
+    private static (string Path, long Ticks, Settings Value)? _cache;
+
     private static Settings Load()
     {
         try
         {
-            return File.Exists(SettingsPath)
-                ? JsonSerializer.Deserialize<Settings>(File.ReadAllText(SettingsPath)) ?? new Settings(0)
-                : new Settings(0);
+            var path = SettingsPath;
+            if (!File.Exists(path)) return new Settings(0);
+            var ticks = File.GetLastWriteTimeUtc(path).Ticks;
+            lock (CacheLock)
+            {
+                if (_cache is { } hit && string.Equals(hit.Path, path, StringComparison.OrdinalIgnoreCase) && hit.Ticks == ticks)
+                    return hit.Value;
+            }
+            var loaded = JsonSerializer.Deserialize<Settings>(File.ReadAllText(path)) ?? new Settings(0);
+            lock (CacheLock)
+            {
+                _cache = (path, ticks, loaded);
+            }
+            return loaded;
         }
         catch
         {
@@ -144,8 +158,14 @@ public static class AppSettingsStore
     {
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath)!);
-            File.WriteAllText(SettingsPath, JsonSerializer.Serialize(settings));
+            var path = SettingsPath;
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, JsonSerializer.Serialize(settings));
+            var ticks = File.GetLastWriteTimeUtc(path).Ticks;
+            lock (CacheLock)
+            {
+                _cache = (path, ticks, settings);
+            }
         }
         catch
         {

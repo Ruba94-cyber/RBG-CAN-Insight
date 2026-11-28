@@ -238,4 +238,58 @@ public sealed class GuiAnalysisToolsContentTests
 
         return ms.ToArray();
     }
+
+    [Fact]
+    public void J1939MultiLoggerReportShowsSeparateLoggerColumnInRealGui()
+    {
+        using var ui = new GuiSession();
+        var logA = Path.Combine(ui.Root, "logger_alpha.asc");
+        var logB = Path.Combine(ui.Root, "logger_beta.asc");
+        File.WriteAllText(logA, Asc(
+            Line(0.000, "18ECFF10x", "20 14 00 03 FF CA FE 00"),
+            Line(0.001, "18EBFF10x", "01 00 FF 64 00 03 01 C8"),
+            Line(0.002, "18EBFF10x", "02 00 04 02 FF FF FF FF"),
+            Line(0.003, "18EBFF10x", "03 FF FF FF FF FF FF FF")));
+        File.WriteAllText(logB, Asc(
+            Line(0.010, "18ECFF10x", "20 14 00 03 FF CA FE 00"),
+            Line(0.011, "18EBFF10x", "01 00 FF 6E 00 05 02 C8"),
+            Line(0.012, "18EBFF10x", "02 00 04 02 FF FF FF FF"),
+            Line(0.013, "18EBFF10x", "03 FF FF FF FF FF FF FF")));
+
+        ui.Navigate("nav.trace");
+        ui.Click("trace.open");
+        ui.ChooseFiles([logA, logB]);
+        var mode = ui.WindowWithTitle("Merge mode");
+        mode.FindFirstDescendant(cf => cf.ByAutomationId("merge.ok"))!.Patterns.Invoke.Pattern.Invoke();
+        ui.AwaitStatus("Trace loaded:");
+
+        ui.Click("trace.analysisTools");
+        ui.Until(() => ui.Find("tools.j1939") is { IsOffscreen: false } b ? b : null, "J1939 button visible");
+        ui.Click("tools.j1939");
+        var window = ui.WindowWithTitle("J1939 messages");
+        var text = ui.Until(() =>
+        {
+            var all = AllText(window);
+            return all.Contains("Logger 1", StringComparison.Ordinal) &&
+                   all.Contains("Logger 2", StringComparison.Ordinal)
+                ? all
+                : null;
+        }, "both logger names in J1939 table");
+        Assert.Contains("Complete", text, StringComparison.Ordinal);
+
+        var csv = Path.Combine(Path.GetTempPath(), "gui-j1939-multilog-" + Guid.NewGuid().ToString("N") + ".csv");
+        try
+        {
+            window.FindFirstDescendant(cf => cf.ByName("Export CSV…"))!.Patterns.Invoke.Pattern.Invoke();
+            ui.ChooseFile(csv);
+            ui.Until(() => File.Exists(csv) ? "written" : null, "exported CSV");
+            var exported = File.ReadAllText(csv);
+            Assert.Contains("Logger 1", exported);
+            Assert.Contains("Logger 2", exported);
+            Assert.Contains("SPN 100 FMI 3", exported);
+            Assert.Contains("SPN 110 FMI 5", exported);
+        }
+        finally { try { File.Delete(csv); } catch { } }
+        window.Close();
+    }
 }

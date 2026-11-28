@@ -2,7 +2,6 @@ using System.Text;
 using System.Text.Json;
 using FlaUI.Core.AutomationElements;
 using FlaUI.Core.Definitions;
-using RbgCanInsight.Analysis.Projects;
 using Xunit;
 
 namespace RbgCanInsight.GuiTests;
@@ -22,11 +21,13 @@ public sealed class GuiVectorImportTests
             "date Thu Jan 01 00:00:00.000 1970\nbase hex  timestamps absolute\n" +
             "0.000000 1 123 Rx d 8 32 00 00 00 00 00 00 00\n");
         var snapPath = Path.Combine(ui.Root, "bench.vector-snapshot.json");
-        File.WriteAllText(snapPath, JsonSerializer.Serialize(new VectorMetadataSnapshot(
-            "GuiBench",
-            [new VectorOfflineSourceMetadata("demo.asc")],
-            [new VectorDatabaseMetadata("demo.dbc", 0)],
-            [])));
+        File.WriteAllText(snapPath, JsonSerializer.Serialize(new
+        {
+            ConfigurationName = "GuiBench",
+            OfflineSources = new[] { new { FilePath = "demo.asc" } },
+            Databases = new[] { new { FilePath = "demo.dbc", BusChannelZeroBased = 0 } },
+            DiagnosticDescriptions = Array.Empty<object>()
+        }));
 
         OpenImportDialog(ui, snapPath);
 

@@ -85,9 +85,12 @@ public partial class MainWindow : Window
         TraceOverview.PercentRequested += (_, percent) => _viewModel.Trace.TimelinePercent = percent;
         Loaded += (_, _) =>
         {
-            Common.GridLayoutHelpers.EnsureHeadersFit(this);
-            LoadGridLayouts();
-            LogStartupDiagnostics();
+            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () =>
+            {
+                Common.GridLayoutHelpers.EnsureHeadersFit(this);
+                LoadGridLayouts();
+                LogStartupDiagnostics();
+            });
             if (!AppSettingsStore.LoadOnboardingShown())
             {
                 OpenOnboardingTour();

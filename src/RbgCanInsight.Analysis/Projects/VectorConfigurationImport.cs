@@ -41,7 +41,8 @@ public sealed record VectorSystemVariableInfo(
     string Name,
     string Type,
     string Unit,
-    string StartValue);
+    string StartValue,
+    IReadOnlyDictionary<string, string>? ValueTable = null);
 
 public sealed record VectorConfigurationImportReport(
     string SourcePath,
@@ -438,20 +439,36 @@ public static class VectorConfigurationImportManager
             {
                 var vName = v.Attribute("name")?.Value;
                 if (string.IsNullOrWhiteSpace(vName)) continue;
+                Dictionary<string, string>? vt = null;
+                var vtElem = v.Element("valuetable");
+                if (vtElem is not null)
+                {
+                    vt = new Dictionary<string, string>(StringComparer.Ordinal);
+                    foreach (var entry in vtElem.Elements("valuetableentry"))
+                    {
+                        var val = entry.Attribute("value")?.Value;
+                        var label = entry.Attribute("displayString")?.Value ?? entry.Attribute("description")?.Value;
+                        if (!string.IsNullOrEmpty(val) && !string.IsNullOrEmpty(label))
+                            vt[val] = label;
+                    }
+                    if (vt.Count == 0) vt = null;
+                }
                 vars.Add(new VectorSystemVariableInfo(
                     nsName,
                     vName,
                     v.Attribute("type")?.Value ?? "int",
                     v.Attribute("unit")?.Value ?? "",
-                    v.Attribute("startValue")?.Value ?? "0"));
+                    v.Attribute("startValue")?.Value ?? "0",
+                    vt));
             }
         }
 
+        var withTables = vars.Count(v => v.ValueTable is { Count: > 0 });
         items.Add(new VectorImportItem(
             "System Variables",
             Path.GetFileName(path),
             VectorImportItemStatus.Imported,
-            $"Extracted {vars.Count} system variable definition(s).",
+            $"Extracted {vars.Count} system variable definition(s)" + (withTables > 0 ? $" ({withTables} with symbolic value table(s))." : "."),
             path));
         return vars;
     }

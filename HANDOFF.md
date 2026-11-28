@@ -134,3 +134,18 @@ A library-only mapper converts a separately supplied, normalized metadata snapsh
   - BLF (2,450,912 bytes): import median **191.1 ms** (523,395 frames/s), peak working set **114 MB**, verify 74.4 ms, stats 64.7 ms, DBC 191.5 ms, UDS 76.4 ms, seek 149.3 ms, timeline 338.1 ms.
   - Matching canonical SHA-256 across both formats: `D75A16F0332A1B96FF20AD6D5C6B2C2D1531B6D8BE351CF16D6E340561C3D2A7`.
 - `RbgCanInsight.App.exe` (Release) startup to `MainWindowHandle`: **1,350 ms** (run 1), **1,184 ms** (run 2), **1,194 ms** (run 3) — above the 700 ms aspirational target.
+
+## Startup optimization, .vsysvar ValueTables, and additional FlaUI GUI verification (2026-11-28)
+
+- **Startup optimization**: Added `(SettingsPath, LastWriteTimeUtcTicks)` caching in `AppSettingsStore.cs` and deferred `EnsureHeadersFit`, `LoadGridLayouts`, and `LogStartupDiagnostics` to `DispatcherPriority.Background` in `MainWindow.xaml.cs`. Measured startup to `MainWindowHandle`:
+  - Non-R2R Release: `3,141 ms` (first cold JIT), `1,050 ms`, `1,399 ms`.
+  - ReadyToRun local publish (`artifacts/publish-r2r/`): `1,439 ms`, `1,090 ms`, `1,126 ms` (still above 700 ms target on this machine).
+- **ExportVisibleAsync fix (`src/RbgCanInsight.App/ViewModels/TraceViewModel.cs`)**: Wired `TraceExporter.DescribeExportWarnings` for `.trc`, `.asc`, and `.csv` visible exports so omitted TRC error frames and unrepresented flags are reported consistently everywhere.
+- **ValueTable parsing (`VectorConfigurationImport.cs`)**: `ParseSysVar` now extracts Vector v4 `<valuetable><valuetableentry ... /></valuetable>` dictionaries into `VectorSystemVariableInfo.ValueTable`.
+- **Verification**:
+  - `RbgCanInsight.Tests`: **2,018/2,018 passed** (0 failed, 0 skipped).
+  - `RbgCanInsight.GuiTests`:
+    - `GuiErrorFrameExportWorkflowTests.TrcAndAscVisibleExportReportOmittedErrorsAndUnrepresentedMetadata` — **PASSED** (verifies `"1 error frame(s) were omitted"` and `"exported with unrepresented flags or metadata"` dialogs + output files).
+    - `GuiAnalysisToolsContentTests.J1939MultiLoggerReportShowsSeparateLoggerColumnInRealGui` — **PASSED** (verifies `Logger 1` and `Logger 2` rows and separated `SPN 100 FMI 3` / `SPN 110 FMI 5` in real GUI + exported CSV).
+    - `GuiVectorImportTests`: `VectorConfigurationImportDialogInspectsSyntheticCfgNonDestructively` passed in the 4-test batch (3/4 passed; `VectorConfigurationImportDialogLoadsSyntheticSnapshotIntoWorkspace` hit a 26 s UIA startup timeout in batch and **PASSED 1/1** in isolated re-run).
+  - Local Vector `.cfg` folder checks (outside public repo): `PanelTest.cfg` (`Imported=3, Partial=0, Unsupported=3, Missing=0`), `Empty.cfg` (`Imported=1, Partial=0, Unsupported=3, Missing=0`), `RBG_ECU_Compile_Verified.cfg` (`Imported=10, Partial=1, Unsupported=3, Missing=0`).

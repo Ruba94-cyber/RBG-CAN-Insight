@@ -2000,8 +2000,6 @@ public sealed class TraceViewModel : ObservableObject
         try
         {
             var frames = EnumerateVisibleFrames().ToList();
-            var lossyTextFlagCount = 0;
-            string? lossyTextFormat = null;
             var unknownEsiPolicy = UnknownCanFdEsiExportPolicy.Reject;
             if (dialog.FileName.EndsWith(".blf", StringComparison.OrdinalIgnoreCase) &&
                 !CanFdEsiExportPrompt.TryChoose(Application.Current?.MainWindow, frames, out unknownEsiPolicy))
@@ -2009,16 +2007,15 @@ public sealed class TraceViewModel : ObservableObject
                 FindStatus = "BLF export cancelled; no output was written.";
                 return;
             }
+            var exportWarning = string.Empty;
             if (dialog.FileName.EndsWith(".csv", StringComparison.OrdinalIgnoreCase))
             {
-                lossyTextFlagCount = TraceExporter.CountFramesWithUnrepresentedFlags(".csv", frames);
-                lossyTextFormat = "CSV";
+                exportWarning = TraceExporter.DescribeExportWarnings(".csv", frames);
                 await TraceExporter.WriteCsvAsync(dialog.FileName, frames);
             }
             else if (dialog.FileName.EndsWith(".trc", StringComparison.OrdinalIgnoreCase))
             {
-                lossyTextFlagCount = TraceExporter.CountFramesWithUnrepresentedFlags(".trc", frames);
-                lossyTextFormat = "TRC 2.1";
+                exportWarning = TraceExporter.DescribeExportWarnings(".trc", frames);
                 await TraceExporter.WriteTrcAsync(dialog.FileName, frames);
             }
             else if (dialog.FileName.EndsWith(".blf", StringComparison.OrdinalIgnoreCase))
@@ -2037,24 +2034,15 @@ public sealed class TraceViewModel : ObservableObject
             else
             {
                 if (dialog.FileName.EndsWith(".asc", StringComparison.OrdinalIgnoreCase))
-                {
-                    lossyTextFlagCount = TraceExporter.CountFramesWithUnrepresentedFlags(".asc", frames);
-                    lossyTextFormat = "ASC";
-                }
+                    exportWarning = TraceExporter.DescribeExportWarnings(".asc", frames);
                 await TraceExporter.WriteAscAsync(dialog.FileName, frames);
             }
 
             FindStatus = $"exported {Rows.Count:N0} frames";
-            if (lossyTextFlagCount > 0)
+            if (!string.IsNullOrEmpty(exportWarning))
             {
-                var extension = lossyTextFormat switch
-                {
-                    "ASC" => ".asc",
-                    "TRC 2.1" => ".trc",
-                    _ => ".csv"
-                };
                 MessageBox.Show(
-                    $"Export completed. {TraceExporter.DescribeUnrepresentedFlagsWarning(extension, lossyTextFlagCount)}",
+                    $"Export completed. {exportWarning}",
                     "Export completed with omitted information", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
