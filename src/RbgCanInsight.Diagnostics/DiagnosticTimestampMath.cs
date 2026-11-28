@@ -16,6 +16,11 @@ internal static class DiagnosticTimestampMath
         return true;
     }
 
-    public static double ElapsedMilliseconds(long later, long earlier) =>
-        TryElapsed(later, earlier, out var elapsed) ? elapsed / 1_000_000d : 0d;
+    public static double ElapsedMilliseconds(long later, long earlier)
+    {
+        if (TryElapsed(later, earlier, out var elapsed))
+            return elapsed / 1_000_000d;
+        _ = TryElapsed(earlier, later, out elapsed);
+        return -(double)elapsed / 1_000_000d;
+    }
 }

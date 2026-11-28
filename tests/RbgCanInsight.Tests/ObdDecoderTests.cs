@@ -46,6 +46,68 @@ public sealed class ObdDecoderTests
     }
 
     [Fact]
+    public void ExtremeTimestampSpanCannotPairAnUnrelatedObdResponse()
+    {
+        static CanFrame At(uint id, byte[] payload, long timestamp)
+        {
+            var data = new byte[8];
+            data[0] = (byte)payload.Length;
+            payload.CopyTo(data, 1);
+            return new CanFrame(0, id, data, timestamp);
+        }
+
+        var transactions = ObdDecoder.Decode(
+        [
+            At(0x7DF, [0x01, 0x0C], long.MinValue),
+            At(0x7E8, [0x41, 0x0C, 0x1A, 0xF8], long.MaxValue)
+        ]);
+
+        Assert.Contains(transactions, transaction => transaction.Outcome == ObdOutcome.NoResponse &&
+            transaction.Request?.TimestampNanoseconds == long.MinValue);
+        Assert.Contains(transactions, transaction => transaction.Outcome == ObdOutcome.Orphan &&
+            transaction.StartTimestampNanoseconds == long.MaxValue);
+    }
+
+    [Fact]
+    public void ResponseAtObdTimeoutBoundaryStillPairs()
+    {
+        static CanFrame At(uint id, byte[] payload, long timestamp)
+        {
+            var data = new byte[8];
+            data[0] = (byte)payload.Length;
+            payload.CopyTo(data, 1);
+            return new CanFrame(0, id, data, timestamp);
+        }
+
+        var transaction = Assert.Single(ObdDecoder.Decode(
+        [
+            At(0x7DF, [0x01, 0x0C], 0),
+            At(0x7E8, [0x41, 0x0C, 0x1A, 0xF8], 5_000_000_000L)
+        ]));
+
+        Assert.Equal(ObdOutcome.Positive, transaction.Outcome);
+        Assert.Equal(5000d, Assert.Single(transaction.Responses).LatencyMilliseconds);
+    }
+
+    [Fact]
+    public void ResponseBeforeMultiFrameRequestIsCompleteRemainsOrphaned()
+    {
+        var frames = new[]
+        {
+            new CanFrame(0, 0x7DF, [0x10, 0x0A, 0x01, 0x0C, 0, 0, 0, 0], 0),
+            new CanFrame(0, 0x7E8, [0x04, 0x41, 0x0C, 0x1A, 0xF8, 0, 0, 0], 5_000_000),
+            new CanFrame(0, 0x7DF, [0x21, 0, 0, 0, 0, 0, 0, 0], 10_000_000)
+        };
+
+        var transactions = ObdDecoder.Decode(frames);
+
+        Assert.Contains(transactions, transaction => transaction.Outcome == ObdOutcome.NoResponse &&
+            transaction.Request?.EndTimestampNanoseconds == 10_000_000);
+        Assert.Contains(transactions, transaction => transaction.Outcome == ObdOutcome.Orphan &&
+            transaction.StartTimestampNanoseconds == 5_000_000);
+    }
+
+    [Fact]
     public void CoolantTemperatureSubtracts40()
     {
         var tx = Single(Sf(0x7E0, 0x01, 0x05), Sf(0x7E8, 0x41, 0x05, 0x7B));

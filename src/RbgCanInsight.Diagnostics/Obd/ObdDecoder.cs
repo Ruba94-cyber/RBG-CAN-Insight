@@ -82,7 +82,9 @@ public static class ObdDecoder
                 if (candidate.Channel != message.Channel ||
                     candidate.Request.IsExtended != message.IsExtended)
                     continue;
-                if (message.StartTimestampNanoseconds - candidate.Request.EndTimestampNanoseconds > timeoutNs)
+                if (timeoutNs < 0 || !DiagnosticTimestampMath.TryElapsed(message.StartTimestampNanoseconds,
+                        candidate.Request.EndTimestampNanoseconds, out var elapsedNanoseconds) ||
+                    elapsedNanoseconds > (ulong)timeoutNs)
                     continue;
                 if (!candidate.Request.IsFunctional && candidate.Address != cls.Address)
                     continue;
@@ -105,7 +107,8 @@ public static class ObdDecoder
                 continue;
             }
 
-            var latency = (message.StartTimestampNanoseconds - match.Request.EndTimestampNanoseconds) / 1e6;
+            var latency = DiagnosticTimestampMath.ElapsedMilliseconds(message.StartTimestampNanoseconds,
+                match.Request.EndTimestampNanoseconds);
             match.Responses.Add(WithLatency(parsed, latency));
             if (!parsed.IsPending)
                 match.Final.Add(message.Identifier);

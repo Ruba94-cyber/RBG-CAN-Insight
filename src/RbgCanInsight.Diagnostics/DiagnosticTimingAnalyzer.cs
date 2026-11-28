@@ -152,8 +152,6 @@ public static class DiagnosticTimingAnalyzer
         NBsExceeded, NCrExceeded, StMinViolated, FlowControlOverflow
     ];
 
-    private const double NanosPerMilli = 1_000_000d;
-
     public static DiagnosticTimingReport Analyze(
         IReadOnlyList<DiagnosticTransaction> transactions,
         IReadOnlyList<CanFrame>? frames = null,
@@ -243,7 +241,8 @@ public static class DiagnosticTimingAnalyzer
             var requestFrames = request.FrameIndices;
 
             var first = responses[0];
-            var firstGap = (first.StartTimestampNanoseconds - request.EndTimestampNanoseconds) / NanosPerMilli;
+            var firstGap = DiagnosticTimestampMath.ElapsedMilliseconds(
+                first.StartTimestampNanoseconds, request.EndTimestampNanoseconds);
             if (firstGap > p2Limit + tolerance)
             {
                 findings.Add(new DiagnosticTimingFinding(P2Exceeded,
@@ -259,7 +258,8 @@ public static class DiagnosticTimingAnalyzer
                 var isPending = IsPending(responses[i]);
                 if (isPending) pending++;
                 if (i == 0 || !IsPending(responses[i - 1])) continue;
-                var gap = (responses[i].StartTimestampNanoseconds - responses[i - 1].EndTimestampNanoseconds) / NanosPerMilli;
+                var gap = DiagnosticTimestampMath.ElapsedMilliseconds(
+                    responses[i].StartTimestampNanoseconds, responses[i - 1].EndTimestampNanoseconds);
                 if (gap > p2StarLimit + tolerance)
                 {
                     findings.Add(new DiagnosticTimingFinding(P2StarExceeded,
@@ -275,7 +275,8 @@ public static class DiagnosticTimingAnalyzer
                 var severity = pending >= options.PendingChainWarningCount
                     ? DiagnosticTimingSeverity.Warning : DiagnosticTimingSeverity.Information;
                 var lastPending = responses.Last(IsPending);
-                var duration = (lastPending.EndTimestampNanoseconds - request.EndTimestampNanoseconds) / NanosPerMilli;
+                var duration = DiagnosticTimestampMath.ElapsedMilliseconds(
+                    lastPending.EndTimestampNanoseconds, request.EndTimestampNanoseconds);
                 findings.Add(new DiagnosticTimingFinding(PendingChain, severity, t.Endpoint.Ecu,
                     $"{t.Decoded.ServiceName}: {pending} NRC 0x78 responses over {Ms(duration)} ms before the {(IsPending(responses[^1]) ? "chain ended" : "final response")}.",
                     duration, null, lastPending.EndTimestampNanoseconds,
@@ -318,7 +319,8 @@ public static class DiagnosticTimingAnalyzer
             {
                 var previous = ordered[i - 1];
                 var next = ordered[i];
-                var gap = (next.Request!.StartTimestampNanoseconds - previous.EndTimestampNanoseconds) / NanosPerMilli;
+                var gap = DiagnosticTimestampMath.ElapsedMilliseconds(
+                    next.Request!.StartTimestampNanoseconds, previous.EndTimestampNanoseconds);
                 var bothTp = previous.Decoded.ServiceId == 0x3E && next.Decoded.ServiceId == 0x3E;
                 var session = tracker.StateAt(group.Key, previous.EndTimestampNanoseconds).Session;
                 var nonDefault = session is not null && session != 0x01;
@@ -409,7 +411,9 @@ public static class DiagnosticTimingAnalyzer
             var frame = frames[index];
             if (frame.Channel != message.Channel || frame.IsError || frame.Flags.HasFlag(CanFrameFlags.Remote) || frame.DataLength == 0)
                 continue;
-            if (frame.TimestampNanoseconds - firstFrame.TimestampNanoseconds > 120_000_000_000L) break;
+            if (DiagnosticTimestampMath.TryElapsed(frame.TimestampNanoseconds,
+                    firstFrame.TimestampNanoseconds, out var fromFirstNanoseconds) &&
+                fromFirstNanoseconds > 120_000_000_000UL) continue;
             var pci = frame.GetByte(0) >> 4;
             if (messageFrames.Contains(index) && pci == 0x2)
             {
@@ -424,7 +428,7 @@ public static class DiagnosticTimingAnalyzer
                     waiting = false;
                 }
 
-                var gap = (frame.TimestampNanoseconds - lastEventTime) / NanosPerMilli;
+                var gap = DiagnosticTimestampMath.ElapsedMilliseconds(frame.TimestampNanoseconds, lastEventTime);
                 if (fcSeen)
                 {
                     if (gap > options.NCrMilliseconds + tolerance)
@@ -461,7 +465,7 @@ public static class DiagnosticTimingAnalyzer
                 if (status > 2) continue;
                 if (waiting)
                 {
-                    var gap = (frame.TimestampNanoseconds - waitStart) / NanosPerMilli;
+                    var gap = DiagnosticTimestampMath.ElapsedMilliseconds(frame.TimestampNanoseconds, waitStart);
                     if (gap > options.NBsMilliseconds + tolerance)
                     {
                         nBsCount++;

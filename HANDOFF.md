@@ -85,4 +85,8 @@ The GUI harness was then corrected: `AwaitStatus` previously evaluated the UIA s
 
 ## ISO-TP and UDS timestamp range
 
-ISO-TP consecutive-frame timeout, source-byte indexing, UDS pairing and latency now use overflow-safe elapsed time after ordering checks. Synthetic signed-extreme tests ensure a long gap cannot wrap and be paired as an immediate response. Full unit suite in an isolated worktree at `26fb20a` plus this change passed 1,987/1,987; independent static review found no concrete defect. Other timing calculations, including OBD, DiagnosticTimingAnalyzer and XCP, have not yet been audited or corrected for the same extreme-range condition.
+ISO-TP consecutive-frame timeout, source-byte indexing, UDS pairing and latency now use overflow-safe elapsed time after ordering checks. Synthetic signed-extreme tests ensure a long gap cannot wrap and be paired as an immediate response. Full unit suite in an isolated worktree at `26fb20a` plus this change passed 1,987/1,987; independent static review found no concrete defect. OBD and DiagnosticTimingAnalyzer were subsequently corrected as described below. XCP remains unaudited for the same extreme-range condition.
+
+## OBD and diagnostic timing range
+
+OBD pairing now rejects a response that starts before a multi-frame request completes and uses overflow-safe elapsed time. Diagnostic timing calculations handle signed extremes; the 120-second scan skips out-of-window frames instead of assuming timestamp order. Tests cover extreme values, exact 5 s/50 ms boundaries, overlapping request/response and an out-of-order flow-control frame. Full isolated unit suite passed 1,993/1,993. For completed PDUs the scan may continue to the last PDU frame where it previously broke early; the worst-case performance impact is not yet measured. XCP timing is not covered by this change.

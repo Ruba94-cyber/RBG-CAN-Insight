@@ -39,6 +39,59 @@ public sealed class DiagnosticTimingAnalyzerTests
     }
 
     [Fact]
+    public void ResponseAtP2BoundaryDoesNotProduceFinding()
+    {
+        var report = Run([F(0x7E0, 0, 3, 0x22, 0xF1, 0x90), F(0x7E8, 50, 5, 0x62, 0xF1, 0x90, 0xAA, 0xBB)]);
+        Assert.DoesNotContain(report.Findings, finding => finding.RuleId == "TIM-001");
+    }
+
+    [Fact]
+    public void ExtremeTimestampSpanIsReportedAsLongP2DelayWithoutOverflow()
+    {
+        var request = new IsoTpMessage(0, 0x7E0, false, long.MinValue, long.MinValue,
+            [0], [0x22, 0xF1, 0x90], true, "");
+        var response = new IsoTpMessage(0, 0x7E8, false, long.MaxValue, long.MaxValue,
+            [1], [0x62, 0xF1, 0x90], true, "");
+        var decoded = new DecodedUdsOperation(0x22, "ReadDataByIdentifier", "", "", "",
+            [], [], null, "");
+        var transaction = new DiagnosticTransaction(0, request, [response],
+            new DiagnosticEndpoint("Tester", "ECU", DiagnosticDirection.Unknown,
+                DiagnosticEvidence.Unknown, ""), DiagnosticOutcome.Positive, decoded,
+            long.MinValue, long.MaxValue, null, [0, 1], "");
+
+        var finding = Assert.Single(DiagnosticTimingAnalyzer.Analyze([transaction])
+            .Findings.Where(item => item.RuleId == "TIM-001"));
+
+        Assert.True(finding.MeasuredMilliseconds > 1_000_000_000_000d);
+        Assert.Equal(DiagnosticTimingSeverity.Error, finding.Severity);
+    }
+
+    [Fact]
+    public void TimingCutoffDoesNotHideLaterByIndexFrameWithEarlierTimestamp()
+    {
+        var request = new IsoTpMessage(0, 0x7E0, false, 0, 0, [0],
+            [0x22, 0xF1, 0x90], false, "incomplete");
+        var response = new IsoTpMessage(0, 0x7E8, false, 0, 0, [], [], false, "");
+        var decoded = new DecodedUdsOperation(0x22, "ReadDataByIdentifier", "", "", "",
+            [], [], null, "");
+        var transaction = new DiagnosticTransaction(0, request, [response],
+            new DiagnosticEndpoint("Tester", "ECU", DiagnosticDirection.Unknown,
+                DiagnosticEvidence.Unknown, ""), DiagnosticOutcome.Malformed, decoded,
+            0, 0, null, [0], "");
+        var frames = new[]
+        {
+            new CanFrame(0, 0x7E0, [0x10, 0x0B, 0x22, 0xF1, 0x90, 1, 2, 3], 0),
+            new CanFrame(0, 0x123, [0x01, 0, 0, 0, 0, 0, 0, 0], 121_000_000_000L),
+            new CanFrame(0, 0x7E8, [0x30, 0, 0], 2_000_000_000L)
+        };
+
+        var report = DiagnosticTimingAnalyzer.Analyze([transaction], frames);
+
+        Assert.Contains(report.Findings, finding => finding.RuleId == "TIM-007" &&
+            finding.FrameIndices.SequenceEqual([0, 2]));
+    }
+
+    [Fact]
     public void VeryLateResponseEscalatesToError()
     {
         var report = Run([F(0x7E0, 0, 3, 0x22, 0xF1, 0x90), F(0x7E8, 140, 5, 0x62, 0xF1, 0x90, 0xAA, 0xBB)]);
