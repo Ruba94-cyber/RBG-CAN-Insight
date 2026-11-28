@@ -2454,10 +2454,15 @@
           </ItemsControl>
         </Border>
         <WrapPanel Grid.Row="1" Margin="0,0,0,8">
-          <Button DockPanel.Dock="Left" Content="Open first frame" Command="{Binding OpenStatisticsRowCommand}" CommandParameter="first" Margin="0,0,8,0"
-                  ToolTip="Jump to the first trace frame for the selected ID" />
-          <Button DockPanel.Dock="Left" Content="Open last frame" Command="{Binding OpenStatisticsRowCommand}" CommandParameter="last" Margin="0,0,12,0"
-                  ToolTip="Jump to the last trace frame for the selected ID" />
+          <TextBlock Text="Statistics scope" VerticalAlignment="Center" Margin="0,0,6,0" />
+          <ComboBox AutomationProperties.AutomationId="statistics.scope" Width="130" Margin="0,0,12,0"
+                    ItemsSource="{Binding StatisticsScopeChoices}" SelectedItem="{Binding StatisticsScope}"
+                    IsEnabled="{Binding CanShowPerLoggerStatistics}"
+                    ToolTip="Combined keeps legacy cross-trace bus/ID statistics. Per logger computes periods independently on each recording." />
+          <Button DockPanel.Dock="Left" Content="Open first frame" AutomationProperties.AutomationId="statistics.openFirst" Command="{Binding OpenStatisticsRowCommand}" CommandParameter="first" Margin="0,0,8,0"
+                  ToolTip="Jump to the first matching frame, restricted to the selected logger in Per logger mode" />
+          <Button DockPanel.Dock="Left" Content="Open last frame" AutomationProperties.AutomationId="statistics.openLast" Command="{Binding OpenStatisticsRowCommand}" CommandParameter="last" Margin="0,0,12,0"
+                  ToolTip="Jump to the last matching frame, restricted to the selected logger in Per logger mode" />
           <Button DockPanel.Dock="Left" Content="Compare trace…" Command="{Binding CompareTraceCommand}" Margin="0,0,8,0"
                   ToolTip="Load a second trace file and compare rates/frames/decoded signals against it" />
           <Button DockPanel.Dock="Left" x:Name="CompareWithReferenceButton" Content="Compare with reference" Command="{Binding CompareWithReferenceCommand}" Margin="0,0,12,0"
@@ -2488,6 +2493,7 @@
             </ContextMenu>
           </DataGrid.ContextMenu>
           <DataGrid.Columns>
+            <DataGridTextColumn Header="Logger / scope" Binding="{Binding SourceName}" Width="170" MinWidth="120" />
             <DataGridTextColumn Header="Ch" Binding="{Binding Channel}" Width="45" MinWidth="45" />
             <DataGridTextColumn Header="ID" Binding="{Binding Identifier}" Width="95" MinWidth="95" />
             <DataGridTextColumn Header="ECU/TX" Binding="{Binding Ecu}" Width="105" MinWidth="105" />

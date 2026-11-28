@@ -203,11 +203,14 @@ public sealed class WatchSignalRow : ObservableObject
 
 public sealed class StatisticsRowViewModel
 {
-    public StatisticsRowViewModel(MessageStatisticsRow row, string messageName, string ecu)
+    public StatisticsRowViewModel(MessageStatisticsRow row, string messageName, string ecu,
+        int? sourceIndex = null, string sourceName = "Combined")
     {
         Row = row;
         MessageName = messageName;
         Ecu = ecu;
+        SourceIndex = sourceIndex;
+        SourceName = sourceName;
     }
 
     public MessageStatisticsRow Row { get; }
@@ -220,6 +223,8 @@ public sealed class StatisticsRowViewModel
         (Row.IsExtended ? "x" : string.Empty);
     public string MessageName { get; }
     public string Ecu { get; }
+    public int? SourceIndex { get; }
+    public string SourceName { get; }
     public long FrameCount => Row.FrameCount;
     public double AveragePeriodMs => Row.AveragePeriodMilliseconds;
     /// <summary>"-" when no period exists (a single frame), instead of a misleading 0.0.</summary>
@@ -252,6 +257,7 @@ public sealed class StatisticsRowViewModel
         Identifier.Contains(search, StringComparison.OrdinalIgnoreCase) ||
         MessageName.Contains(search, StringComparison.OrdinalIgnoreCase) ||
         Ecu.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+        SourceName.Contains(search, StringComparison.OrdinalIgnoreCase) ||
         Channel.ToString(System.Globalization.CultureInfo.InvariantCulture) == search.Trim();
 }
 
@@ -549,6 +555,17 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private bool _dbcObservedOnly;
     private readonly DebounceTimer _dbcSearchDebounce = new();
     private string _statisticsSearchText = string.Empty;
+    private string _statisticsScope = "Combined";
+    private bool _isSourceStatisticsLoading;
+    private IReadOnlyList<CanFrame>? _sourceStatisticsSnapshot;
+    private TraceSessionSourceIndex? _sourceStatisticsIndex;
+    private List<StatisticsRowViewModel>? _sourceStatisticsRows;
+    private Task<IReadOnlyList<SourceMessageStatisticsRow>>? _sourceStatisticsTask;
+    private IReadOnlyList<CanFrame>? _sourceStatisticsTaskSnapshot;
+    private TraceSessionSourceIndex? _sourceStatisticsTaskIndex;
+    private readonly CancellableTaskRegistry _sourceStatisticsJobs = new();
+    private bool _sourceStatisticsBlocked;
+    private long _sourceStatisticsGeneration;
     private DbcDatabaseRowViewModel? _selectedDbcDatabase;
     private DbcMessageCatalogRow? _selectedDbcMessage;
     private DbcSignalCatalogRow? _selectedDbcSignal;
@@ -1026,6 +1043,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     }
 
     private List<StatisticsRowViewModel> _allStatisticsRows = [];
+    private List<StatisticsRowViewModel> _combinedStatisticsRows = [];
     private string _compareSummary = "Load a second trace to compare frame counts and rates per ID.";
 
     public StatisticsRowViewModel? SelectedStatisticsRow
@@ -1436,9 +1454,52 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    public string StatisticsSummary => _statistics.Count == 0
-        ? "Load a trace to compute per-ID statistics."
-        : $"{_statistics.Count:N0} bus/ID rows · period, rate and payload length per identifier";
+    public IReadOnlyList<string> StatisticsScopeChoices { get; } = ["Combined", "Per logger"];
+
+    public string StatisticsScope
+    {
+        get => _statisticsScope;
+        set
+        {
+            var normalized = value == "Per logger" && CanShowPerLoggerStatistics
+                ? "Per logger" : "Combined";
+            if (!SetProperty(ref _statisticsScope, normalized)) return;
+            OnPropertyChanged(nameof(StatisticsSummary));
+            if (_statisticsScope == "Per logger")
+            {
+                _ = LoadSourceStatisticsAsync();
+            }
+            else
+            {
+                _sourceStatisticsGeneration++;
+                CancelSourceStatistics();
+                IsSourceStatisticsLoading = false;
+                RefreshStatisticsRows();
+            }
+        }
+    }
+
+    public bool CanShowPerLoggerStatistics => _traceSourceIndex is { SourceCount: > 1 };
+
+    private bool IsSourceStatisticsLoading
+    {
+        get => _isSourceStatisticsLoading;
+        set
+        {
+            if (SetProperty(ref _isSourceStatisticsLoading, value))
+                OnPropertyChanged(nameof(StatisticsSummary));
+        }
+    }
+
+    public string StatisticsSummary => _statisticsScope == "Per logger"
+        ? IsSourceStatisticsLoading
+            ? "Computing independent timing per logger…"
+            : _sourceStatisticsRows is null
+                ? "Per-logger timing is available for multi-trace sessions."
+                : $"{_sourceStatisticsRows.Count:N0} logger/bus/ID rows · periods use each logger’s own timestamps"
+        : _statistics.Count == 0
+            ? "Load a trace to compute per-ID statistics."
+            : $"{_statistics.Count:N0} combined bus/ID rows · period, rate and payload length per identifier";
 
     /// <summary>First frame timestamp, for positioning incidents on the trace health timeline.</summary>
     public long TraceHealthTimelineStartNanoseconds => _frames.Count == 0 ? 0 : _frames[0].TimestampNanoseconds;
@@ -1760,7 +1821,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         {
             for (var index = _frames.Count - 1; index >= 0; index--)
             {
-                if (MatchesStatisticsRow(_frames[index], SelectedStatisticsRow))
+                if (MatchesStatisticsRow(_frames[index], SelectedStatisticsRow) &&
+                    MatchesStatisticsSource(index, SelectedStatisticsRow))
                 {
                     matchIndex = index;
                     break;
@@ -1771,7 +1833,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         {
             for (var index = 0; index < _frames.Count; index++)
             {
-                if (MatchesStatisticsRow(_frames[index], SelectedStatisticsRow))
+                if (MatchesStatisticsRow(_frames[index], SelectedStatisticsRow) &&
+                    MatchesStatisticsSource(index, SelectedStatisticsRow))
                 {
                     matchIndex = index;
                     break;
@@ -1787,6 +1850,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
         SelectedNavIndex = 1;
         Trace.JumpToFrameIndex(matchIndex);
+        StatusText = $"Opened {SelectedStatisticsRow.SourceName} frame #{matchIndex + 1:N0}.";
     });
 
     public void OpenTraceHealthRow(TraceHealthRowViewModel? row)
@@ -1812,6 +1876,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         frame.Channel == row.RawChannel &&
         frame.Identifier == row.RawIdentifier &&
         frame.IsExtended == row.IsExtended;
+
+    private bool MatchesStatisticsSource(int frameIndex, StatisticsRowViewModel row) =>
+        row.SourceIndex is not { } source || CurrentFrameSourceAt(frameIndex) == source;
 
     public string AppTitle => "RBG CAN Insight";
     public string AppTagline => "Offline CAN trace analysis studio";
@@ -1925,6 +1992,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         if (_disposed)
             return;
         _disposed = true;
+        _sourceStatisticsBlocked = true;
+        _sourceStatisticsGeneration++;
+        _sourceStatisticsJobs.CancelAll();
         if (_statusExpiryTimer is { } timer)
         {
             _statusExpiryTimer = null;
@@ -3806,6 +3876,17 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
+        if (_statisticsScope == "Per logger" && CanShowPerLoggerStatistics &&
+            (_sourceStatisticsRows is null || IsSourceStatisticsLoading))
+        {
+            await LoadSourceStatisticsAsync();
+            if (_sourceStatisticsRows is null)
+            {
+                StatusText = "Wait for per-logger statistics to finish before exporting the report.";
+                return;
+            }
+        }
+
         var dialog = new Microsoft.Win32.SaveFileDialog
         {
             Filter = "Analysis report package (*.zip)|*.zip",
@@ -3830,8 +3911,12 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             var triggerRuleSnapshot = Triggers.LastEvaluatedRule;
             var sequenceSnapshot = Sequences.LastReport;
             var rawValueSnapshot = DbcValues.LastReport;
+            var statisticsSnapshot = _allStatisticsRows.ToArray();
+            var statisticsScopeSnapshot = StatisticsScope;
+            var statisticsSummarySnapshot = StatisticsSummary;
             await Task.Run(() => WriteAnalysisReport(dialog.FileName, screenshot,
-                triggerSnapshot, triggerRuleSnapshot, sequenceSnapshot, rawValueSnapshot));
+                triggerSnapshot, triggerRuleSnapshot, sequenceSnapshot, rawValueSnapshot,
+                statisticsSnapshot, statisticsScopeSnapshot, statisticsSummarySnapshot));
             StatusText = $"Analysis report exported: {Path.GetFileName(dialog.FileName)}";
         }
         catch (Exception exception)
@@ -4179,9 +4264,11 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     {
         if (_traceImportRunning) return;
         _traceImportRunning = true;
+        _sourceStatisticsBlocked = true;
         // A background aggregate may be enumerating a memory-mapped frame
         // snapshot. Cancel AND await its completion before this import can
         // replace/dispose that snapshot, never race a large trace reload.
+        await CancelAndDrainSourceStatisticsAsync();
         await DataStudio.CancelAndInvalidateAggregatesAsync();
         IsBusy = true;
         BusyText = sessionPaths is null
@@ -4248,6 +4335,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             BusFrames = importDiagnostics.BusFrames;
             _traceSourceFingerprint = sourceFingerprint;
             _traceSourceIndex = multiImport?.SourceIndex;
+            OnPropertyChanged(nameof(CanShowPerLoggerStatistics));
             if (!preserveWorkspace || multiImport is not null)
                 _traceSourceSummaries = multiImport?.Sources ?? [];
             sourceCommitted = true;
@@ -4313,12 +4401,20 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
             _traceImportRunning = false;
             IsBusy = false;
+            _sourceStatisticsBlocked = _disposed;
+            if (!_disposed && _statisticsScope == "Per logger")
+                _ = LoadSourceStatisticsAsync();
         }
     }
 
     /// <summary>Releases the loaded trace's frame storage (deleting any spill file). Called on exit.</summary>
     public void ReleaseTraceStorage()
     {
+        _sourceStatisticsBlocked = true;
+        _sourceStatisticsJobs.Dispose();
+        _sourceStatisticsTask = null;
+        _sourceStatisticsTaskSnapshot = null;
+        _sourceStatisticsTaskIndex = null;
         var frames = _loadedFrames;
         _loadedFrames = null;
         _frames = [];
@@ -4326,6 +4422,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         BusFrames = new BusFrameCollection();
         _traceSourceFingerprint = null;
         _traceSourceIndex = null;
+        OnPropertyChanged(nameof(CanShowPerLoggerStatistics));
         _traceSourceSummaries = [];
         _traceWorkspacePaths.Clear();
         _activeTraceWorkspacePath = null;
@@ -5230,7 +5327,19 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     private void RebuildStatisticsRows()
     {
-        _allStatisticsRows = _statistics
+        CancelSourceStatistics();
+        _sourceStatisticsGeneration++;
+        _sourceStatisticsSnapshot = null;
+        _sourceStatisticsIndex = null;
+        _sourceStatisticsRows = null;
+        _sourceStatisticsTask = null;
+        _sourceStatisticsTaskSnapshot = null;
+        _sourceStatisticsTaskIndex = null;
+        IsSourceStatisticsLoading = false;
+        if (!CanShowPerLoggerStatistics && _statisticsScope == "Per logger")
+            StatisticsScope = "Combined";
+
+        _combinedStatisticsRows = _statistics
             .Select(row =>
             {
                 var (messageName, ecu) = ResolveStatisticsMessage(row);
@@ -5239,6 +5348,92 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             .ToList();
         RebuildTraceHealthRows();
         RefreshStatisticsRows();
+        OnPropertyChanged(nameof(StatisticsSummary));
+        if (_statisticsScope == "Per logger")
+            _ = LoadSourceStatisticsAsync();
+    }
+
+    private async Task LoadSourceStatisticsAsync()
+    {
+        if (_sourceStatisticsBlocked || _disposed)
+            return;
+
+        if (_traceSourceIndex is not { SourceCount: > 1 } sourceIndex || _framesSnapshot.Count == 0)
+        {
+            _sourceStatisticsRows = null;
+            IsSourceStatisticsLoading = false;
+            RefreshStatisticsRows();
+            return;
+        }
+
+        var frames = _framesSnapshot;
+        var generation = ++_sourceStatisticsGeneration;
+        if (ReferenceEquals(_sourceStatisticsSnapshot, frames) &&
+            ReferenceEquals(_sourceStatisticsIndex, sourceIndex) && _sourceStatisticsRows is not null)
+        {
+            IsSourceStatisticsLoading = false;
+            RefreshStatisticsRows();
+            return;
+        }
+
+        IsSourceStatisticsLoading = true;
+        RefreshStatisticsRows();
+        try
+        {
+            if (!ReferenceEquals(_sourceStatisticsTaskSnapshot, frames) ||
+                !ReferenceEquals(_sourceStatisticsTaskIndex, sourceIndex) || _sourceStatisticsTask is null ||
+                _sourceStatisticsTask.IsCanceled || _sourceStatisticsTask.IsFaulted)
+            {
+                CancelSourceStatistics();
+                _sourceStatisticsTaskSnapshot = frames;
+                _sourceStatisticsTaskIndex = sourceIndex;
+                _sourceStatisticsTask = _sourceStatisticsJobs.Run(
+                    token => TraceStatistics.ComputeBySource(frames, sourceIndex.SourceAt, token));
+            }
+
+            var results = await _sourceStatisticsTask;
+            if (generation != _sourceStatisticsGeneration || !ReferenceEquals(frames, _framesSnapshot) ||
+                !ReferenceEquals(sourceIndex, _traceSourceIndex) || _statisticsScope != "Per logger")
+                return;
+
+            _sourceStatisticsRows = results.Select(item =>
+            {
+                var (messageName, ecu) = ResolveStatisticsMessage(item.Row);
+                var fileName = Path.GetFileName(sourceIndex.Paths[item.SourceIndex]);
+                return new StatisticsRowViewModel(item.Row, messageName, ecu, item.SourceIndex,
+                    $"Logger {item.SourceIndex + 1} · {fileName}");
+            }).ToList();
+            _sourceStatisticsSnapshot = frames;
+            _sourceStatisticsIndex = sourceIndex;
+            IsSourceStatisticsLoading = false;
+            RefreshStatisticsRows();
+            OnPropertyChanged(nameof(StatisticsSummary));
+        }
+        catch (Exception exception)
+        {
+            if (generation != _sourceStatisticsGeneration) return;
+            CancelSourceStatistics();
+            IsSourceStatisticsLoading = false;
+            _sourceStatisticsRows = null;
+            RefreshStatisticsRows();
+            StatusText = "Per-logger statistics failed: " + exception.Message;
+        }
+    }
+
+    private void CancelSourceStatistics()
+    {
+        _sourceStatisticsJobs.Cancel(_sourceStatisticsTask);
+        _sourceStatisticsTask = null;
+        _sourceStatisticsTaskSnapshot = null;
+        _sourceStatisticsTaskIndex = null;
+    }
+
+    private async Task CancelAndDrainSourceStatisticsAsync()
+    {
+        _sourceStatisticsGeneration++;
+        IsSourceStatisticsLoading = false;
+        CancelSourceStatistics();
+        await _sourceStatisticsJobs.CancelAndDrainAsync();
     }
 
     /// <summary>One row per channel present in the trace, each with its own editable assumed
@@ -5321,7 +5516,11 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private void RefreshStatisticsRows()
     {
         StatisticsRows.Clear();
-        foreach (var row in _allStatisticsRows.Where(row => row.Matches(_statisticsSearchText)))
+        var rows = _statisticsScope == "Per logger"
+            ? _sourceStatisticsRows ?? []
+            : _combinedStatisticsRows;
+        _allStatisticsRows = rows.ToList();
+        foreach (var row in rows.Where(row => row.Matches(_statisticsSearchText)))
         {
             StatisticsRows.Add(row);
         }
@@ -5456,7 +5655,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     private void WriteAnalysisReport(string path, byte[]? screenshot,
         SignalTriggerReport? evaluatedTrigger, SignalTriggerRule? triggerRule,
-        SignalTriggerSequenceReport? sequenceReport, DbcValueExplorerReport? rawValueReport)
+        SignalTriggerSequenceReport? sequenceReport, DbcValueExplorerReport? rawValueReport,
+        IReadOnlyList<StatisticsRowViewModel> statisticsRows, string statisticsScope,
+        string statisticsSummary)
     {
         // The in-memory trace was decoded from the original captured source.
         // An export-time hash alone could belong to a replaced file.
@@ -5469,7 +5670,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         }
 
         using var archive = ZipFile.Open(path, ZipArchiveMode.Create);
-        WriteReportEntry(archive, "summary.md", BuildReportSummary());
+        WriteReportEntry(archive, "summary.md", BuildReportSummary(statisticsScope, statisticsSummary));
         WriteReportEntry(archive, "report.html", BuildReportHtml(hasScreenshot: screenshot is { Length: > 0 }));
         // Source-file health evidence is captured at import time, before
         // chronological sorting and before any DBC interpretation.
@@ -5491,15 +5692,17 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             new("TopLevelByteOffset", ImportIssueRows.Select(row => row.ByteOffset?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "").ToArray())
         ]));
         WriteReportEntry(archive, "statistics.csv", BuildCsv([
-            new("Channel", _allStatisticsRows.Select(row => row.Channel.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToArray()),
-            new("ID", _allStatisticsRows.Select(row => row.Identifier).ToArray()),
-            new("ECU", _allStatisticsRows.Select(row => row.Ecu).ToArray()),
-            new("Message", _allStatisticsRows.Select(row => row.MessageName).ToArray()),
-            new("Frames", _allStatisticsRows.Select(row => row.FrameCount.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToArray()),
-            new("Rate", _allStatisticsRows.Select(row => row.RateText).ToArray()),
-            new("AvgPeriodMs", _allStatisticsRows.Select(row => row.AveragePeriodMs.ToString("F3", System.Globalization.CultureInfo.InvariantCulture)).ToArray()),
-            new("StdDevPeriodMs", _allStatisticsRows.Select(row => row.Row.StdDevPeriodMilliseconds.ToString("F3", System.Globalization.CultureInfo.InvariantCulture)).ToArray()),
-            new("BurstCount", _allStatisticsRows.Select(row => row.BurstCount.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToArray())
+            new("Scope", statisticsRows.Select(_ => statisticsScope).ToArray()),
+            new("LoggerOrScope", statisticsRows.Select(row => row.SourceName).ToArray()),
+            new("Channel", statisticsRows.Select(row => row.Channel.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToArray()),
+            new("ID", statisticsRows.Select(row => row.Identifier).ToArray()),
+            new("ECU", statisticsRows.Select(row => row.Ecu).ToArray()),
+            new("Message", statisticsRows.Select(row => row.MessageName).ToArray()),
+            new("Frames", statisticsRows.Select(row => row.FrameCount.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToArray()),
+            new("Rate", statisticsRows.Select(row => row.RateText).ToArray()),
+            new("AvgPeriodMs", statisticsRows.Select(row => row.AveragePeriodMs.ToString("F3", System.Globalization.CultureInfo.InvariantCulture)).ToArray()),
+            new("StdDevPeriodMs", statisticsRows.Select(row => row.Row.StdDevPeriodMilliseconds.ToString("F3", System.Globalization.CultureInfo.InvariantCulture)).ToArray()),
+            new("BurstCount", statisticsRows.Select(row => row.BurstCount.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToArray())
         ]));
         WriteReportEntry(archive, "dbc-cycle-timing.csv", BuildCsv([
             new("Database", CycleTiming.Rows.Select(row => row.Database).ToArray()),
@@ -6011,7 +6214,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    private string BuildReportSummary()
+    private string BuildReportSummary(string statisticsScope, string statisticsSummary)
     {
         var builder = new StringBuilder();
         builder.AppendLine("# RBG CAN Insight Analysis Report");
@@ -6022,7 +6225,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         builder.AppendLine($"Import integrity: {ImportHealthSummary}");
         builder.AppendLine($"DBC summary: {DbcSummary}");
         builder.AppendLine($"Coverage: {DecodeCoverageSummary}");
-        builder.AppendLine($"Statistics: {StatisticsSummary}");
+        builder.AppendLine($"Statistics: {statisticsSummary}");
+        builder.AppendLine($"Statistics table scope: {statisticsScope}");
         builder.AppendLine($"Trace health: {TraceHealthSummary}");
         builder.AppendLine($"DBC nominal cycles: {CycleTiming.Summary}");
         builder.AppendLine("DBC cycle thresholds use a ±20% screening heuristic; interval deviations do not prove lost CAN frames.");
