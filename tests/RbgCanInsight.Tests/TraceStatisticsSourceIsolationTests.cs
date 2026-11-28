@@ -59,6 +59,60 @@ public sealed class TraceStatisticsSourceIsolationTests
     }
 
     [Fact]
+    public void SourceScopedTimingSortsOnlyWithinEachLogger()
+    {
+        var frames = new[]
+        {
+            new CanFrame(0, 0x100, [1], 0),
+            new CanFrame(0, 0x100, [2], 10_000_000),
+            new CanFrame(0, 0x100, [3], 5_000_000),
+            new CanFrame(0, 0x100, [4], 20_000_000),
+            new CanFrame(0, 0x100, [5], 100_000_000),
+            new CanFrame(0, 0x100, [6], 105_000_000),
+            new CanFrame(0, 0x100, [7], 110_000_000),
+            new CanFrame(0, 0x100, [8], 120_000_000)
+        };
+        int SourceAt(int index) => index < 4 ? 0 : 1;
+
+        var statistics = TraceStatistics.ComputeBySource(frames, SourceAt);
+        Assert.Equal(new[] { 0, 1 }, statistics.Select(item => item.SourceIndex));
+        Assert.All(statistics, item =>
+        {
+            Assert.Equal(6.666667, item.Row.AveragePeriodMilliseconds, 5);
+            Assert.Equal(0, item.Row.BurstCount);
+        });
+
+        var incidents = TraceStatistics.FindTimingIncidentsBySource(
+            frames, statistics, SourceAt, ratioThreshold: 1.4);
+        Assert.Equal(new[] { 0, 1 }, incidents.Select(item => item.SourceIndex));
+        Assert.Equal(new long[] { 20_000_000, 120_000_000 },
+            incidents.Select(item => item.Incident.TimestampNanoseconds));
+    }
+
+    [Fact]
+    public void SourceScopedTimingHandlesFullSignedTimestampRange()
+    {
+        var frames = new[]
+        {
+            new CanFrame(0, 0x100, [1], long.MinValue),
+            new CanFrame(0, 0x100, [2], 0),
+            new CanFrame(0, 0x100, [3], long.MaxValue)
+        };
+
+        var rows = TraceStatistics.ComputeBySource(frames, _ => 0);
+        var row = Assert.Single(rows).Row;
+        Assert.True(double.IsFinite(row.AveragePeriodMilliseconds));
+        Assert.Equal(Math.Pow(2, 63) / 1_000_000d,
+            row.AveragePeriodMilliseconds, precision: 0);
+
+        var incidents = TraceStatistics.FindTimingIncidentsBySource(
+            frames, rows, _ => 0, ratioThreshold: 0.5);
+        Assert.Equal(2, incidents.Count);
+        Assert.All(incidents, incident =>
+            Assert.True(double.IsFinite(incident.Incident.GapMilliseconds)));
+    }
+
+    [Fact]
     public void InvalidLoggerIndicesAndThresholdsAreRejected()
     {
         var frames = new[] { new CanFrame(0, 256, [10], 0) };

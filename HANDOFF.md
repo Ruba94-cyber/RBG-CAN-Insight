@@ -60,3 +60,13 @@ Labeled BRS/ESI ASC records preserve payload, BRS and ESI known/passive state; t
 ## ESI export GUI verification
 
 `GuiCanFdEsiExportWorkflowTests` passed 2/2 on Windows with synthetic SocketCAN input. The tests verify cancellation leaves no output and explicit confirmation creates a BLF that decodes as CAN FD with ESI active. This is targeted GUI coverage; it is not a full FlaUI suite or verification against an independently recorded Vector capture.
+
+## Full Windows GUI suite
+
+On commit `4b2af2c`, `tools/run-flaui.ps1 -Configuration Release -SkipBuild` completed 230 tests: 229 passed and one failed. `GuiDataStudioTests.ExpertUdsTransactionGridFiltersByPhysicalLoggerWithoutReimport` failed with a UI Automation timeout in `GuiSession.Find` while waiting for status. A subsequent isolated `dotnet test ... --filter FullyQualifiedName~ExpertUdsTransactionGridFiltersByPhysicalLoggerWithoutReimport` passed 1/1. The complete run remains failed; the intermittent cause is not established. Full-run TRX is retained under ignored `artifacts/flaui/flaui-results.trx`.
+
+## Chronological statistics correction
+
+Timing statistics and incidents now sort only groups containing timestamp inversions; ordered groups use streaming accumulation. Source-aware overloads keep sources separate, but the main UI still uses legacy aggregate statistics by channel/ID; equal identifiers from different loggers may be mixed there. The fallback sort is not cancellable during an individual group sort.
+
+In an isolated worktree at `4b2af2c`, the full unit suite with this fix passed 1,984/1,984. Synthetic 100k-frame import+stats runs (3 per format) measured median stats before/after: ASC 55.1/64.0 ms, BLF 52.4/61.6 ms; the observed slowdown is approximately 16–18%, while sampled memory was similar. This is an accuracy/performance tradeoff, not an optimization claim. The separate full PerfBench driver reported a hash mismatch already on the base revision; its cause remains under investigation and it must not be considered passed.

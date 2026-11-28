@@ -183,6 +183,63 @@ public sealed class AnalysisTests
     }
 
     [Fact]
+    public void TimingStatisticsAreInvariantToFrameArrivalOrder()
+    {
+        var frames = new[]
+        {
+            new CanFrame(0, 0x100, [1], 0),
+            new CanFrame(0, 0x100, [2], 10_000_000),
+            new CanFrame(0, 0x100, [3], 5_000_000),
+            new CanFrame(0, 0x100, [4], 20_000_000)
+        };
+        var ordered = frames.OrderBy(frame => frame.TimestampNanoseconds).ToArray();
+
+        var row = Assert.Single(TraceStatistics.Compute(frames));
+        var chronologicalRow = Assert.Single(TraceStatistics.Compute(ordered));
+        Assert.Equal(chronologicalRow.AveragePeriodMilliseconds, row.AveragePeriodMilliseconds, 6);
+        Assert.Equal(chronologicalRow.MinPeriodMilliseconds, row.MinPeriodMilliseconds, 6);
+        Assert.Equal(chronologicalRow.MaxPeriodMilliseconds, row.MaxPeriodMilliseconds, 6);
+        Assert.Equal(chronologicalRow.StdDevPeriodMilliseconds, row.StdDevPeriodMilliseconds, 6);
+        Assert.Equal(chronologicalRow.BurstCount, row.BurstCount);
+        Assert.Equal(0, row.FirstTimestampNanoseconds);
+        Assert.Equal(20_000_000, row.LastTimestampNanoseconds);
+        Assert.Equal(6.666667, row.AveragePeriodMilliseconds, 5);
+        Assert.Equal(0, row.BurstCount);
+
+        var incidents = TraceStatistics.FindTimingIncidents(frames, [row], ratioThreshold: 1.4);
+        Assert.Equal(20_000_000, Assert.Single(incidents).TimestampNanoseconds);
+    }
+
+    [Fact]
+    public void TimingStatisticsHandleFullSignedTimestampRangeWithoutOverflow()
+    {
+        var frames = new[]
+        {
+            new CanFrame(0, 0x100, [1], long.MinValue),
+            new CanFrame(0, 0x100, [2], 0),
+            new CanFrame(0, 0x100, [3], long.MaxValue)
+        };
+
+        var row = Assert.Single(TraceStatistics.Compute(frames));
+        var expectedPeriodMilliseconds = Math.Pow(2, 63) / 1_000_000d;
+        Assert.True(double.IsFinite(row.AveragePeriodMilliseconds));
+        Assert.True(double.IsFinite(row.StdDevPeriodMilliseconds));
+        Assert.InRange(Math.Abs(row.AveragePeriodMilliseconds - expectedPeriodMilliseconds) /
+            expectedPeriodMilliseconds, 0, 1e-12);
+        Assert.Equal(expectedPeriodMilliseconds, row.MinPeriodMilliseconds, precision: 0);
+        Assert.Equal(expectedPeriodMilliseconds, row.MaxPeriodMilliseconds, precision: 0);
+
+        var incidents = TraceStatistics.FindTimingIncidents(
+            frames, [row], ratioThreshold: 0.5);
+        Assert.Equal(2, incidents.Count);
+        Assert.All(incidents, incident =>
+        {
+            Assert.True(double.IsFinite(incident.GapMilliseconds));
+            Assert.True(double.IsFinite(incident.RatioVsAverage));
+        });
+    }
+
+    [Fact]
     public void EstimatesStandardAndExtendedFrameBitCounts()
     {
         var standard = new CanFrame(0, 0x100, new byte[8], 0);
