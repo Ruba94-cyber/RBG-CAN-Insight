@@ -141,6 +141,36 @@ public sealed class TraceImportTests
     }
 
     [Fact]
+    public async Task ExportedAscPreservesErrorFrameClassification()
+    {
+        var source = new CanFrame(1, 0x123, [0xDE, 0xAD], 1_500_000,
+            CanFrameFlags.Error);
+        var path = Path.Combine(Path.GetTempPath(), $"rbg-test-{Guid.NewGuid():N}.asc");
+        try
+        {
+            await TraceExporter.WriteAscAsync(path, [source]);
+            var exportedText = await File.ReadAllTextAsync(path);
+            Assert.Contains("2 ErrorFrame", exportedText);
+            Assert.Equal(1, TraceExporter.CountFramesWithUnrepresentedFlags(".asc", [source]));
+            Assert.Contains("source error-frame ID and payload",
+                TraceExporter.DescribeUnrepresentedFlagsWarning(".asc", 1));
+
+            var imported = new List<CanFrame>();
+            await foreach (var frame in TraceImporter.ReadAsync(path))
+                imported.Add(frame);
+
+            var error = Assert.Single(imported);
+            Assert.True(error.IsError);
+            Assert.Equal(source.Channel, error.Channel);
+            Assert.Equal(source.TimestampNanoseconds, error.TimestampNanoseconds);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public async Task ExportRoundTripsThroughTrc()
     {
         var source = new List<CanFrame>

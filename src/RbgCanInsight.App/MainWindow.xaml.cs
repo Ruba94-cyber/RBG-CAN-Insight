@@ -1768,6 +1768,11 @@ public partial class MainWindow : Window
                 lossyTextFlags = TraceIO.TraceExporter.CountFramesWithUnrepresentedFlags(ext, merged);
                 await TraceIO.TraceExporter.WriteTrcAsync(save.FileName, merged);
             }
+            else if (ext == ".asc")
+            {
+                lossyTextFlags = TraceIO.TraceExporter.CountFramesWithUnrepresentedFlags(ext, merged);
+                await TraceIO.TraceExporter.WriteAscAsync(save.FileName, merged);
+            }
             else if (ext == ".blf") await TraceIO.TraceExporter.WriteBlfAsync(save.FileName, merged, unknownEsiPolicy: unknownEsiPolicy);
             else await TraceIO.TraceExporter.WriteAscAsync(save.FileName, merged);
             _viewModel.StatusText = $"Merged {open.FileNames.Length} traces into {merged.Count:N0} frames: {System.IO.Path.GetFileName(save.FileName)}. Original files were not modified.";
@@ -1775,7 +1780,7 @@ public partial class MainWindow : Window
             {
                 var warning = TraceIO.TraceExporter.DescribeUnrepresentedFlagsWarning(ext, lossyTextFlags);
                 _viewModel.StatusText += " " + warning;
-                MessageBox.Show(this, warning, "Merge completed with omitted flags",
+                MessageBox.Show(this, warning, "Merge completed with omitted information",
                     MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }

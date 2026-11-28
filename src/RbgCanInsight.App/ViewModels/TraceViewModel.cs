@@ -2036,14 +2036,27 @@ public sealed class TraceViewModel : ObservableObject
             }
             else
             {
+                if (dialog.FileName.EndsWith(".asc", StringComparison.OrdinalIgnoreCase))
+                {
+                    lossyTextFlagCount = TraceExporter.CountFramesWithUnrepresentedFlags(".asc", frames);
+                    lossyTextFormat = "ASC";
+                }
                 await TraceExporter.WriteAscAsync(dialog.FileName, frames);
             }
 
             FindStatus = $"exported {Rows.Count:N0} frames";
             if (lossyTextFlagCount > 0)
+            {
+                var extension = lossyTextFormat switch
+                {
+                    "ASC" => ".asc",
+                    "TRC 2.1" => ".trc",
+                    _ => ".csv"
+                };
                 MessageBox.Show(
-                    $"Export completed. {TraceExporter.DescribeUnrepresentedFlagsWarning(lossyTextFormat == "TRC 2.1" ? ".trc" : ".csv", lossyTextFlagCount)}",
-                    "Export completed with omitted flags", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    $"Export completed. {TraceExporter.DescribeUnrepresentedFlagsWarning(extension, lossyTextFlagCount)}",
+                    "Export completed with omitted information", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
         }
         catch (Exception exception)
         {

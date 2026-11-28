@@ -104,3 +104,7 @@ XCP/CCP auto-detection now avoids signed timestamp overflow and can find later-i
 ## J1939 timeout timestamps (2026-11-28)
 
 J1939 session activity now remains monotonic when frames arrive out of timestamp order, and timeout comparisons avoid signed overflow across the full timestamp range. The J1939 transport suite passed 12/12 and the full unit suite passed 2003/2003 locally. These tests do not qualify GUI, installer, or vehicle behavior.
+
+## ASC error-frame export (2026-11-28)
+
+ASC export writes bus errors as ErrorFrame records instead of ordinary CAN data frames. The user is warned that error metadata and additional flags are not fully represented; ASC timestamps use microsecond precision. Synthetic round-trip test passed 1/1 and the Windows app built in Release with zero warnings and errors in an isolated worktree. GUI interaction and external Vector import of this new case remain unverified.

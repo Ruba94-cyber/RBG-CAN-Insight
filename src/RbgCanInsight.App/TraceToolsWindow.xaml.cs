@@ -169,6 +169,10 @@ public partial class TraceToolsWindow : Window
                 else
                     await TraceExporter.WriteTrcAsync(path, frames);
                 return lossyFrames == 0 ? "" : " " + TraceExporter.DescribeUnrepresentedFlagsWarning(Path.GetExtension(path), lossyFrames);
+            case ".asc":
+                var ascLossyFrames = TraceExporter.CountFramesWithUnrepresentedFlags(".asc", frames);
+                await TraceExporter.WriteAscAsync(path, frames);
+                return ascLossyFrames == 0 ? "" : " " + TraceExporter.DescribeUnrepresentedFlagsWarning(".asc", ascLossyFrames);
             case ".blf": await TraceExporter.WriteBlfAsync(path, frames, unknownEsiPolicy: unknownEsiPolicy); break;
             case ".mf4":
                 var r = await Mdf4Writer.WriteAsync(path, frames);

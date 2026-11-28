@@ -18,7 +18,7 @@ public enum UnknownCanFdEsiExportPolicy
 /// exporting a selected interval or converting between the formats this app can already read.</summary>
 public static class TraceExporter
 {
-    /// <summary>Counts frames whose CAN flags are not represented by the selected text writer.</summary>
+    /// <summary>Counts frames whose CAN flags or error-record metadata are not represented by the selected text writer.</summary>
     public static int CountFramesWithUnrepresentedFlags(string extension, IEnumerable<CanFrame> frames)
     {
         ArgumentNullException.ThrowIfNull(frames);
@@ -30,6 +30,7 @@ public static class TraceExporter
                 frame.Flags.HasFlag(CanFrameFlags.FlexibleDataRate) ||
                 frame.Flags.HasFlag(CanFrameFlags.BitRateSwitch) ||
                 frame.HasCanFdErrorState),
+            ".asc" => frames.Count(frame => frame.IsError),
             _ => 0
         };
     }
@@ -43,9 +44,10 @@ public static class TraceExporter
         {
             ".csv" => "CSV omits all CAN flags",
             ".trc" => "TRC 2.1 omits error/CAN-FD/BRS/ESI flags",
+            ".asc" => "ASC ErrorFrame records preserve channel/type and timestamps at microsecond precision, but omit the source error-frame ID and payload and additional flags",
             _ => $"{format} does not represent all CAN flags"
         };
-        return $"Warning: {frameCount:N0} frame(s) were exported without represented flags ({fields}).";
+        return $"Warning: {frameCount:N0} frame(s) were exported with unrepresented flags or metadata ({fields}).";
     }
 
     public static async Task WriteAscAsync(
@@ -69,7 +71,19 @@ public static class TraceExporter
                 foreach (var frame in frames)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    if (!frame.IsError && (frame.Flags.HasFlag(CanFrameFlags.FlexibleDataRate) || frame.DataLength > 8))
+                    if (frame.IsError)
+                    {
+                        batch.AppendLine(string.Create(
+                            CultureInfo.InvariantCulture,
+                            $"{frame.TimestampNanoseconds / 1_000_000_000d:F6} {frame.Channel + 1} ErrorFrame"));
+                        if (batch.Length >= 1 << 20)
+                        {
+                            await writer.WriteAsync(batch.ToString().AsMemory(), cancellationToken);
+                            batch.Clear();
+                        }
+                        continue;
+                    }
+                    if (frame.Flags.HasFlag(CanFrameFlags.FlexibleDataRate) || frame.DataLength > 8)
                         throw new NotSupportedException(
                             "ASC export does not support CAN-FD frames and would lose FDF/BRS/ESI. " +
                             "Choose a format that preserves CAN-FD fields, or select only classic CAN frames.");
