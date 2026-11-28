@@ -102,6 +102,65 @@ public sealed class XcpCcpAndDetectionTests
     }
 
     [Fact]
+    public void AutoDetectContinuesPastOutOfWindowFrameWhenLaterTimestampIsInWindow()
+    {
+        var frames = new[]
+        {
+            F(0x300, 0, 0xFF, 0x00),
+            F(0x123, 300, 0x01, 0x02, 0x03),
+            F(0x301, 100, 0xFF, 0x15, 0x00, 0x08, 0x08, 0x00, 0x01, 0x01)
+        };
+
+        var candidate = Assert.Single(XcpDetector.Detect(frames));
+
+        Assert.Equal(0x300u, candidate.CommandId);
+        Assert.Equal(0x301u, candidate.ResponseId);
+    }
+
+    [Fact]
+    public void AutoDetectContinuesAcrossManyOutOfWindowTimestampRuns()
+    {
+        var frames = new List<CanFrame>();
+        for (var i = 0; i < 256; i++)
+            frames.Add(F(0x300, 0, 0xFF, 0x00));
+        for (var i = 0; i < 128; i++)
+        {
+            frames.Add(F(0x123, 1000, 0x01, 0x02, 0x03));
+            frames.Add(F(0x124, 300, 0x01, 0x02, 0x03));
+        }
+        frames.Add(F(0x301, 100, 0xFF, 0x15, 0x00, 0x08, 0x08, 0x00, 0x01, 0x01));
+
+        var candidate = Assert.Single(XcpDetector.Detect(frames));
+
+        Assert.Equal(0x300u, candidate.CommandId);
+        Assert.Equal(0x301u, candidate.ResponseId);
+    }
+
+    [Fact]
+    public void AutoDetectDoesNotTreatFullTimestampRangeAsHandshakeWindow()
+    {
+        var frames = new[]
+        {
+            new CanFrame(0, 0x300, [0xFF, 0x00], long.MinValue),
+            new CanFrame(0, 0x301, [0xFF, 0x15, 0, 8, 8, 0, 1, 1], long.MaxValue)
+        };
+
+        Assert.Empty(XcpDetector.Detect(frames));
+    }
+
+    [Fact]
+    public void AutoDetectStillAcceptsHandshakeAtExactWindowBoundary()
+    {
+        var frames = new[]
+        {
+            F(0x300, 0, 0xFF, 0x00),
+            F(0x301, 200, 0xFF, 0x15, 0x00, 0x08, 0x08, 0x00, 0x01, 0x01)
+        };
+
+        Assert.Single(XcpDetector.Detect(frames));
+    }
+
+    [Fact]
     public void AutoDetectFindsCcpPairAndSecondHandshakeRaisesConfidence()
     {
         var frames = new List<CanFrame>

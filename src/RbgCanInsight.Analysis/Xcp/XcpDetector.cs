@@ -15,6 +15,7 @@ public static class XcpDetector
     public const long HandshakeWindowNanoseconds = 200L * 1_000_000;
 
     private readonly record struct Key(XcpProtocol Protocol, int Channel, uint CmdId, bool CmdExt, uint ResId, bool ResExt);
+    private sealed record TimestampRunIndex(int[] Ends, int[] SuffixMinimumRun, int[] SuffixMaximumRun);
 
     private sealed class Acc
     {
@@ -27,6 +28,8 @@ public static class XcpDetector
     {
         ArgumentNullException.ThrowIfNull(frames);
         var found = new Dictionary<Key, Acc>();
+        var timestampRuns = BuildTimestampRuns(frames);
+        var firstRun = 0;
 
         for (var i = 0; i < frames.Count; i++)
         {
@@ -39,35 +42,67 @@ public static class XcpDetector
             else if (b0 == 0x01 && f.DataLength == 8) proto = XcpProtocol.Ccp;
             if (proto is null) continue;
 
-            for (var j = i + 1; j < frames.Count; j++)
+            while (firstRun < timestampRuns.Ends.Length && timestampRuns.Ends[firstRun] < i + 1)
+                firstRun++;
+            for (var runIndex = firstRun; runIndex < timestampRuns.Ends.Length; runIndex++)
             {
-                var g = frames[j];
-                if (g.TimestampNanoseconds - f.TimestampNanoseconds > HandshakeWindowNanoseconds) break;
-                if (g.Channel != f.Channel || g.IsError || g.Flags.HasFlag(CanFrameFlags.Remote)) continue;
-                if (g.Identifier == f.Identifier && g.IsExtended == f.IsExtended) continue;
-                if (g.DataLength < 8 || g.GetByte(0) != 0xFF) continue;
+                var minimumRun = timestampRuns.SuffixMinimumRun[runIndex];
+                var maximumRun = timestampRuns.SuffixMaximumRun[runIndex];
+                var minimumTimestamp = frames[RunStart(timestampRuns.Ends, minimumRun)].TimestampNanoseconds;
+                var maximumTimestamp = frames[timestampRuns.Ends[maximumRun]].TimestampNanoseconds;
+                if (maximumTimestamp < f.TimestampNanoseconds ||
+                    TryElapsedNanoseconds(minimumTimestamp, f.TimestampNanoseconds, out var minimumElapsed) &&
+                    minimumElapsed > (ulong)HandshakeWindowNanoseconds)
+                    break;
 
-                bool layoutOk;
-                if (proto == XcpProtocol.Xcp)
+                var runStart = RunStart(timestampRuns.Ends, runIndex);
+                var runEnd = timestampRuns.Ends[runIndex];
+                var scanStart = Math.Max(i + 1, runStart);
+                var firstInRun = frames[scanStart].TimestampNanoseconds;
+                var lastInRun = frames[runEnd].TimestampNanoseconds;
+                if (lastInRun < f.TimestampNanoseconds ||
+                    TryElapsedNanoseconds(firstInRun, f.TimestampNanoseconds, out var firstElapsed) &&
+                    firstElapsed > (ulong)HandshakeWindowNanoseconds)
                 {
-                    var resource = g.GetByte(1);
-                    var comm = g.GetByte(2);
-                    var maxCto = g.GetByte(3);
-                    layoutOk = (resource & 0xE2) == 0 && (comm & 0x38) == 0 && maxCto >= 8 && maxCto <= 64 &&
-                               (g.Flags.HasFlag(CanFrameFlags.FlexibleDataRate) || maxCto == 8);
-                }
-                else
-                {
-                    if (g.DataLength != 8 || g.GetByte(1) != 0 || g.GetByte(2) != f.GetByte(1)) continue;
-                    layoutOk = true; // CTR echo already verified above
+                    continue;
                 }
 
-                var key = new Key(proto.Value, f.Channel, f.Identifier, f.IsExtended, g.Identifier, g.IsExtended);
-                if (!found.TryGetValue(key, out var acc)) found[key] = acc = new Acc();
-                acc.Handshakes++;
-                acc.LayoutOk |= layoutOk;
-                if (acc.Evidence.Count < 8) { acc.Evidence.Add(i); acc.Evidence.Add(j); }
-                break;
+                var matched = false;
+                for (var j = scanStart; j <= runEnd; j++)
+                {
+                    var g = frames[j];
+                    if (!TryElapsedNanoseconds(g.TimestampNanoseconds, f.TimestampNanoseconds,
+                            out var elapsedNanoseconds)) continue;
+                    if (elapsedNanoseconds > (ulong)HandshakeWindowNanoseconds) break;
+                    if (g.Channel != f.Channel || g.IsError || g.Flags.HasFlag(CanFrameFlags.Remote)) continue;
+                    if (g.Identifier == f.Identifier && g.IsExtended == f.IsExtended) continue;
+                    if (g.DataLength < 8 || g.GetByte(0) != 0xFF) continue;
+
+                    bool layoutOk;
+                    if (proto == XcpProtocol.Xcp)
+                    {
+                        var resource = g.GetByte(1);
+                        var comm = g.GetByte(2);
+                        var maxCto = g.GetByte(3);
+                        layoutOk = (resource & 0xE2) == 0 && (comm & 0x38) == 0 && maxCto >= 8 && maxCto <= 64 &&
+                                   (g.Flags.HasFlag(CanFrameFlags.FlexibleDataRate) || maxCto == 8);
+                    }
+                    else
+                    {
+                        if (g.DataLength != 8 || g.GetByte(1) != 0 || g.GetByte(2) != f.GetByte(1)) continue;
+                        layoutOk = true; // CTR echo already verified above
+                    }
+
+                    var key = new Key(proto.Value, f.Channel, f.Identifier, f.IsExtended, g.Identifier, g.IsExtended);
+                    if (!found.TryGetValue(key, out var acc)) found[key] = acc = new Acc();
+                    acc.Handshakes++;
+                    acc.LayoutOk |= layoutOk;
+                    if (acc.Evidence.Count < 8) { acc.Evidence.Add(i); acc.Evidence.Add(j); }
+                    matched = true;
+                    break;
+                }
+
+                if (matched) break;
             }
         }
 
@@ -101,6 +136,59 @@ public static class XcpDetector
         return result.OrderByDescending(c => c.Confidence).ThenByDescending(c => c.Handshakes)
             .ThenBy(c => c.Channel).ThenBy(c => c.CommandId).ToList();
     }
+
+    private static bool TryElapsedNanoseconds(long later, long earlier, out ulong elapsed)
+    {
+        if (later < earlier)
+        {
+            elapsed = 0;
+            return false;
+        }
+
+        elapsed = unchecked((ulong)later - (ulong)earlier);
+        return true;
+    }
+
+    private static TimestampRunIndex BuildTimestampRuns(IReadOnlyList<CanFrame> frames)
+    {
+        var runCount = frames.Count == 0 ? 0 : 1;
+        for (var i = 0; i < frames.Count - 1; i++)
+            if (frames[i + 1].TimestampNanoseconds < frames[i].TimestampNanoseconds)
+                runCount++;
+
+        var runEnds = new int[runCount];
+        var runPosition = 0;
+        for (var i = 0; i < frames.Count - 1; i++)
+            if (frames[i + 1].TimestampNanoseconds < frames[i].TimestampNanoseconds)
+                runEnds[runPosition++] = i;
+        if (frames.Count > 0) runEnds[runPosition] = frames.Count - 1;
+        var suffixMinimumRun = new int[runEnds.Length];
+        var suffixMaximumRun = new int[runEnds.Length];
+        if (runEnds.Length == 0)
+            return new TimestampRunIndex(runEnds, suffixMinimumRun, suffixMaximumRun);
+
+        var lastRun = runEnds.Length - 1;
+        suffixMinimumRun[lastRun] = lastRun;
+        suffixMaximumRun[lastRun] = lastRun;
+        for (var run = lastRun - 1; run >= 0; run--)
+        {
+            var nextMinimumRun = suffixMinimumRun[run + 1];
+            var nextMaximumRun = suffixMaximumRun[run + 1];
+            var start = RunStart(runEnds, run);
+            var nextStart = RunStart(runEnds, nextMinimumRun);
+            suffixMinimumRun[run] = frames[nextStart].TimestampNanoseconds < frames[start].TimestampNanoseconds
+                ? nextMinimumRun : run;
+
+            var end = runEnds[run];
+            var nextEnd = runEnds[nextMaximumRun];
+            suffixMaximumRun[run] = frames[nextEnd].TimestampNanoseconds > frames[end].TimestampNanoseconds
+                ? nextMaximumRun : run;
+        }
+
+        return new TimestampRunIndex(runEnds, suffixMinimumRun, suffixMaximumRun);
+    }
+
+    private static int RunStart(int[] runEnds, int run) => run == 0 ? 0 : runEnds[run - 1] + 1;
 
     private static (int Plausible, int Total) FollowUp(IReadOnlyList<CanFrame> frames, Key key)
     {
