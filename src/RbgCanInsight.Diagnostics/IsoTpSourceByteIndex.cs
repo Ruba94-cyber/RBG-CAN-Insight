@@ -79,8 +79,9 @@ public sealed class IsoTpSourceByteIndex
             if (n == 0 && frame.TimestampNanoseconds != message.StartTimestampNanoseconds ||
                 n == message.FrameIndices.Count - 1 &&
                     frame.TimestampNanoseconds != message.EndTimestampNanoseconds ||
-                n > 0 && (frame.TimestampNanoseconds < previousTimestamp ||
-                    frame.TimestampNanoseconds - previousTimestamp > 5_000_000_000L))
+                n > 0 && (!DiagnosticTimestampMath.TryElapsed(frame.TimestampNanoseconds,
+                    previousTimestamp, out var elapsedNanoseconds) ||
+                    elapsedNanoseconds > 5_000_000_000UL))
                 return false;
             previousTimestamp = frame.TimestampNanoseconds;
 

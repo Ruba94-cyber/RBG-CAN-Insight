@@ -544,7 +544,8 @@ public static class UdsTransactionAnalyzer
             start,
             end,
             request is not null && responses.Count > 0
-                ? Math.Max(0, responses[^1].StartTimestampNanoseconds - request.EndTimestampNanoseconds) / 1_000_000d
+                ? DiagnosticTimestampMath.ElapsedMilliseconds(
+                    responses[^1].StartTimestampNanoseconds, request.EndTimestampNanoseconds)
                 : null,
             frameIndices.OrderBy(index => index).ToArray(),
             quality);
@@ -613,15 +614,14 @@ public static class UdsTransactionAnalyzer
     private static bool IsWithinPairingWindow(PendingTransaction candidate, IsoTpMessage response)
     {
         var request = candidate.Request;
-        if (response.StartTimestampNanoseconds < request.EndTimestampNanoseconds)
-            return false;
         var reference = request.EndTimestampNanoseconds;
         var previous = candidate.FunctionalResponders is { } responders
             ? responders.TryGetValue(response.Identifier, out var fromThisEcu) ? fromThisEcu : null
             : candidate.Responses;
         if (previous is { Count: > 0 })
             reference = Math.Max(reference, previous[^1].EndTimestampNanoseconds);
-        return response.StartTimestampNanoseconds - reference <= 30_000_000_000L;
+        return DiagnosticTimestampMath.TryElapsed(response.StartTimestampNanoseconds,
+            reference, out var elapsedNanoseconds) && elapsedNanoseconds <= 30_000_000_000UL;
     }
 
     private static bool HasPendingResponse(PendingTransaction candidate, uint responseIdentifier) =>

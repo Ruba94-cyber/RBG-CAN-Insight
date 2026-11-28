@@ -156,8 +156,9 @@ public static class IsoTpReassembler
                     }
 
                     // A stale multi-frame transfer must not consume a later unrelated CF.
-                    if (frame.TimestampNanoseconds < current.EndTimestamp ||
-                        frame.TimestampNanoseconds - current.EndTimestamp > 5_000_000_000L)
+                    if (!DiagnosticTimestampMath.TryElapsed(frame.TimestampNanoseconds,
+                            current.EndTimestamp, out var elapsedNanoseconds) ||
+                        elapsedNanoseconds > 5_000_000_000UL)
                     {
                         current.Issue = "ISO-TP consecutive-frame timeout or reversed timestamp";
                         messages.Add(ToMessage(current, false));

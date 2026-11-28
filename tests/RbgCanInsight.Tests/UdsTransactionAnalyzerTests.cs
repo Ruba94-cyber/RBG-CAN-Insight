@@ -35,6 +35,27 @@ public sealed class UdsTransactionAnalyzerTests
     }
 
     [Fact]
+    public void ExtremeTimestampSpanCannotPairAnUnrelatedUdsResponse()
+    {
+        var frames = new[]
+        {
+            Frame(0x7E0, [0x03, 0x22, 0xF1, 0x90, 0, 0, 0, 0], long.MinValue),
+            Frame(0x7E8, [0x05, 0x62, 0xF1, 0x90, 0x41, 0x42, 0, 0], long.MaxValue)
+        };
+
+        var transactions = UdsTransactionAnalyzer.Analyze(frames);
+
+        Assert.Contains(transactions, transaction =>
+            transaction.Outcome == DiagnosticOutcome.NoResponse &&
+            transaction.Request?.StartTimestampNanoseconds == long.MinValue);
+        Assert.DoesNotContain(transactions, transaction =>
+            transaction.Outcome == DiagnosticOutcome.Positive && transaction.Responses.Count > 0);
+        Assert.Contains(transactions, transaction =>
+            transaction.Outcome == DiagnosticOutcome.OrphanResponse &&
+            transaction.StartTimestampNanoseconds == long.MaxValue);
+    }
+
+    [Fact]
     public void FlowControlEvidenceNeverIncludesUnrelatedIdsBusesOrErrorRecords()
     {
         var frames = new[]

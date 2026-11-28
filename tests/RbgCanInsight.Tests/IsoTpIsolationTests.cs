@@ -42,6 +42,21 @@ public sealed class IsoTpIsolationTests
     }
 
     [Fact]
+    public void ExtremeTimestampSpanCannotMakeStaleConsecutiveFrameLookRecent()
+    {
+        var frames = new[]
+        {
+            Frame(0x7E8, false, [0x10, 0x0B, 0x62, 0xF1, 0x90, 1, 2, 3], long.MinValue),
+            Frame(0x7E8, false, [0x21, 4, 5, 6, 7, 8], long.MaxValue)
+        };
+
+        var pdu = Assert.Single(IsoTpReassembler.Reassemble(frames));
+        Assert.False(pdu.IsComplete);
+        Assert.Contains("timeout", pdu.TransportIssue);
+        Assert.Equal(new[] { 0 }, pdu.FrameIndices);
+    }
+
+    [Fact]
     public void FastPciPrecheckPreservesRealPduAndOriginalFrameIndexAmongNoise()
     {
         var frames = new[]
