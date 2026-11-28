@@ -90,3 +90,5 @@ ISO-TP consecutive-frame timeout, source-byte indexing, UDS pairing and latency 
 ## OBD and diagnostic timing range
 
 OBD pairing now rejects a response that starts before a multi-frame request completes and uses overflow-safe elapsed time. Diagnostic timing calculations handle signed extremes; the 120-second scan skips out-of-window frames instead of assuming timestamp order. Tests cover extreme values, exact 5 s/50 ms boundaries, overlapping request/response and an out-of-order flow-control frame. Full isolated unit suite passed 1,993/1,993. For completed PDUs the scan may continue to the last PDU frame where it previously broke early; the worst-case performance impact is not yet measured. XCP timing is not covered by this change.
+
+After the UIA retry correction, the full FlaUI suite was repeated on the binary built from `26fb20a`: 231 passed, 0 failed, 0 skipped. The later ISO-TP/UDS and OBD/timing changes were not in that GUI binary; their isolated unit suites are reported separately above. The earlier 229/230 run remains historical evidence in `artifacts/flaui/full-before-retry-fix.trx`.
