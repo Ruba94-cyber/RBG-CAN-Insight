@@ -112,3 +112,7 @@ ASC export writes bus errors as ErrorFrame records instead of ordinary CAN data 
 ## J1939 multiple logger isolation (2026-11-28)
 
 The J1939 report passes per-frame logger identity to transport reassembly. Sessions and their timeout watermarks are separated by logger; an unassigned logger remains Unknown. The report shows the source for reassembled messages and address claims. Without a source resolver, the public analyzer retains legacy combined-source behavior. Synthetic tests cover mixed-payload prevention and independent logger timeouts: J1939 14/14 passed; the app Release build passed with zero warnings and errors in an isolated worktree. Interactive GUI validation remains open.
+
+## Partial Vector metadata project mapper (2026-11-28)
+
+A library-only mapper converts a separately supplied, normalized metadata snapshot and approved files already staged beneath a project directory into a portable `.rbgproj`. It retains Vector qualifier and network metadata as uninterpreted project extension data and checks path boundaries, extensions, and ambiguous database bindings. Six synthetic tests passed, including project save/load/plan. This component does not open CFG files, acquire COM metadata, copy Vector files, import visual layouts, or expose a user-facing import workflow. Actual CFG compatibility remains open.
