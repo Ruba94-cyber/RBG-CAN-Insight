@@ -32,7 +32,8 @@ public sealed record J1939TransportMessage(
     IReadOnlyList<long> FrameSequences,
     long StartTimestampNanoseconds,
     long EndTimestampNanoseconds,
-    IReadOnlyList<string> Notes)
+    IReadOnlyList<string> Notes,
+    int OriginalSourceIndex = -1)
 {
     public bool IsComplete => Status == J1939TransportStatus.Complete;
 }

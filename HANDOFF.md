@@ -108,3 +108,7 @@ J1939 session activity now remains monotonic when frames arrive out of timestamp
 ## ASC error-frame export (2026-11-28)
 
 ASC export writes bus errors as ErrorFrame records instead of ordinary CAN data frames. The user is warned that error metadata and additional flags are not fully represented; ASC timestamps use microsecond precision. Synthetic round-trip test passed 1/1 and the Windows app built in Release with zero warnings and errors in an isolated worktree. GUI interaction and external Vector import of this new case remain unverified.
+
+## J1939 multiple logger isolation (2026-11-28)
+
+The J1939 report passes per-frame logger identity to transport reassembly. Sessions and their timeout watermarks are separated by logger; an unassigned logger remains Unknown. The report shows the source for reassembled messages and address claims. Without a source resolver, the public analyzer retains legacy combined-source behavior. Synthetic tests cover mixed-payload prevention and independent logger timeouts: J1939 14/14 passed; the app Release build passed with zero warnings and errors in an isolated worktree. Interactive GUI validation remains open.

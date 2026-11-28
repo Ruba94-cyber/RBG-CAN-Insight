@@ -22,12 +22,12 @@ public static class ProtocolReports
     private static string Frames(IReadOnlyList<int> indices) =>
         indices.Count == 0 ? "" : indices.Count <= 4 ? string.Join(",", indices) : $"{indices[0]}…{indices[^1]} ({indices.Count})";
 
-    public static DataTable J1939(IReadOnlyList<CanFrame> frames)
+    public static DataTable J1939(IReadOnlyList<CanFrame> frames, Func<int, int>? sourceAt = null)
     {
         var table = new DataTable();
-        foreach (var c in new[] { "Time [s]", "Ch", "SA", "DA", "PGN", "Kind", "Bytes", "Status", "Decoded / evidence", "Frames" })
+        foreach (var c in new[] { "Time [s]", "Logger", "Ch", "SA", "DA", "PGN", "Kind", "Bytes", "Status", "Decoded / evidence", "Frames" })
             table.Columns.Add(c);
-        foreach (var m in J1939TransportAnalyzer.Reassemble(frames))
+        foreach (var m in J1939TransportAnalyzer.Reassemble(frames, sourceAt))
         {
             var decoded = "";
             if (m.Payload is { } payload)
@@ -43,14 +43,15 @@ public static class ProtocolReports
                 decoded = "missing packets: " + string.Join(",", m.MissingSequenceNumbers);
             }
 
-            table.Rows.Add(T(m.StartTimestampNanoseconds), m.Channel + 1, $"0x{m.SourceAddress:X2}", $"0x{m.DestinationAddress:X2}",
+            table.Rows.Add(T(m.StartTimestampNanoseconds), m.OriginalSourceIndex < 0 ? "Unknown" : $"Logger {m.OriginalSourceIndex + 1}", m.Channel + 1, $"0x{m.SourceAddress:X2}", $"0x{m.DestinationAddress:X2}",
                 $"0x{m.Pgn:X5}", m.Kind, $"{m.Payload?.Length.ToString() ?? "-"}/{m.DeclaredSize}", m.Status, decoded, Frames(m.FrameIndices));
         }
 
-        foreach (var f in frames)
+        for (var i = 0; i < frames.Count; i++)
         {
+            var f = frames[i];
             if (J1939DiagnosticDecoder.DecodeAddressClaim(f) is { } claim)
-                table.Rows.Add(T(f.TimestampNanoseconds), f.Channel + 1, $"0x{claim.ClaimedAddress:X2}", "", "0x0EE00", "AddressClaim", "8", "Complete",
+                table.Rows.Add(T(f.TimestampNanoseconds), sourceAt?.Invoke(i) is { } source && source >= 0 ? $"Logger {source + 1}" : "Unknown", f.Channel + 1, $"0x{claim.ClaimedAddress:X2}", "", "0x0EE00", "AddressClaim", "8", "Complete",
                     $"{claim.Name.IndustryGroupName}; function {claim.Name.Function}; manufacturer {claim.Name.ManufacturerCode}; identity {claim.Name.IdentityNumber}", "");
         }
 

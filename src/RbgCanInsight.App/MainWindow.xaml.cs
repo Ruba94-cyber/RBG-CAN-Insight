@@ -1587,7 +1587,7 @@ public partial class MainWindow : Window
             var (title, note, table) = kind switch
             {
                 "j1939" => ("J1939 messages", "Multi-packet reassembly, DM1/DM2 and address claims from recorded 29-bit frames",
-                    Reports.ProtocolReports.J1939(frames)),
+                    Reports.ProtocolReports.J1939(frames, _viewModel.CurrentFrameSourceAt)),
                 "j1939signals" => ("J1939 signals", "Well-known J1939 parameters decoded exactly per SAE J1939-71 (sentinels counted, never scaled)",
                     Reports.ProtocolReports.J1939Signals(frames)),
                 "xcp" => ("XCP / CCP", "XCP-on-CAN and CCP decoded offline; identifier pairs are heuristic (see the Detection rows)",

@@ -15,7 +15,7 @@ public static class J1939TransportAnalyzer
     public const long RtsCtsTimeoutNanoseconds = 1250L * 1_000_000;
     public const long RtsCtsHoldTimeoutNanoseconds = 1050L * 1_000_000;
 
-    private readonly record struct Key(int Channel, byte Sa, byte Da);
+    private readonly record struct Key(int Source, int Channel, byte Sa, byte Da);
 
     private sealed class Session
     {
@@ -36,12 +36,14 @@ public static class J1939TransportAnalyzer
         public bool LastCtsHold;
     }
 
-    public static IReadOnlyList<J1939TransportMessage> Reassemble(IReadOnlyList<CanFrame> frames)
+    public static IReadOnlyList<J1939TransportMessage> Reassemble(
+        IReadOnlyList<CanFrame> frames, Func<int, int>? sourceAt = null)
     {
         ArgumentNullException.ThrowIfNull(frames);
         var active = new Dictionary<Key, Session>();
         var results = new List<(int Order, J1939TransportMessage Message)>();
         var maxTs = long.MinValue;
+        Dictionary<int, long>? maxTsBySource = sourceAt is null ? null : [];
 
         for (var i = 0; i < frames.Count; i++)
         {
@@ -49,19 +51,36 @@ public static class J1939TransportAnalyzer
             if (!f.IsExtended || f.Flags.HasFlag(CanFrameFlags.Remote) || f.IsError) continue;
             var ts = f.TimestampNanoseconds;
             maxTs = Math.Max(maxTs, ts);
-            if (active.Count > 0) ExpireTimedOut(active, results, ts);
+            var source = sourceAt?.Invoke(i) ?? -1;
+            if (maxTsBySource is not null)
+            {
+                var sourceMax = maxTsBySource.TryGetValue(source, out var previous) ? Math.Max(previous, ts) : ts;
+                maxTsBySource[source] = sourceMax;
+                if (active.Count > 0) ExpireTimedOut(active, results, sourceMax, source);
+            }
+            else if (active.Count > 0)
+            {
+                ExpireTimedOut(active, results, ts);
+            }
 
             var pgn = RbgCanInsight.Dbc.J1939.ExtractPgn(f.Identifier);
             var sa = (byte)(f.Identifier & 0xFF);
             var ps = (byte)((f.Identifier >> 8) & 0xFF);
-            if (pgn == TpCmPgn) HandleCm(active, results, f, i, sa, ps);
-            else if (pgn == TpDtPgn) HandleDt(active, results, f, i, sa, ps);
+            if (pgn == TpCmPgn) HandleCm(active, results, f, i, sa, ps, source);
+            else if (pgn == TpDtPgn) HandleDt(active, results, f, i, sa, ps, source);
         }
+
+        if (maxTsBySource is not null)
+            foreach (var (source, sourceMax) in maxTsBySource)
+                if (active.Count > 0) ExpireTimedOut(active, results, sourceMax, source);
 
         foreach (var s in active.Values.ToArray())
         {
-            var timedOut = maxTs != long.MinValue &&
-                TryElapsedNanoseconds(maxTs, s.LastActivity, out var elapsed) &&
+            var eofTs = maxTsBySource is null
+                ? maxTs
+                : maxTsBySource.GetValueOrDefault(s.Key.Source, long.MinValue);
+            var timedOut = eofTs != long.MinValue &&
+                TryElapsedNanoseconds(eofTs, s.LastActivity, out var elapsed) &&
                 elapsed > (ulong)Limit(s);
             Finish(active, results, s, timedOut ? J1939TransportStatus.TimedOut : J1939TransportStatus.Incomplete,
                 null, timedOut ? "Timeout before end of trace." : "Trace ended before the session completed.");
@@ -75,11 +94,12 @@ public static class J1939TransportAnalyzer
         : s.LastCtsHold ? RtsCtsHoldTimeoutNanoseconds : RtsCtsTimeoutNanoseconds;
 
     private static void ExpireTimedOut(Dictionary<Key, Session> active,
-        List<(int, J1939TransportMessage)> results, long now)
+        List<(int, J1939TransportMessage)> results, long now, int? source = null)
     {
         List<Session>? expired = null;
         foreach (var s in active.Values)
-            if (TryElapsedNanoseconds(now, s.LastActivity, out var elapsed) &&
+            if ((!source.HasValue || s.Key.Source == source.Value) &&
+                TryElapsedNanoseconds(now, s.LastActivity, out var elapsed) &&
                 elapsed > (ulong)Limit(s)) (expired ??= []).Add(s);
         if (expired == null) return;
         foreach (var s in expired)
@@ -88,7 +108,7 @@ public static class J1939TransportAnalyzer
     }
 
     private static void HandleCm(Dictionary<Key, Session> active, List<(int, J1939TransportMessage)> results,
-        CanFrame f, int index, byte sa, byte ps)
+        CanFrame f, int index, byte sa, byte ps, int source)
     {
         if (f.DataLength < 8) return;
         var control = f.GetByte(0);
@@ -96,7 +116,7 @@ public static class J1939TransportAnalyzer
         {
             case 32 or 16:
             {
-                var key = new Key(f.Channel, sa, ps);
+                var key = new Key(source, f.Channel, sa, ps);
                 if (active.TryGetValue(key, out var old))
                     Finish(active, results, old, J1939TransportStatus.Incomplete, null,
                         "Superseded by a new connection from the same source/destination.");
@@ -124,15 +144,15 @@ public static class J1939TransportAnalyzer
             }
             case 17 or 19: // CTS / EndOfMsgACK are sent by the receiver
             {
-                if (!active.TryGetValue(new Key(f.Channel, ps, sa), out var s)) return;
+                if (!active.TryGetValue(new Key(source, f.Channel, ps, sa), out var s)) return;
                 Touch(s, f, index);
                 if (control == 17) s.LastCtsHold = f.GetByte(1) == 0;
                 break;
             }
             case 255:
             {
-                if (!active.TryGetValue(new Key(f.Channel, sa, ps), out var s) &&
-                    !active.TryGetValue(new Key(f.Channel, ps, sa), out s)) return;
+                if (!active.TryGetValue(new Key(source, f.Channel, sa, ps), out var s) &&
+                    !active.TryGetValue(new Key(source, f.Channel, ps, sa), out s)) return;
                 Touch(s, f, index);
                 Finish(active, results, s, J1939TransportStatus.Aborted, f.GetByte(1), "Connection abort received.");
                 break;
@@ -141,9 +161,9 @@ public static class J1939TransportAnalyzer
     }
 
     private static void HandleDt(Dictionary<Key, Session> active, List<(int, J1939TransportMessage)> results,
-        CanFrame f, int index, byte sa, byte ps)
+        CanFrame f, int index, byte sa, byte ps, int source)
     {
-        if (f.DataLength < 1 || !active.TryGetValue(new Key(f.Channel, sa, ps), out var s)) return;
+        if (f.DataLength < 1 || !active.TryGetValue(new Key(source, f.Channel, sa, ps), out var s)) return;
         Touch(s, f, index);
         var seq = f.GetByte(0);
         if (f.DataLength < 8)
@@ -212,7 +232,7 @@ public static class J1939TransportAnalyzer
         var message = new J1939TransportMessage(
             s.Key.Channel, s.Key.Sa, s.Key.Da, s.Kind, s.Pgn, s.Size, s.PacketCount, status, payload,
             s.Received.Values.ToArray(), missing, s.Duplicates.ToArray(), s.OutOfOrder, abortReason,
-            s.FrameIndices.ToArray(), s.FrameSequences.ToArray(), s.Start, s.LastActivity, s.Notes.ToArray());
+            s.FrameIndices.ToArray(), s.FrameSequences.ToArray(), s.Start, s.LastActivity, s.Notes.ToArray(), s.Key.Source);
         results.Add((s.FrameIndices.Count > 0 ? s.FrameIndices[0] : 0, message));
     }
 }

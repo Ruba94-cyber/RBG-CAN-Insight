@@ -99,6 +99,48 @@ public sealed class J1939TransportTests
     }
 
     [Fact]
+    public void FramesFromDifferentLoggersAreNotCombinedIntoOneTransportPayload()
+    {
+        var expected = Seq(9);
+        var frames = new[]
+        {
+            Cm(0x10, 0xFF, 0, 0, 32, 9, 0, 2, 0xFF, 0xEC, 0xFE, 0x00),
+            Dt(0x10, 0xFF, 1, Seq(9).Select(x => (byte)(x + 0x40)).ToArray(), 5, 1),
+            Dt(0x10, 0xFF, 2, expected, 10, 2)
+        };
+
+        var withoutSourceIdentity = Assert.Single(J1939TransportAnalyzer.Reassemble(frames));
+        Assert.Equal(J1939TransportStatus.Complete, withoutSourceIdentity.Status);
+        Assert.NotEqual(expected, withoutSourceIdentity.Payload);
+
+        var separated = Assert.Single(J1939TransportAnalyzer.Reassemble(frames, index => index == 1 ? 1 : 0));
+        Assert.Equal(0, separated.OriginalSourceIndex);
+        Assert.Equal(J1939TransportStatus.Incomplete, separated.Status);
+        Assert.Null(separated.Payload);
+        Assert.Equal(new[] { 1 }, separated.MissingSequenceNumbers);
+        Assert.Equal(new[] { 0, 2 }, separated.FrameIndices);
+    }
+
+    [Fact]
+    public void TimestampProgressAndEndOfTraceAreScopedToEachLogger()
+    {
+        var frames = new[]
+        {
+            Cm(0x10, 0xFF, 0, 0, 32, 20, 0, 3, 0xFF, 0xEC, 0xFE, 0x00),
+            // Logger 2's clock is ahead by two seconds; it must not expire Logger 1's BAM.
+            F(Id(0xEA, 0x10, 0x20), [1, 2, 3, 4, 5, 6, 7, 8], 2_000, 1)
+        };
+
+        var legacy = Assert.Single(J1939TransportAnalyzer.Reassemble(frames));
+        Assert.Equal(J1939TransportStatus.TimedOut, legacy.Status);
+
+        var perLogger = Assert.Single(J1939TransportAnalyzer.Reassemble(frames, index => index));
+        Assert.Equal(0, perLogger.OriginalSourceIndex);
+        Assert.Equal(J1939TransportStatus.Incomplete, perLogger.Status);
+        Assert.Contains("Trace ended before the session completed.", perLogger.Notes);
+    }
+
+    [Fact]
     public void GapLongerThanBamTimeoutIsTimedOut()
     {
         var p = Seq(20);
