@@ -122,8 +122,11 @@ public static class Model
         for (var k = 0; k < b.Length; k++) p[k] = b[k];
     }
 
+    // ASC and BLF fixtures encode ESI=0 on every FD record; the importers therefore
+    // report that ESI is known (Error Active), even though no passive bit is set.
     public static byte Flags(in Rec r) =>
-        (byte)((r.Ext ? 1 : 0) | (r.Err ? 4 : 0) | (r.Fd ? 8 : 0) | (r.Brs && r.Fd ? 16 : 0) | (r.Tx ? 32 : 0));
+        (byte)((r.Ext ? 1 : 0) | (r.Err ? 4 : 0) | (r.Fd ? 8 | 64 : 0) |
+            (r.Brs && r.Fd ? 16 : 0) | (r.Tx ? 32 : 0));
 
     /// <summary>Same canonical digest as tools/RbgCanInsight.TraceVerify.</summary>
     public static void Digest(IncrementalHash h, Span<byte> header, in Rec r, ReadOnlySpan<byte> payload)
