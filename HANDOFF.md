@@ -100,3 +100,7 @@ XCP/CCP expiration, pairing and endpoint suggestions now use overflow-safe elaps
 ## XCP detection timestamp ordering (2026-11-28)
 
 XCP/CCP auto-detection now avoids signed timestamp overflow and can find later-in-file responses after out-of-order timestamps. It indexes contiguous monotonic runs and suffix bounds to retain early exits for ordered and many out-of-window traces. Pathological alternating timestamps can still cause quadratic scans; run indexing adds approximately 12 bytes per run, up to roughly 12 MB per million frames in the worst case. Targeted XCP detection tests passed 14/14 and the full unit suite passed 2001/2001 locally. This is not a GUI or release acceptance test.
+
+## J1939 timeout timestamps (2026-11-28)
+
+J1939 session activity now remains monotonic when frames arrive out of timestamp order, and timeout comparisons avoid signed overflow across the full timestamp range. The J1939 transport suite passed 12/12 and the full unit suite passed 2003/2003 locally. These tests do not qualify GUI, installer, or vehicle behavior.

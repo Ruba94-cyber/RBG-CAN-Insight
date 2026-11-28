@@ -60,7 +60,9 @@ public static class J1939TransportAnalyzer
 
         foreach (var s in active.Values.ToArray())
         {
-            var timedOut = maxTs != long.MinValue && maxTs - s.LastActivity > Limit(s);
+            var timedOut = maxTs != long.MinValue &&
+                TryElapsedNanoseconds(maxTs, s.LastActivity, out var elapsed) &&
+                elapsed > (ulong)Limit(s);
             Finish(active, results, s, timedOut ? J1939TransportStatus.TimedOut : J1939TransportStatus.Incomplete,
                 null, timedOut ? "Timeout before end of trace." : "Trace ended before the session completed.");
         }
@@ -77,7 +79,8 @@ public static class J1939TransportAnalyzer
     {
         List<Session>? expired = null;
         foreach (var s in active.Values)
-            if (now - s.LastActivity > Limit(s)) (expired ??= []).Add(s);
+            if (TryElapsedNanoseconds(now, s.LastActivity, out var elapsed) &&
+                elapsed > (ulong)Limit(s)) (expired ??= []).Add(s);
         if (expired == null) return;
         foreach (var s in expired)
             Finish(active, results, s, J1939TransportStatus.TimedOut, null,
@@ -171,9 +174,21 @@ public static class J1939TransportAnalyzer
 
     private static void Touch(Session s, CanFrame f, int index)
     {
-        s.LastActivity = f.TimestampNanoseconds;
+        s.LastActivity = Math.Max(s.LastActivity, f.TimestampNanoseconds);
         s.FrameIndices.Add(index);
         s.FrameSequences.Add(f.Sequence);
+    }
+
+    private static bool TryElapsedNanoseconds(long later, long earlier, out ulong elapsed)
+    {
+        if (later < earlier)
+        {
+            elapsed = 0;
+            return false;
+        }
+
+        elapsed = unchecked((ulong)later - (ulong)earlier);
+        return true;
     }
 
     private static void Finish(Dictionary<Key, Session> active, List<(int, J1939TransportMessage)> results,

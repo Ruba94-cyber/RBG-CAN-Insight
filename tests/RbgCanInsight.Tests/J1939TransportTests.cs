@@ -114,6 +114,40 @@ public sealed class J1939TransportTests
     }
 
     [Fact]
+    public void OutOfOrderDuplicateDoesNotMoveSessionActivityBackwards()
+    {
+        var payload = Seq(20);
+        var frames = new[]
+        {
+            Cm(0x10, 0xFF, 0, 0, 32, 20, 0, 3, 0xFF, 0xEC, 0xFE, 0x00),
+            Dt(0x10, 0xFF, 1, payload, 500, 1),
+            Dt(0x10, 0xFF, 1, payload, 100, 2),
+            F(Id(0xFE, 0x6C, 0x30), [1, 2, 3, 4, 5, 6, 7, 8], 900, 3)
+        };
+
+        var message = Assert.Single(J1939TransportAnalyzer.Reassemble(frames));
+
+        Assert.Equal(J1939TransportStatus.Incomplete, message.Status);
+        Assert.Equal(500_000_000L, message.EndTimestampNanoseconds);
+    }
+
+    [Fact]
+    public void FullTimestampSpanStillExpiresJ1939SessionWithoutOverflow()
+    {
+        var frames = new[]
+        {
+            new CanFrame(0, Id(0xEC, 0xFF, 0x10),
+                [32, 20, 0, 3, 0xFF, 0xEC, 0xFE, 0], long.MinValue, CanFrameFlags.Extended),
+            new CanFrame(0, Id(0xFE, 0x6C, 0x30), [1, 2, 3, 4, 5, 6, 7, 8],
+                long.MaxValue, CanFrameFlags.Extended)
+        };
+
+        var message = Assert.Single(J1939TransportAnalyzer.Reassemble(frames));
+
+        Assert.Equal(J1939TransportStatus.TimedOut, message.Status);
+    }
+
+    [Fact]
     public void RtsWithoutCtsTimesOutAfter1250Ms()
     {
         var frames = new[]
