@@ -24,7 +24,7 @@ public sealed class SignalsViewModel : ObservableObject
     private long _timelineStartNs = -1;
     private long _timelineEndNs = -1;
     private long _plotWindowEndNs = -1;
-    private double _plotTimeWindowSeconds = 30;
+    private double _plotTimeWindowSeconds; // 0 = fit the whole trace
     private double _playbackSpeed = 1;
     private double _timelinePercent = 100;
     private bool _isPlaying;
@@ -294,7 +294,7 @@ public sealed class SignalsViewModel : ObservableObject
         get => _plotTimeWindowSeconds;
         set
         {
-            if (SetProperty(ref _plotTimeWindowSeconds, Math.Clamp(value, 0.05, 86_400)))
+            if (SetProperty(ref _plotTimeWindowSeconds, PlotWindowMath.Normalize(value)))
             {
                 OnPropertyChanged(nameof(OfflinePlotNavigationText));
             }
@@ -381,6 +381,7 @@ public sealed class SignalsViewModel : ObservableObject
     /// even when the currently plotted ECU is silent for part of it.</summary>
     public long TimelineStartNanoseconds => _timelineStartNs;
     public long TimelineEndNanoseconds => _timelineEndNs;
+    private long TimelineSpanNanoseconds => _timelineEndNs > _timelineStartNs ? _timelineEndNs - _timelineStartNs : 0;
 
     public string OfflinePlotNavigationText
     {
@@ -392,7 +393,9 @@ public sealed class SignalsViewModel : ObservableObject
             }
 
             var end = PlotWindowEndNanoseconds < 0 ? _timelineEndNs : PlotWindowEndNanoseconds;
-            var start = Math.Max(_timelineStartNs, end - (long)(PlotTimeWindowSeconds * 1_000_000_000d));
+            var start = PlotWindowMath.IsFit(PlotTimeWindowSeconds)
+                ? _timelineStartNs
+                : Math.Max(_timelineStartNs, end - (long)(PlotTimeWindowSeconds * 1_000_000_000d));
             return $"{start / 1_000_000_000d:F3}s .. {end / 1_000_000_000d:F3}s";
         }
     }
@@ -457,16 +460,17 @@ public sealed class SignalsViewModel : ObservableObject
     });
 
     public RelayCommand ZoomInCommand => _zoomInCommand ??= new RelayCommand(() =>
-        PlotTimeWindowSeconds = Math.Max(0.05, PlotTimeWindowSeconds / 2));
+        PlotTimeWindowSeconds = PlotWindowMath.ZoomIn(PlotTimeWindowSeconds, TimelineSpanNanoseconds));
 
     public RelayCommand ZoomOutCommand => _zoomOutCommand ??= new RelayCommand(() =>
-        PlotTimeWindowSeconds = Math.Min(86_400, PlotTimeWindowSeconds * 2));
+        PlotTimeWindowSeconds = PlotWindowMath.ZoomOut(PlotTimeWindowSeconds));
 
     public RelayCommand FitAllCommand => _fitAllCommand ??= new RelayCommand(() =>
     {
+        // Fit = window 0: the plot shows the whole trace and follows later timeline growth.
+        PlotTimeWindowSeconds = 0;
         if (_timelineEndNs > _timelineStartNs)
         {
-            PlotTimeWindowSeconds = Math.Max(0.05, (_timelineEndNs - _timelineStartNs) / 1_000_000_000d);
             PlotWindowEndNanoseconds = _timelineEndNs;
         }
     });
@@ -804,7 +808,7 @@ public sealed class SignalsViewModel : ObservableObject
         }
 
         var current = PlotWindowEndNanoseconds < 0 ? _timelineEndNs : PlotWindowEndNanoseconds;
-        var step = Math.Max(1_000_000L, (long)(PlotTimeWindowSeconds * 1_000_000_000d * 0.8));
+        var step = PlotWindowMath.StepNanoseconds(PlotTimeWindowSeconds, TimelineSpanNanoseconds);
         PlotWindowEndNanoseconds = Math.Clamp(current + direction * step, _timelineStartNs, _timelineEndNs);
     }
 
@@ -837,6 +841,12 @@ public sealed class SignalsViewModel : ObservableObject
         if (_timelineStartNs < 0)
         {
             return -1;
+        }
+
+        if (PlotWindowMath.IsFit(PlotTimeWindowSeconds))
+        {
+            // Fit mode keeps showing the whole trace; the head position only seeds playback.
+            return Math.Min(_timelineEndNs, _timelineStartNs + Math.Max(1_000_000L, TimelineSpanNanoseconds / 20));
         }
 
         var window = (long)(PlotTimeWindowSeconds * 1_000_000_000d);

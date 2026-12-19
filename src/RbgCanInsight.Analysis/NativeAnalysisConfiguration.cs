@@ -220,8 +220,7 @@ public sealed class NativeAnalysisConfigurationStore
             configuration.Name.Any(char.IsControl))
             throw new InvalidDataException("Configuration name must contain 1–120 printable characters.");
         if (configuration.PlotSettings is null ||
-            !double.IsFinite(configuration.PlotSettings.TimeWindowSeconds) ||
-            configuration.PlotSettings.TimeWindowSeconds is < 0.05 or > 86_400 ||
+            !PlotWindowMath.IsValidStored(configuration.PlotSettings.TimeWindowSeconds) ||
             configuration.PlotSettings.YAxisModeIndex is < 0 or > 2)
             throw new InvalidDataException("Plot settings contain an invalid time window or Y axis mode.");
         if (configuration.Bindings is null || configuration.Bindings.Count > MaxBindings)
