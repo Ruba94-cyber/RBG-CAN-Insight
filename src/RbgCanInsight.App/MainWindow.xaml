@@ -324,6 +324,10 @@
                         Click="OnOpenSignalsTrendClick" Margin="0,0,8,8"
                         AutomationProperties.AutomationId="dashboard.signalsTrend"
                         ToolTip="Observed CAN signals at left, shared source-backed time chart at right" />
+                <Button Content="Export for AI…" Style="{StaticResource ToolButton}"
+                        Click="OnExportForAiClick" Margin="0,0,8,8"
+                        AutomationProperties.AutomationId="dashboard.exportForAi" IsEnabled="{Binding IsTraceLoaded}"
+                        ToolTip="Write a Markdown document describing the loaded trace, interpreted with the loaded DBC files, to attach to an AI chat. Review it before sharing." />
                 <Button Content="Discover related signal groups" Style="{StaticResource AccentButton}"
                         Click="OnDiscoverSignalGroupsClick" Margin="0,0,8,8"
                         AutomationProperties.AutomationId="dashboard.signalMap"

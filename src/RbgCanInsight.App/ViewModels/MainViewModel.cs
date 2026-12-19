@@ -4522,6 +4522,33 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             state.ChannelIndex > 0 ? state.ChannelIndex - 1 : null);
     }
 
+    /// <summary>Snapshot of the loaded trace and databases for the "Export for AI" document.
+    /// File names only are passed on; the builder never receives full paths into its output.</summary>
+    public AiTraceContextInput CreateAiTraceContextInput()
+    {
+        var frames = _framesSnapshot;
+        var health = _traceImportHealth;
+        var paths = _traceSourceIndex?.Paths ??
+            (_traceWorkspacePaths.Count > 0 ? _traceWorkspacePaths.ToArray() : [CurrentTracePhysicalPath]);
+        var channels = health?.Channels.Select(c => $"CAN {c.Channel + 1}").ToArray() ?? [];
+        var problems = health?.IssueExamples.Select(i => $"{i.Code}: {i.Explanation}").ToArray() ?? [];
+        var sources = paths.Where(p => !string.IsNullOrWhiteSpace(p)).Select(path => new AiTraceSourceInfo(
+            System.IO.Path.GetFileName(path),
+            paths.Count == 1 ? health?.Format ?? "unknown" : System.IO.Path.GetExtension(path).TrimStart('.').ToUpperInvariant(),
+            paths.Count == 1 ? frames.Count : -1,
+            paths.Count == 1 && frames.Count > 0
+                ? (frames.Max(f => f.TimestampNanoseconds) - frames.Min(f => f.TimestampNanoseconds)) / 1e9 : null,
+            null,
+            paths.Count == 1 ? channels : null,
+            paths.Count == 1 ? health?.RejectedRecords ?? 0 : 0,
+            paths.Count == 1 ? problems : null)).ToList();
+        var dbcs = _databases.Select(database => new AiDbcInfo(
+            System.IO.Path.GetFileName(DbcDatabases.FirstOrDefault(r => r.Name == database.Name)?.Path ?? database.Name),
+            database, OptionsFor(database))).ToList();
+        var version = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "";
+        return new AiTraceContextInput(frames, sources, dbcs, "RBG CAN Insight", version, DateTime.UtcNow);
+    }
+
     private DbcDecoder[] BuildDecoders() =>
         _databases.Select(database => new DbcDecoder(database, OptionsFor(database))).ToArray();
 
