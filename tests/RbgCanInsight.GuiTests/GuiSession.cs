@@ -180,6 +180,13 @@ internal sealed class GuiSession : IDisposable
         if (Find("trace.notebookNew") is not { IsOffscreen: false })
             Click("trace.secondaryToggle");
     }
+    /// <summary>The Trace view opens in "Latest per ID"; tests that count or select individual
+    /// frames switch to "All frames" first.</summary>
+    public void ShowAllTraceFrames()
+    {
+        Navigate("nav.trace");
+        Visible("trace.viewMode").AsComboBox().Select(0);
+    }
     public void ShowTraceReplayControls()
     {
         Navigate("nav.trace");

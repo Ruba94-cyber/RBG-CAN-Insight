@@ -125,7 +125,7 @@ public sealed class TraceViewModel : ObservableObject
     private int _traceEndIndex = -1;
     private double _timelinePercent = 100;
     private double _playbackSpeed = 1;
-    private int _viewModeIndex;
+    private int _viewModeIndex = 1;
     private int _timeDisplayModeIndex;
     private bool _isPlaying;
     private readonly Dictionary<int, MarkerCategory> _markedFrameIndices = [];
@@ -448,7 +448,7 @@ public sealed class TraceViewModel : ObservableObject
         }
     }
 
-    /// <summary>0 = All frames, 1 = Latest per ID, 2 = Changes only.</summary>
+    /// <summary>0 = All frames, 1 = Latest per ID (default for new sessions), 2 = Changes only.</summary>
     public int ViewModeIndex
     {
         get => _viewModeIndex;

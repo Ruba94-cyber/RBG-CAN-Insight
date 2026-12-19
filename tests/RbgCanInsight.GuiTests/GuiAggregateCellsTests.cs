@@ -73,6 +73,8 @@ public sealed class GuiAggregateCellsTests
         mode.FindFirstDescendant(cf => cf.ByAutomationId("merge.ok"))!
             .Patterns.Invoke.Pattern.Invoke();
         ui.AwaitStatus("Trace loaded:");
+        ui.ShowAllTraceFrames();
+        ui.Navigate("nav.dataStudio");
         ui.Click("studio.results");
         ui.Visible("studio.aggregatePanel").Patterns.ExpandCollapse.Pattern.Expand();
         ui.Visible("studio.aggregateKind").AsComboBox().Select(1);

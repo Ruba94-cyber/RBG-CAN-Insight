@@ -670,7 +670,8 @@
           <ComboBox DockPanel.Dock="Left" MinWidth="140" SelectedIndex="{Binding Trace.ViewModeIndex}"
                     VerticalAlignment="Center" Margin="0,0,14,0"
                     ToolTip="How trace rows are listed"
-                    AutomationProperties.Name="Trace view mode">
+                    AutomationProperties.Name="Trace view mode"
+                    AutomationProperties.AutomationId="trace.viewMode">
             <ComboBoxItem Content="All frames" />
             <ComboBoxItem Content="Latest per ID" />
             <ComboBoxItem Content="Changes only" />

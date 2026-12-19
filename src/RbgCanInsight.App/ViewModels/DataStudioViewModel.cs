@@ -1192,7 +1192,13 @@ public sealed class DataStudioViewModel : ObservableObject
             _aggregatedRows = rows;
             AggregateResult = result;
             AggregateStatus = result.Description +
-                " · source and timestamps come from the recorded frames.";
+                " · source and timestamps come from the recorded frames." +
+                (_host.Trace.ViewModeIndex switch
+                {
+                    1 => " (Trace view: Latest per ID)",
+                    2 => " (Trace view: Changes only)",
+                    _ => string.Empty
+                });
         }
         catch (OperationCanceledException)
         {
