@@ -1028,6 +1028,14 @@ Very large exports are automatically split into consecutively named Excel worksh
 
 More information: [Engineering Parameters export engineering checkpoint](ENGINEERING_PARAMETERS_EXPORT_2026-11-05.md).
 
+### Export for AI
+
+On the dashboard, **Export for AI…** (enabled once a trace is loaded) writes one Markdown (`.md`) file, by default `<trace-name>-ai-context.md`. The document describes the loaded recording already interpreted with the loaded DBC files: sources (file names only, never full paths), DBC messages and nodes, per-ID bus statistics (period, jitter, payload changes, unknown IDs, estimated bus load), per-signal statistics with value-table meanings and out-of-range warnings, timing gaps and error frames, and a sampled timeline of signal value changes plus a short raw frame excerpt. Attach it to an AI chat to ask questions about the recording.
+
+All times are seconds from the first frame. Statistics cover every frame; the timeline and the raw excerpt are evenly sampled, and a "Truncation notes" section states everything that was limited. Counter, checksum and UDS analysis are not part of this document.
+
+**Privacy:** the file contains decoded data from your trace (signal names, values, identifiers). The application stays offline and never sends it anywhere, but review the file before sharing it with an external AI service.
+
 ## 7. Presets and Reports
 
 ### Offline investigation views
