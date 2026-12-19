@@ -68,6 +68,7 @@ public partial class MainWindow : Window
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         _viewModel.Signals.PropertyChanged += OnSignalsCatalogChanged;
         Plot.ZoomChanged += OnMainPlotZoomChanged;
+        Plot.FitRequested += OnMainPlotFitRequested;
         Plot.CursorSelected += OnMainPlotCursorSelected;
         Plot.OriginalFrameRequested += OnPlotOriginalFrameRequested;
         PlotSyncBroker.ZoomChanged += OnBrokerPlotZoomChanged;
@@ -123,6 +124,7 @@ public partial class MainWindow : Window
         Closed += (_, _) =>
         {
             Plot.ZoomChanged -= OnMainPlotZoomChanged;
+            Plot.FitRequested -= OnMainPlotFitRequested;
             Plot.CursorSelected -= OnMainPlotCursorSelected;
             Plot.OriginalFrameRequested -= OnPlotOriginalFrameRequested;
             PlotSyncBroker.ZoomChanged -= OnBrokerPlotZoomChanged;
@@ -146,6 +148,9 @@ public partial class MainWindow : Window
         foreach (var detail in _openQuickPlots.ToArray())
             detail.Close();
     }
+
+    private void OnMainPlotFitRequested(object? sender, EventArgs e) =>
+        _viewModel.Signals.FitAllCommand.Execute(null);
 
     private void OnMainPlotZoomChanged(object? sender, EventArgs e)
     {
@@ -1196,7 +1201,7 @@ public partial class MainWindow : Window
         series.IsPlotted = true; // idempotent; never discards other curves
         if (series.Samples.Count > 0)
         {
-            Plot.ResetZoom();
+            // Adding a curve must not undo a restricted window or a wheel zoom.
             _viewModel.Signals.SeekToTimestamp(series.Samples[^1].TimestampNanoseconds);
         }
         _viewModel.StatusText = $"Added exact {series.RecordingText} / " +

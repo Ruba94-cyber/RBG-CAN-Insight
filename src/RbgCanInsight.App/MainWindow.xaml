@@ -1704,7 +1704,7 @@
                   ToolTip="Add the selected recorded signal to the chart, keeping existing curves; select a row below first"
                   Margin="0,0,8,0" />
           <Button Content="Add visible (max 24)" AutomationProperties.AutomationId="signals.plotVisible"
-                  Command="{Binding Signals.PlotFilteredCommand}" Click="OnPlotWindowControlClick" Margin="0,0,8,0"
+                  Command="{Binding Signals.PlotFilteredCommand}" Margin="0,0,8,0"
                   ToolTip="Add up to 24 visible filtered signals. Existing plotted curves are preserved; narrow the search to select a specific source." />
           <Button Content="Discover signal groups…" Click="OnDiscoverSignalGroupsClick" Margin="0,0,8,0"
                   AutomationProperties.AutomationId="signals.discoverGroups"
@@ -1781,7 +1781,8 @@
             <Button Content="Zoom −" Command="{Binding Signals.ZoomOutCommand}" Click="OnPlotWindowControlClick"
                     Padding="8,6" Margin="0,0,4,0" ToolTip="Zoom out: larger time window" AutomationProperties.Name="Zoom out" />
             <Button Content="Fit" Command="{Binding Signals.FitAllCommand}" Click="OnPlotWindowControlClick"
-                    Margin="0,0,4,0" ToolTip="Fit the full observed trace time span" />
+                    Margin="0,0,4,0" ToolTip="Fit the full observed trace time span (double-click the plot does the same)"
+                    AutomationProperties.AutomationId="signals.fit" />
             <Button Content="10s" Command="{Binding Signals.LastSecondsCommand}" CommandParameter="10"
                     Click="OnPlotWindowControlClick" Padding="8,6" Margin="0,0,4,0" />
             <Button Content="30s" Command="{Binding Signals.LastSecondsCommand}" CommandParameter="30"

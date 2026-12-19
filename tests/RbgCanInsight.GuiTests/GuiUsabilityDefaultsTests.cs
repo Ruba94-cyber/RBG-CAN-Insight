@@ -1,4 +1,5 @@
 using FlaUI.Core.Definitions;
+using FlaUI.Core.Input;
 using Xunit;
 
 namespace RbgCanInsight.GuiTests;
@@ -85,6 +86,127 @@ public sealed class GuiUsabilityDefaultsTests
         ui.AwaitStatus("Applied");
         ui.Navigate("nav.signals");
         Assert.Equal("30", ui.Text("signals.windowSeconds"));
+    }
+
+    [Fact]
+    public void FitButtonReturnsToTheWholeTrace()
+    {
+        using var ui = new GuiSession();
+        LoadSignals(ui);
+        PlotOne(ui, "EngCoolantTemp");
+        SetWindow(ui, "0.1");
+        ui.Click("signals.fit");
+        Assert.Equal("0", ui.Text("signals.windowSeconds"));
+        Assert.Equal("view:fit", ViewStatus(ui));
+    }
+
+    [Fact]
+    public void AddingSignalsKeepsARestrictedWindow()
+    {
+        using var ui = new GuiSession();
+        LoadSignals(ui);
+        PlotOne(ui, "EngCoolantTemp");
+        SetWindow(ui, "0.1");
+        ui.Fill("signals.search", "EngineLoad");
+        ui.Until(() => ui.Visible("signals.grid")
+            .FindAllDescendants(cf => cf.ByControlType(ControlType.DataItem)).Length == 1
+            ? "one signal" : null, "filter second signal");
+        ui.Click("signals.plotVisible");
+        ui.Until(() => ui.Visible("signals.summary").Name.Contains("2 plotted here", StringComparison.OrdinalIgnoreCase)
+            ? "two curves" : null, "second curve added");
+        Assert.Equal("0.1", ui.Text("signals.windowSeconds"));
+    }
+
+    [Fact]
+    public void PlotVisibleKeepsWheelZoom()
+    {
+        using var ui = new GuiSession();
+        LoadSignals(ui);
+        PlotOne(ui, "EngCoolantTemp");
+        var zoomed = WheelZoom(ui);
+        ui.Fill("signals.search", "EngineLoad");
+        ui.Until(() => ui.Visible("signals.grid")
+            .FindAllDescendants(cf => cf.ByControlType(ControlType.DataItem)).Length == 1
+            ? "one signal" : null, "filter second signal");
+        ui.Click("signals.plotVisible");
+        ui.Until(() => ui.Visible("signals.summary").Name.Contains("2 plotted here", StringComparison.OrdinalIgnoreCase)
+            ? "two curves" : null, "second curve added");
+        Assert.Equal(zoomed, ViewStatus(ui));
+    }
+
+    [Fact]
+    public void AddingASeriesWithPlotSelectedKeepsWheelZoom()
+    {
+        using var ui = new GuiSession();
+        LoadSignals(ui);
+        PlotOne(ui, "EngCoolantTemp");
+        var zoomed = WheelZoom(ui);
+        ui.Fill("signals.search", "EngineLoad");
+        ui.Until(() => ui.Visible("signals.grid")
+            .FindAllDescendants(cf => cf.ByControlType(ControlType.DataItem)).Length == 1
+            ? "one signal" : null, "filter second signal");
+        ui.Visible("signals.grid").FindFirstDescendant(cf => cf.ByControlType(ControlType.DataItem))!.Press();
+        ui.Click("signals.plotSelected");
+        ui.Until(() => ui.Visible("signals.summary").Name.Contains("2 plotted here", StringComparison.OrdinalIgnoreCase)
+            ? "two curves" : null, "second curve added");
+        Assert.Equal(zoomed, ViewStatus(ui));
+    }
+
+    [Fact]
+    public void DoubleClickOnThePlotFitsTheWholeTrace()
+    {
+        using var ui = new GuiSession();
+        LoadSignals(ui);
+        PlotOne(ui, "EngCoolantTemp");
+        SetWindow(ui, "0.1");
+        WheelZoom(ui);
+        var bounds = ui.Visible("signals.chart").BoundingRectangle;
+        // Upper-left area of the plot, away from the on-screen keyboard and legend.
+        var x = (int)(bounds.Left + bounds.Width * 0.15);
+        var y = (int)(bounds.Top + bounds.Height * 0.15);
+        ui.Until(() =>
+        {
+            Mouse.MoveTo(x, y);
+            Mouse.DoubleClick(FlaUI.Core.Input.MouseButton.Left);
+            return ViewStatus(ui) == "view:fit" ? "fit" : null;
+        }, "double-click returns the plot to fit");
+        Assert.Equal("0", ui.Text("signals.windowSeconds"));
+    }
+
+    private static string ViewStatus(GuiSession ui) =>
+        ui.Visible("signals.chart").Properties.ItemStatus.ValueOrDefault ?? "";
+
+    private static void SetWindow(GuiSession ui, string seconds)
+    {
+        ui.Fill("signals.windowSeconds", seconds);
+        ui.Click("signals.tail"); // moving focus commits the LostFocus binding
+        Assert.Equal(seconds, ui.Text("signals.windowSeconds"));
+    }
+
+    private static string WheelZoom(GuiSession ui)
+    {
+        var bounds = ui.Visible("signals.chart").BoundingRectangle;
+        var x = (int)(bounds.Left + bounds.Width * 0.5);
+        var y = (int)(bounds.Top + bounds.Height * 0.5);
+        return ui.Until(() =>
+        {
+            Mouse.MoveTo(x, y);
+            Mouse.Scroll(1);
+            var status = ViewStatus(ui);
+            return status.StartsWith("view:", StringComparison.Ordinal) && status != "view:fit" ? status : null;
+        }, "mouse wheel zooms the plot");
+    }
+
+    private static void PlotOne(GuiSession ui, string signal)
+    {
+        ui.Navigate("nav.signals");
+        ui.Fill("signals.search", signal);
+        ui.Until(() => ui.Visible("signals.grid")
+            .FindAllDescendants(cf => cf.ByControlType(ControlType.DataItem)).Length == 1
+            ? "one signal" : null, "filter " + signal);
+        ui.Click("signals.plotVisible");
+        ui.Until(() => ui.Visible("signals.summary").Name.Contains("1 plotted here", StringComparison.OrdinalIgnoreCase)
+            ? "one curve" : null, "first curve plotted");
     }
 
     private static void LoadSignals(GuiSession ui)

@@ -324,6 +324,10 @@ public sealed class SignalPlotControl : FrameworkElement
     /// keeps multiple synced windows from echoing the same change back and forth.</summary>
     public event EventHandler? ZoomChanged;
 
+    /// <summary>Raised on a double-click, after the manual zoom was reset: the host should return
+    /// the plot window to the whole trace (fit).</summary>
+    public event EventHandler? FitRequested;
+
     /// <summary>Current trace-time zoom window; both -1 means "full trace".</summary>
     public (long Start, long End) ViewRange => (_viewStartNs, _viewEndNs);
 
@@ -348,6 +352,16 @@ public sealed class SignalPlotControl : FrameworkElement
         protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Custom;
         protected override string GetClassNameCore() => nameof(SignalPlotControl);
         protected override string GetLocalizedControlTypeCore() => "offline CAN signal plot";
+
+        /// <summary>"view:fit" while no manual zoom is active, otherwise "view:&lt;start&gt;-&lt;end&gt;"
+        /// in nanoseconds, so automation can observe the plot window without reading pixels.</summary>
+        protected override string GetItemStatusCore()
+        {
+            var (start, end) = ((SignalPlotControl)Owner).ViewRange;
+            return start >= 0 && end > start
+                ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"view:{start}-{end}")
+                : "view:fit";
+        }
     }
 
     public SignalPlotControl()
@@ -1394,6 +1408,8 @@ public sealed class SignalPlotControl : FrameworkElement
         {
             _measure1Ns = -1;
             _measure2Ns = -1;
+            ResetZoom();
+            FitRequested?.Invoke(this, EventArgs.Empty);
             InvalidateVisual();
             e.Handled = true;
             return;
