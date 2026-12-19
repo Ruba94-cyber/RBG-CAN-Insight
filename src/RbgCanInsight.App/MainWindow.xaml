@@ -166,6 +166,11 @@
                        Checked="OnNavChecked" x:Name="NavInvestigation" AutomationProperties.AutomationId="nav.investigation" GroupName="Nav" />
         </StackPanel>
 
+        <CheckBox DockPanel.Dock="Top" Content="Show advanced views" Margin="16,0,16,8"
+                  IsChecked="{Binding ShowAdvancedViews, Mode=TwoWay}"
+                  AutomationProperties.AutomationId="nav.showAdvanced"
+                  ToolTip="Also show Data Studio, UDS Analysis, Change Matrix, Byte Matrix, Statistics and DID ↔ CAN Mapping in the navigation" />
+
       </DockPanel>
       </ScrollViewer>
 
@@ -242,7 +247,7 @@
 
       <!-- ============ DASHBOARD ============ -->
       <ScrollViewer Visibility="{Binding SelectedNavIndex, Converter={StaticResource NavVisibility}, ConverterParameter=0}"
-                    VerticalScrollBarVisibility="Auto" Padding="20">
+                    VerticalScrollBarVisibility="Auto" Padding="20" AutomationProperties.AutomationId="dashboard.scroll">
         <StackPanel MaxWidth="1100" HorizontalAlignment="Left">
           <TextBlock Text="Welcome to RBG CAN Insight" FontSize="24" FontWeight="Bold" Margin="0,4,0,2" />
           <TextBlock Text="Load a trace, decode it with your DBC, find what changed, and map diagnostic DIDs to CAN signals — fully offline."
@@ -4621,6 +4626,31 @@
           </Grid>
         </Grid>
       </Grid>
+
+      <!-- Non-blocking notice banner: an overlay on top of the content (no layout row), so showing or
+           dismissing it never moves scroll positions or selections underneath. -->
+      <Label x:Name="NoticeBannerHost" Padding="0" Panel.ZIndex="100" VerticalAlignment="Bottom" HorizontalAlignment="Center"
+             Margin="16,0,16,14" Focusable="False" IsTabStop="False"
+             Visibility="{Binding Notice.IsVisible, Converter={StaticResource VisibleWhenTrue}}"
+             AutomationProperties.AutomationId="notice.banner" AutomationProperties.Name="{Binding Notice.Text}">
+        <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1"
+                CornerRadius="6" Padding="12,8" MaxWidth="760">
+          <Border.Effect>
+            <DropShadowEffect BlurRadius="12" ShadowDepth="2" Opacity="0.4" />
+          </Border.Effect>
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="{Binding Notice.Text}" TextWrapping="Wrap" MaxWidth="560" VerticalAlignment="Center"
+                       AutomationProperties.AutomationId="notice.text" />
+            <Button Content="{Binding Notice.ActionLabel}" Style="{StaticResource AccentButton}" Margin="12,0,0,0"
+                    Command="{Binding Notice.RunActionCommand}" VerticalAlignment="Center"
+                    Visibility="{Binding Notice.HasAction, Converter={StaticResource VisibleWhenTrue}}"
+                    AutomationProperties.AutomationId="notice.action" />
+            <Button Content="Dismiss" Style="{StaticResource SubtleButton}" Margin="8,0,0,0"
+                    Command="{Binding Notice.DismissCommand}" VerticalAlignment="Center"
+                    AutomationProperties.AutomationId="notice.dismiss" />
+          </StackPanel>
+        </Border>
+      </Label>
     </Grid>
 
     <!-- ===== Status bar ===== -->

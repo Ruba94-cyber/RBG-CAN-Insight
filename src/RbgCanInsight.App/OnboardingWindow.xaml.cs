@@ -329,10 +329,12 @@ public partial class OnboardingWindow : Window
         var isLast = _stepIndex == _steps.Count - 1;
         NextButton.Content = isLast ? "Finish ✓" : "Next ▶";
         SkipButton.Visibility = isLast ? Visibility.Hidden : Visibility.Visible;
-        LiveHint.Visibility = step.NavIndex is > 0 ? Visibility.Visible : Visibility.Collapsed;
+        LiveHint.Visibility = step.NavIndex is > 0 and var liveIndex && !_viewModel.IsNavHidden(liveIndex)
+            ? Visibility.Visible : Visibility.Collapsed;
 
         // Switch the real app behind the tour to the workspace being described.
-        if (step.NavIndex is { } navIndex && _viewModel.SelectedNavIndex != navIndex)
+        // Hidden advanced views are described but not opened: the tour must not reveal them.
+        if (step.NavIndex is { } navIndex && _viewModel.SelectedNavIndex != navIndex && !_viewModel.IsNavHidden(navIndex))
         {
             _viewModel.SelectedNavIndex = navIndex;
         }

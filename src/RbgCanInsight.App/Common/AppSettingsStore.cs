@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+using RbgCanInsight.Analysis;
 
 namespace RbgCanInsight.App.Common;
 
@@ -24,7 +25,9 @@ public static class AppSettingsStore
         int SignalsYAxisModeIndex = 0,
         bool SignalsInlineLegend = false,
         bool SignalsCumulativeReveal = false,
-        int SettingsVersion = 0);
+        int SettingsVersion = 0,
+        bool ShowAdvancedViews = false,
+        int NavProfileVersion = 0);
 
     /// <summary>Bumped when a stored value needs a one-time migration. Files written before 5.0.3 have no marker (0).</summary>
     private const int CurrentSettingsVersion = 1;
@@ -88,6 +91,22 @@ public static class AppSettingsStore
     /// where the operator left off instead of always starting at the Dashboard.</summary>
     public static int LoadSelectedNavIndex() => Load().SelectedNavIndex;
     public static void SaveSelectedNavIndex(int index) => Save(Load() with { SelectedNavIndex = index });
+
+    /// <summary>The persisted "Show advanced views" choice. Settings written before the Essential profile
+    /// existed get Essential applied once (and are stamped, so the user's later toggle is respected);
+    /// <c>AnnounceUpgrade</c> is true only for that one load of an existing install.</summary>
+    public static (bool ShowAdvanced, bool AnnounceUpgrade) LoadNavProfile()
+    {
+        var settings = Load();
+        var announce = NavigationProfile.ShouldAnnounceEssentialUpgrade(settings.NavProfileVersion, settings.OnboardingShown);
+        var show = NavigationProfile.ResolveShowAdvanced(settings.ShowAdvancedViews, settings.NavProfileVersion);
+        if (settings.NavProfileVersion < NavigationProfile.CurrentProfileVersion)
+            Save(settings with { ShowAdvancedViews = show, NavProfileVersion = NavigationProfile.CurrentProfileVersion });
+        return (show, announce);
+    }
+
+    public static void SaveShowAdvancedViews(bool show) =>
+        Save(Load() with { ShowAdvancedViews = show, NavProfileVersion = NavigationProfile.CurrentProfileVersion });
 
     /// <summary>Whether the Quick Plot window's details panel (DBC description, scaling, value
     /// table, observed statistics) was left open, remembered across every Quick Plot window since

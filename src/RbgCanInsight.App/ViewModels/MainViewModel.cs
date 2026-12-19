@@ -818,10 +818,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public SignalTriggerSequenceViewModel Sequences { get; }
 
     /// <summary>Workspace index of the synchronized-pane Investigation view.</summary>
-    public const int InvestigationNavIndex = 9;
+    public const int InvestigationNavIndex = NavigationProfile.InvestigationNavIndex;
     /// <summary>Dedicated guided workspace; previous navigation indices are
     /// preserved for saved sessions, presets and UI test compatibility.</summary>
-    public const int DataStudioNavIndex = 10;
+    public const int DataStudioNavIndex = NavigationProfile.DataStudioNavIndex;
 
     public InvestigationViewModel Investigation { get; }
 
@@ -1891,11 +1891,80 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         set => SetProperty(ref _themeIndex, Math.Clamp(value, 0, ThemeChoices.Count - 1));
     }
 
+    /// <summary>Non-blocking banner shared by every feature that needs to tell the user something.</summary>
+    public AppNotice Notice { get; } = new();
+
+    private bool _showAdvancedViews;
+    private readonly HashSet<int> _revealedViews = [];
+    private int _navAvailabilityVersion;
+
+    /// <summary>Raised whenever the set of visible workspace buttons may have changed.</summary>
+    public int NavAvailabilityVersion
+    {
+        get => _navAvailabilityVersion;
+        private set => SetProperty(ref _navAvailabilityVersion, value);
+    }
+
+    /// <summary>"Show advanced views" toggle. Off = Essential profile (Dashboard, Trace, Signals, CAN Explorer,
+    /// DBC Manager). Turning it off while a hidden view is open moves to CAN Explorer.</summary>
+    public bool ShowAdvancedViews
+    {
+        get => _showAdvancedViews;
+        set
+        {
+            if (!SetProperty(ref _showAdvancedViews, value)) return;
+            AppSettingsStore.SaveShowAdvancedViews(value);
+            ApplyNavProfileChange();
+        }
+    }
+
+    /// <summary>Applies the stored profile at startup without persisting or announcing anything.</summary>
+    public void InitializeNavProfile(bool showAdvanced)
+    {
+        _showAdvancedViews = showAdvanced;
+        _revealedViews.Clear();
+        OnPropertyChanged(nameof(ShowAdvancedViews));
+        NavAvailabilityVersion++;
+    }
+
+    /// <summary>True when the workspace is advanced and not currently available in the nav rail.</summary>
+    public bool IsNavHidden(int navIndex) =>
+        NavigationProfile.IsHidden(navIndex, _showAdvancedViews) && !_revealedViews.Contains(navIndex);
+
+    private void ApplyNavProfileChange()
+    {
+        _revealedViews.Clear();
+        if (NavigationProfile.IsHidden(_selectedNavIndex, _showAdvancedViews))
+            SelectedNavIndex = InvestigationNavIndex;
+        NavAvailabilityVersion++;
+    }
+
+    /// <summary>After a session, preset, saved analysis or layout opened a view the Essential profile hides,
+    /// tell the user once, without blocking, and offer to keep advanced views visible.</summary>
+    public void AnnounceRevealedView()
+    {
+        if (_showAdvancedViews || !_revealedViews.Contains(_selectedNavIndex)) return;
+        Notice.Show(
+            $"{NavigationProfile.ViewName(_selectedNavIndex)} is an advanced view. It is shown for this session only.",
+            "Show advanced views", () => ShowAdvancedViews = true);
+    }
+
+    /// <summary>Tells an existing install, once, that advanced views were moved behind a toggle.</summary>
+    public void AnnounceEssentialUpgrade() =>
+        Notice.Show(
+            "The navigation now shows the essential views. Advanced views (Data Studio, UDS Analysis, matrices, statistics, mapping) are one click away.",
+            "Show advanced views", () => ShowAdvancedViews = true);
+
     public int SelectedNavIndex
     {
         get => _selectedNavIndex;
         set
         {
+            // Opening a hidden view programmatically (session, preset, saved analysis, shortcut) reveals
+            // it silently for this session; the caller decides whether to announce it.
+            if (value != _selectedNavIndex && NavigationProfile.IsHidden(value, _showAdvancedViews) &&
+                _revealedViews.Add(value))
+                NavAvailabilityVersion++;
             if (SetProperty(ref _selectedNavIndex, value))
             {
                 // Opening another page drops an old failure/prompt that no longer applies to it.
@@ -3352,6 +3421,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             }
 
             SelectedNavIndex = preset.SelectedNavIndex;
+            AnnounceRevealedView();
             PresetLibraryStore.Remember(Path.GetFileNameWithoutExtension(path), path);
             RefreshPresetLibrary();
             StatusText = $"Preset loaded: {Path.GetFileName(path)}";
@@ -3647,6 +3717,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             DataStudio.SectionIndex = Math.Clamp(session.DataStudioSectionIndex ?? 0,
                 DataStudioViewModel.DataSection, DataStudioViewModel.CompareSection);
             SelectedNavIndex = session.SelectedNavIndex;
+            AnnounceRevealedView();
             StatusText = (missingFiles.Count == 0
                 ? $"Session restored: {Path.GetFileName(dialog.FileName)}"
                 : $"Session restored with {missingFiles.Count} file(s) not found: {string.Join(", ", missingFiles)}") +
@@ -3723,6 +3794,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             var tabsRestored = Notebook.RestoreFromSession(analysis.Pages, analysis.ActiveTabId, exact);
             DataStudio.SectionIndex = Math.Clamp(analysis.SectionIndex, DataStudioViewModel.DataSection, DataStudioViewModel.CompareSection);
             SelectedNavIndex = DataStudioNavIndex;
+            AnnounceRevealedView();
             return (true, $"Opened analysis “{analysis.Name}”." + (tabsRestored ? "" : " Its active tab could not be restored."));
         }
         catch (Exception exception)

@@ -8,6 +8,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using RbgCanInsight.Analysis;
 using RbgCanInsight.App.Common;
 using RbgCanInsight.App.ViewModels;
 using RbgCanInsight.Correlation;
@@ -29,17 +30,20 @@ public partial class MainWindow : Window
     private readonly HashSet<SignalDetailWindow> _openQuickPlots = [];
     private readonly HashSet<Controls.SignalPlotControl> _investigationCharts = [];
     private OnboardingWindow? _openTour;
+    private readonly bool _announceEssentialUpgrade;
 
     private const double DefaultWidth = 1480;
     private const double DefaultHeight = 900;
 
     public MainWindow()
     {
-        _viewModel = new MainViewModel
-        {
-            ThemeIndex = AppSettingsStore.LoadThemeIndex(),
-            SelectedNavIndex = Math.Clamp(AppSettingsStore.LoadSelectedNavIndex(), 0, MainViewModel.DataStudioNavIndex)
-        };
+        var navProfile = AppSettingsStore.LoadNavProfile();
+        _announceEssentialUpgrade = navProfile.AnnounceUpgrade;
+        _viewModel = new MainViewModel();
+        _viewModel.InitializeNavProfile(navProfile.ShowAdvanced);
+        _viewModel.ThemeIndex = AppSettingsStore.LoadThemeIndex();
+        _viewModel.SelectedNavIndex = NavigationProfile.CoerceStartIndex(
+            AppSettingsStore.LoadSelectedNavIndex(), navProfile.ShowAdvanced);
         var plotPreferences = AppSettingsStore.LoadSignalsChartPreferences();
         _viewModel.Signals.LinearInterpolation = plotPreferences.Linear;
         _viewModel.Signals.YAxisModeIndex = plotPreferences.YAxisMode;
@@ -49,6 +53,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         TitleBarTheme.Hook(this);
         ApplyWorkspaceOrder();
+        ApplyNavAvailability();
         UtilityPanelExpander.IsExpanded = AppSettingsStore.LoadUtilityPanelExpanded();
         _traceOverviewPreferredHeight = AppSettingsStore.LoadTraceOverviewHeight();
         TraceOverviewRow.Height = new GridLength(_traceOverviewPreferredHeight);
@@ -95,6 +100,10 @@ public partial class MainWindow : Window
             if (!AppSettingsStore.LoadOnboardingShown())
             {
                 OpenOnboardingTour();
+            }
+            else if (_announceEssentialUpgrade)
+            {
+                _viewModel.AnnounceEssentialUpgrade();
             }
         };
         Closing += (_, e) =>
@@ -458,6 +467,12 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (e.PropertyName == nameof(MainViewModel.NavAvailabilityVersion))
+        {
+            ApplyNavAvailability();
+            return;
+        }
+
         if (e.PropertyName != nameof(MainViewModel.SelectedNavIndex))
         {
             return;
@@ -483,6 +498,21 @@ public partial class MainWindow : Window
             target.IsChecked = true;
         }
     }
+
+    /// <summary>Hides the advanced workspace buttons while the Essential profile is active. A view opened
+    /// by a session, preset or saved analysis stays reachable for the rest of the session.</summary>
+    private void ApplyNavAvailability()
+    {
+        foreach (var (button, index) in NavButtonsByIndex())
+            button.Visibility = _viewModel.IsNavHidden(index) ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private IEnumerable<(RadioButton Button, int Index)> NavButtonsByIndex() =>
+    [
+        (NavDashboard, 0), (NavTrace, 1), (NavDbcManager, 2), (NavSignals, 3), (NavMatrix, 4),
+        (NavByteMatrix, 5), (NavStatistics, 6), (NavMapping, 7), (NavUds, 8),
+        (NavInvestigation, MainViewModel.InvestigationNavIndex), (NavDataStudio, MainViewModel.DataStudioNavIndex)
+    ];
 
     private void OnNavChecked(object sender, RoutedEventArgs e)
     {
@@ -2069,6 +2099,7 @@ public partial class MainWindow : Window
 
             ApplyGridLayouts(package.Grids);
             _viewModel.SelectedNavIndex = package.SelectedNavIndex;
+            _viewModel.AnnounceRevealedView();
             SaveGridLayouts();
         }
         catch (Exception exception)
