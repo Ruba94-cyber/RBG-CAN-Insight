@@ -203,10 +203,18 @@ public sealed class AiTraceContextExportV2Tests : IDisposable
         var text = AiTraceContextExport.Build(Input(DiagnosticTrace()));
         Assert.DoesNotContain(Vin, text);
         Assert.DoesNotContain(Serial, text);
-        Assert.Contains(new string('*', 11) + Vin[^6..], text);
+        Assert.Contains(new string('\u2022', 11) + Vin[^6..], text);
         Assert.Contains("[redacted serial]", text);
         Assert.Contains("PN-0042", text); // ordinary part numbers stay readable
         Assert.Contains("Redaction is ON", text);
+    }
+
+    [Fact]
+    public void MaskedVinInTheIdentityTableHasNoEscapedAsterisks()
+    {
+        var text = AiTraceContextExport.Build(Input(DiagnosticTrace()));
+        Assert.DoesNotContain("\\*", text.Split('\n').Where(l => l.Contains(Vin[^6..])).Aggregate("", (a, b) => a + b));
+        Assert.Contains(new string(AiTraceContextExport.MaskCharacter, 11) + Vin[^6..], text);
     }
 
     [Fact]
@@ -219,7 +227,7 @@ public sealed class AiTraceContextExportV2Tests : IDisposable
 
         var keepFour = AiTraceContextExport.Build(Input(DiagnosticTrace()), new AiTraceContextOptions(VinVisibleCharacters: 4));
         Assert.DoesNotContain(Vin, keepFour);
-        Assert.Contains(new string('*', 13) + Vin[^4..], keepFour);
+        Assert.Contains(new string('\u2022', 13) + Vin[^4..], keepFour);
     }
 
     [Fact]
@@ -231,7 +239,7 @@ public sealed class AiTraceContextExportV2Tests : IDisposable
         };
         var text = AiTraceContextExport.Build(input);
         Assert.DoesNotContain(Vin, text);
-        Assert.Contains("trace-" + new string('*', 11) + Vin[^6..] + ".asc", text);
+        Assert.Contains("trace-" + new string('\u2022', 11) + Vin[^6..] + ".asc", text);
         Assert.Contains(Vin, AiTraceContextExport.Build(input, new AiTraceContextOptions(RedactIdentifiers: false)));
     }
 
@@ -248,8 +256,8 @@ public sealed class AiTraceContextExportV2Tests : IDisposable
     [Fact]
     public void MaskKeepingEndNeverRevealsShortValues()
     {
-        Assert.Equal("******", AiTraceContextExport.MaskKeepingEnd("ABC123", 6));
-        Assert.Equal("******456", AiTraceContextExport.MaskKeepingEnd("ABC123456", 3));
+        Assert.Equal("\u2022\u2022\u2022\u2022\u2022\u2022", AiTraceContextExport.MaskKeepingEnd("ABC123", 6));
+        Assert.Equal("\u2022\u2022\u2022\u2022\u2022\u2022456", AiTraceContextExport.MaskKeepingEnd("ABC123456", 3));
     }
 
     // ------------------------------------------------------------------------------------ chunking

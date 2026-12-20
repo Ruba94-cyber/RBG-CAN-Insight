@@ -229,12 +229,16 @@ public static partial class AiTraceContextExport
         return text;
     }
 
+    /// <summary>Mask character of masked VINs. A bullet is not a Markdown special character, so <see cref="Md"/> never
+    /// escapes it (an asterisk would show up as <c>\*</c> in tables).</summary>
+    public const char MaskCharacter = '\u2022';
+
     public static string MaskKeepingEnd(string text, int keep)
     {
         text = text.Trim();
         if (text.Length == 0) return text;
         keep = Math.Min(keep, text.Length > 6 ? text.Length - 1 : 0);
-        return new string('*', text.Length - keep) + text[^keep..];
+        return new string(MaskCharacter, text.Length - keep) + text[^keep..];
     }
 
     private static readonly Regex VinPattern = new(
@@ -262,7 +266,7 @@ public static partial class AiTraceContextExport
     internal static string RedactVins(string document, AiTraceContextOptions options)
     {
         var keep = VinKeep(options);
-        return VinPattern.Replace(document, m => new string('*', 17 - keep) + m.Value[^keep..]);
+        return VinPattern.Replace(document, m => new string(MaskCharacter, 17 - keep) + m.Value[^keep..]);
     }
 
     // ------------------------------------------------------------------------------------ conformance
