@@ -287,6 +287,9 @@ public static class UdsServiceDecoder
             case 0x29 or 0x83 or 0x84:
                 return UdsExtendedServices.DescribeRequest(sid, data, out objectText);
 
+            case 0x38:
+                return UdsFileTransfer.DescribeRequest(data, out objectText);
+
             case 0x3E:
                 return data.Length > 1 && (data[1] & 0x80) != 0 ? "Tester present · suppress response" : "Tester present";
 
@@ -382,6 +385,8 @@ public static class UdsServiceDecoder
                 return data.Length > 2 ? $"Security data {FormatHex(data.AsSpan(2))}" : "Security step accepted";
             case 0x14:
                 return "Clear request accepted";
+            case 0x38:
+                return UdsFileTransfer.DescribeResponse(data);
             case 0x11 or 0x28 or 0x2A or 0x2C or 0x2F or 0x23 or 0x3D or 0x34 or 0x35 or 0x36 or 0x37 or 0x85 or 0x86 or 0x87
                 when UdsServiceParameters.DescribeResponse(sid, data, requestPayload, out var paramObject) is { } paramText:
                 if (paramObject.Length > 0 && objectText.Length == 0) objectText = paramObject;

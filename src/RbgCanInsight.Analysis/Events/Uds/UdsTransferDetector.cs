@@ -14,6 +14,7 @@ public sealed class UdsTransferDetector : IVehicleEventDetector
     public const string IncompleteKind = "transfer.incomplete";
     public const string EraseKind = "transfer.erase";
     public const string CheckKind = "transfer.check";
+    public const string FileDeleteKind = "transfer.file.delete";
     public const string FindingPrefix = "transfer.finding.";
 
     public IEnumerable<VehicleEvent> Detect(VehicleEventContext context, CancellationToken cancellationToken)
@@ -27,13 +28,17 @@ public sealed class UdsTransferDetector : IVehicleEventDetector
         foreach (var session in report.Sessions)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var what = session.Direction == UdsTransferDirection.Download ? "download" : "upload";
+            var what = session.File is not null
+                ? "file transfer"
+                : session.Direction == UdsTransferDirection.Download ? "download" : "upload";
             var start = UdsEventInputs.Evidence(session.Steps.FirstOrDefault(s =>
                 s.Kind is UdsTransferStepKind.RequestDownload or UdsTransferStepKind.RequestUpload)?.FrameIndices ?? session.FrameIndices, count);
             if (start.Count > 0)
                 events.Add(new VehicleEvent(session.StartTimestampNanoseconds, StartKind, VehicleEventCategory.Transfer,
                     VehicleEventSeverity.Info,
-                    Fmt($"Memory {what} requested{(session.MemoryAddress is { } a ? $" at 0x{a:X}" : "")}{(session.MemorySize is { } sz ? $", {sz} byte(s)" : "")}"),
+                    session.File is { } file
+                        ? Fmt($"File {FileWhat(file.Mode)} requested{(string.IsNullOrEmpty(file.Path) ? "" : $" \"{file.Path}\"")}{(session.MemorySize is { } fsz ? $", {fsz} byte(s)" : "")}")
+                        : Fmt($"Memory {what} requested{(session.MemoryAddress is { } a ? $" at 0x{a:X}" : "")}{(session.MemorySize is { } sz ? $", {sz} byte(s)" : "")}"),
                     start, session.Ecu));
 
             foreach (var step in session.Steps.Where(s => s.Kind is UdsTransferStepKind.EraseRoutine or UdsTransferStepKind.CheckRoutine))
@@ -72,6 +77,16 @@ public sealed class UdsTransferDetector : IVehicleEventDetector
             }
         }
 
+        foreach (var op in report.FileOperations)
+        {
+            var evidence = UdsEventInputs.Evidence(op.FrameIndices, count);
+            if (evidence.Count == 0) continue;
+            events.Add(new VehicleEvent(op.TimestampNanoseconds, FileDeleteKind, VehicleEventCategory.Transfer,
+                op.Positive ? VehicleEventSeverity.Info : VehicleEventSeverity.Warning,
+                Fmt($"File delete {(op.Positive ? "accepted" : op.Nrc is { } nrc ? $"refused (NRC 0x{nrc:X2})" : "not answered positively")}{(string.IsNullOrEmpty(op.Path) ? "" : $": \"{op.Path}\"")}"),
+                evidence, op.Ecu));
+        }
+
         foreach (var finding in report.Findings)
         {
             if (finding.Rule == UdsTransferAnalyzer.Aborted || finding.Rule == UdsTransferAnalyzer.NoExit) continue;
@@ -83,6 +98,12 @@ public sealed class UdsTransferDetector : IVehicleEventDetector
         }
         return events;
     }
+
+    private static string FileWhat(UdsFileMode mode) => mode switch
+    {
+        UdsFileMode.AddFile => "add", UdsFileMode.ReplaceFile => "replace", UdsFileMode.ReadFile => "read",
+        UdsFileMode.ReadDir => "directory listing", UdsFileMode.ResumeFile => "resume", _ => "transfer"
+    };
 
     private static string Fmt(FormattableString s) => s.ToString(CultureInfo.InvariantCulture);
 }

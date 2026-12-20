@@ -17,7 +17,9 @@ public enum UdsTransferOutcome
 public enum UdsTransferStepKind
 {
     Session, Security, CommunicationControl, DtcSetting, Reset, EraseRoutine, CheckRoutine, Routine,
-    RequestDownload, RequestUpload, TransferData, TransferExit
+    RequestDownload, RequestUpload, TransferData, TransferExit,
+    /// <summary>Appended: a 0x38 delete-file operation (no data transfer).</summary>
+    FileOperation
 }
 
 /// <summary>One observed step around or inside a transfer. Wording is "observed": nothing is inferred.</summary>
@@ -53,10 +55,20 @@ public sealed record UdsTransferSession(
     UdsTransferOutcome Outcome,
     string OutcomeReason,
     IReadOnlyList<UdsTransferStep> Steps,
+    IReadOnlyList<int> FrameIndices,
+    UdsFileTransferInfo? File = null);
+
+/// <summary>A 0x38 operation that moves no data (DeleteFile), reported on its own.</summary>
+public sealed record UdsFileOperation(
+    string Ecu, long TimestampNanoseconds, UdsFileMode Mode, string? Path, bool Positive, byte? Nrc,
     IReadOnlyList<int> FrameIndices);
 
 public sealed record UdsTransferReport(
-    IReadOnlyList<UdsTransferSession> Sessions, IReadOnlyList<UdsTransferFinding> Findings);
+    IReadOnlyList<UdsTransferSession> Sessions, IReadOnlyList<UdsTransferFinding> Findings,
+    IReadOnlyList<UdsFileOperation>? FileOperations = null)
+{
+    public IReadOnlyList<UdsFileOperation> FileOperations { get; } = FileOperations ?? [];
+}
 
 /// <summary>
 /// Reconstructs flash / download sequences: RequestDownload (0x34) or RequestUpload (0x35), the TransferData (0x36)
@@ -120,6 +132,7 @@ public static class UdsTransferAnalyzer
         public List<int> DataFrames = [];
         public bool SawProgrammingSession, SawSecurity;
         public string? PendingAbort;
+        public UdsFileTransferInfo? File;
     }
 
     public static UdsTransferReport Analyze(
@@ -127,6 +140,7 @@ public static class UdsTransferAnalyzer
     {
         ArgumentNullException.ThrowIfNull(transactions);
         var sessions = new List<UdsTransferSession>();
+        var fileOperations = new List<UdsFileOperation>();
         var findings = new List<UdsTransferFinding>();
         var active = new Dictionary<string, Active>(StringComparer.Ordinal);
         // Context before a transfer (per ECU) and steps after the last one.
@@ -228,6 +242,78 @@ public static class UdsTransferAnalyzer
                     }
                     break;
                 }
+                case 0x38:
+                {
+                    var fr = UdsFileTransfer.ParseRequest(req);
+                    if (fr.Mode is null)
+                    {
+                        var bad = new UdsTransferStep(UdsTransferStepKind.FileOperation, time,
+                            Fmt($"RequestFileTransfer {UdsFileTransfer.ModeName(fr.ModeByte)}: {fr.Problem}"), frames, false);
+                        if (current is not null) current.Steps.Add(bad); else AddContext(context, ecu, bad);
+                        break;
+                    }
+                    var fileResp = positive && final is not null ? UdsFileTransfer.ParseResponse(final) : null;
+                    var refusal = negativeNrc is { } rn ? Fmt($" refused (NRC 0x{rn:X2})") : " not answered positively";
+                    if (fr.Mode == UdsFileMode.DeleteFile)
+                    {
+                        fileOperations.Add(new UdsFileOperation(ecu, time, UdsFileMode.DeleteFile, fr.Path, positive,
+                            negativeNrc, frames));
+                        var delStep = new UdsTransferStep(UdsTransferStepKind.FileOperation, time,
+                            Fmt($"DeleteFile \"{fr.Path}\"{(positive ? " accepted" : refusal)}"), frames, positive);
+                        if (current is not null) current.Steps.Add(delStep); else AddContext(context, ecu, delStep);
+                        break;
+                    }
+                    if (current is not null)
+                        Close(current, UdsTransferOutcome.Aborted, "A new transfer request was sent before RequestTransferExit",
+                            time, frames, sessions, findings, active, lastClosed, programming, secured, noExitRule: true);
+                    var isRead = fr.Mode is UdsFileMode.ReadFile or UdsFileMode.ReadDir;
+                    var fa = new Active
+                    {
+                        Ecu = ecu,
+                        Direction = isRead ? UdsTransferDirection.Upload : UdsTransferDirection.Download,
+                        Start = time, End = t.EndTimestampNanoseconds, Dfi = fr.DataFormatIdentifier ?? 0
+                    };
+                    fa.Frames.AddRange(frames);
+                    if (context.TryGetValue(ecu, out var filePre)) fa.Steps.AddRange(filePre);
+                    context.Remove(ecu);
+                    fa.SawProgrammingSession = programming.Contains(ecu);
+                    fa.SawSecurity = secured.Contains(ecu);
+                    lastClosed.Remove(ecu);
+                    var modeName = UdsFileTransfer.ModeName(fr.ModeByte);
+                    var stepKind = isRead ? UdsTransferStepKind.RequestUpload : UdsTransferStepKind.RequestDownload;
+                    if (fileResp is { Problem.Length: 0 } fresp)
+                    {
+                        if (fresp.MaxNumberOfBlockLength is { } mb and > 0 and <= int.MaxValue) fa.MaxBlock = (int)mb;
+                        if (isRead) { fa.Dfi = fresp.DataFormatIdentifier ?? fa.Dfi; fa.Size = fresp.FileSizeOrDirInfoUncompressed; }
+                        else
+                        {
+                            fa.Size = fr.FileSizeUncompressed;
+                            if (fr.Mode == UdsFileMode.ResumeFile && fresp.FilePosition is { } pos && fa.Size is { } total && pos <= total)
+                                fa.Size = total - pos;
+                        }
+                        fa.File = new UdsFileTransferInfo(fr.Mode.Value, fr.Path, isRead ? fresp.FileSizeOrDirInfoUncompressed : fr.FileSizeUncompressed,
+                            fresp.FilePosition, fr.Mode == UdsFileMode.ReadDir);
+                        fa.Steps.Add(new(stepKind, time,
+                            Fmt($"RequestFileTransfer {modeName} \"{fr.Path}\" accepted{(fa.MaxBlock is { } m ? $" (max block length {m})" : "")}{(fa.Size is { } sz ? $" (size {sz})" : "")}{(fresp.FilePosition is { } rp ? $" (resume at {rp})" : "")}"),
+                            frames, true));
+                        if (!fa.SawProgrammingSession || !fa.SawSecurity)
+                            findings.Add(Finding(PreconditionsNotObserved, ecu,
+                                Fmt($"RequestFileTransfer at this point: programming session {(fa.SawProgrammingSession ? "observed" : "not observed")}, security unlock {(fa.SawSecurity ? "observed" : "not observed")}."),
+                                time, frames));
+                        active[ecu] = fa;
+                    }
+                    else
+                    {
+                        fa.File = new UdsFileTransferInfo(fr.Mode.Value, fr.Path, fr.FileSizeUncompressed, null, fr.Mode == UdsFileMode.ReadDir);
+                        var why = fileResp is { Problem.Length: > 0 } bad2 ? $" (response not understood: {bad2.Problem})" : refusal;
+                        fa.Steps.Add(new(stepKind, time, Fmt($"RequestFileTransfer {modeName} \"{fr.Path}\"{(fileResp is null ? refusal : why)}"), frames, false));
+                        active[ecu] = fa;
+                        Close(fa, UdsTransferOutcome.Aborted,
+                            negativeNrc is { } code ? Fmt($"RequestFileTransfer refused with NRC 0x{code:X2}") : "RequestFileTransfer not answered positively",
+                            t.EndTimestampNanoseconds, frames, sessions, findings, active, lastClosed, programming, secured);
+                    }
+                    break;
+                }
                 case 0x36:
                     if (current is null)
                     {
@@ -267,7 +353,8 @@ public static class UdsTransferAnalyzer
         // Closed sessions keep collecting post-transfer steps through lastClosed; rebuild immutable copies.
         var finalSessions = sessions.Select(s => s).ToArray();
         return new UdsTransferReport(finalSessions,
-            findings.OrderBy(x => x.TimestampNanoseconds).ThenBy(x => x.RuleId, StringComparer.Ordinal).ToArray());
+            findings.OrderBy(x => x.TimestampNanoseconds).ThenBy(x => x.RuleId, StringComparer.Ordinal).ToArray(),
+            fileOperations);
     }
 
     private static void ProcessBlock(Active a, DiagnosticTransaction t, byte[] req, byte[]? final, bool positive,
@@ -370,7 +457,7 @@ public static class UdsTransferAnalyzer
             throughput = a.Bytes / ((a.LastBlockEnd - a.FirstBlockStart) / 1e9);
         var frameList = a.Frames.Distinct().ToList();
         sessions.Add(new UdsTransferSession(a.Ecu, a.Direction, a.Start, Math.Max(a.End, time), a.Address, a.Size, a.Dfi,
-            a.MaxBlock, a.Accepted, a.Retries, a.Wraps, a.Bytes, throughput, outcome, reason, a.Steps, frameList));
+            a.MaxBlock, a.Accepted, a.Retries, a.Wraps, a.Bytes, throughput, outcome, reason, a.Steps, frameList, a.File));
         lastClosed[a.Ecu] = a;
         _ = programming; _ = secured;
     }
