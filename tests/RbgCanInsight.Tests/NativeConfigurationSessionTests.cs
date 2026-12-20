@@ -411,4 +411,86 @@ public sealed class NativeConfigurationSessionTests : IDisposable
         Assert.Equal(a.SessionFiles, back.SessionFiles);
         Assert.Equal(a.SessionId, back.SessionId);
     }
+
+    // ---- untrusted folder name / relative path ----
+
+    private static NativeFileReference Named(string name, string? relative = null) =>
+        new("trace", name, relative, 5, null, "x", [new NativeSessionFile("a.MF4", 5)]);
+
+    [Theory]
+    [InlineData("C:\\Users\\x\\Documents")]
+    [InlineData("/etc")]
+    [InlineData("..")]
+    [InlineData(".")]
+    [InlineData("..\\..\\Other")]
+    [InlineData("a/b")]
+    [InlineData("a\\b")]
+    [InlineData("\\\\server\\share\\logs")]
+    [InlineData("C:")]
+    public void SessionFolderNamesThatAreNotSimpleNamesAreRejected(string name)
+    {
+        var store = new NativeAnalysisConfigurationStore(Path.Combine(_root, "bad.rbgconfig"));
+        Assert.Throws<InvalidDataException>(() => store.Write(Config(Named(name))));
+    }
+
+    [Theory]
+    [InlineData("..")]
+    [InlineData("../..")]
+    [InlineData("a/../../b")]
+    [InlineData("..\\..")]
+    [InlineData("/abs")]
+    [InlineData("C:\\x")]
+    [InlineData("\\\\server\\share")]
+    public void SessionRelativePathsThatEscapeAreRejected(string relative)
+    {
+        var store = new NativeAnalysisConfigurationStore(Path.Combine(_root, "bad.rbgconfig"));
+        Assert.Throws<InvalidDataException>(() => store.Write(Config(Named("0001", relative))));
+    }
+
+    [Fact]
+    public void SafeRelativeSessionPathsWithMixedSeparatorsAreAccepted()
+    {
+        var loaded = RoundTrip(Config(Named("0001", "logs\\DEV1/0001")));
+        Assert.Equal("logs\\DEV1/0001", Assert.Single(loaded.ExtrasOrEmpty.SourceList).RelativePath);
+    }
+
+    [Theory]
+    [InlineData("..")]
+    [InlineData("../outside")]
+    [InlineData("..\\outside")]
+    [InlineData("sub/../../outside")]
+    public void CheckNeverLocatesASessionOutsideTheSearchDirectory(string name)
+    {
+        var outside = Session("outside", ("a.MF4", "12345"));
+        var cfg = Path.Combine(_root, "cfg");
+        Directory.CreateDirectory(cfg);
+        foreach (var reference in new[] { Named(name), Named("0001", name) })
+        {
+            var check = Assert.Single(NativeSourceReferenceChecker.Check([reference], [cfg]));
+            Assert.Equal(NativeFileState.Missing, check.State);
+            Assert.Null(check.ResolvedPath);
+        }
+    }
+
+    [Fact]
+    public void CheckNeverLocatesASessionThroughARootedName()
+    {
+        var outside = Session("outside2", ("a.MF4", "12345"));
+        var cfg = Path.Combine(_root, "cfg");
+        Directory.CreateDirectory(cfg);
+        var check = Assert.Single(NativeSourceReferenceChecker.Check([Named(outside)], [cfg]));
+        Assert.Equal(NativeFileState.Missing, check.State);
+        check = Assert.Single(NativeSourceReferenceChecker.Check([Named("0001", outside)], [cfg]));
+        Assert.Equal(NativeFileState.Missing, check.State);
+    }
+
+    [Fact]
+    public void CheckStillFindsASessionByNameAndByRelativePathInsideTheSearchDirectory()
+    {
+        var cfg = Path.Combine(_root, "cfg");
+        Session("cfg/logs/0001", ("a.MF4", "12345"));
+        Assert.Equal(NativeFileState.Ok, Assert.Single(NativeSourceReferenceChecker.Check([Named("0001", "logs/0001")], [cfg])).State);
+        Session("cfg/0002", ("a.MF4", "12345"));
+        Assert.Equal(NativeFileState.Ok, Assert.Single(NativeSourceReferenceChecker.Check([Named("0002")], [cfg])).State);
+    }
 }

@@ -226,13 +226,19 @@ public static class NativeSourceReferenceChecker
     {
         foreach (var directory in directories)
         {
-            if (!string.IsNullOrWhiteSpace(reference.RelativePath))
+            // Both parts are untrusted file content: only a simple folder name and a safe relative path are accepted,
+            // and the folder must resolve inside the search directory (same rules as the project file).
+            var full = Path.GetFullPath(directory);
+            if (SessionRelativePath.TryNormalize(reference.RelativePath, out var rel))
             {
-                var viaRelative = Path.GetFullPath(Path.Combine(directory, reference.RelativePath.Replace('\\', Path.DirectorySeparatorChar).Replace('/', Path.DirectorySeparatorChar)));
-                if (Directory.Exists(viaRelative)) return viaRelative.TrimEnd(Path.DirectorySeparatorChar);
+                var viaRelative = Path.GetFullPath(Path.Combine(full, rel.Replace('/', Path.DirectorySeparatorChar)));
+                if (IsInside(full, viaRelative) && Directory.Exists(viaRelative)) return viaRelative.TrimEnd(Path.DirectorySeparatorChar);
             }
-            var byName = Path.Combine(directory, reference.FileName);
-            if (Directory.Exists(byName)) return byName;
+            if (IsSimpleFolderName(reference.FileName))
+            {
+                var byName = Path.GetFullPath(Path.Combine(full, reference.FileName));
+                if (IsInside(full, byName) && Directory.Exists(byName)) return byName;
+            }
         }
         // An already open session of the same id whose folder has the saved name.
         foreach (var known in knownPaths)
@@ -243,6 +249,18 @@ public static class NativeSourceReferenceChecker
                 return knownRoot;
         return null;
     }
+
+    private static bool IsInside(string directory, string candidate)
+    {
+        var rel = Path.GetRelativePath(directory, candidate);
+        return rel != ".." && !rel.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) &&
+               !rel.StartsWith("../", StringComparison.Ordinal) && !Path.IsPathRooted(rel);
+    }
+
+    /// <summary>True for a single folder name: no separators, not "." or "..", not drive-qualified.</summary>
+    internal static bool IsSimpleFolderName(string? name) =>
+        !string.IsNullOrWhiteSpace(name) && name is not ("." or "..") &&
+        name.IndexOfAny(['/', '\\', ':', '\0']) < 0 && !name.Any(char.IsControl);
 
     private static string? Locate(NativeFileReference reference, string[] directories, string[] known)
     {
@@ -342,7 +360,8 @@ internal static class NativeAnalysisExtrasValidator
     {
         if (source.Kind != NativeSourceReferenceChecker.KindTrace || !Text(source.FileName) || source.Length < 0 ||
             source.Sha256 is not null || !Text(source.SessionId) ||
-            (source.RelativePath is not null && !Text(source.RelativePath)) ||
+            !NativeSourceReferenceChecker.IsSimpleFolderName(source.FileName) ||
+            (source.RelativePath is not null && (!Text(source.RelativePath) || !SessionRelativePath.TryNormalize(source.RelativePath, out _))) ||
             source.SessionFiles is not { Count: > 0 and <= MaxSessionFiles } files)
             return false;
         var seen = new HashSet<string>(StringComparer.Ordinal);
