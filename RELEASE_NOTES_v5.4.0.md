@@ -16,6 +16,12 @@ Usability, diagnostics and logger-integration release. Draft: the version number
 - **Certainty badges** in the Trace UDS column (Confirmed, Probable, Hypothetical) with the reason in the tooltip.
 - Recognition of 29-bit diagnostic identifiers of any priority, and detection of extended and mixed ISO-TP addressing per identifier.
 
+- **Events & Diagnostics** workspace (advanced views): vehicle events timeline with filters and jump-to-frame (also reachable from the plot event strip), DTC stories, ECU identity cards, flash transfers, SecurityAccess timeline (never shows seeds or keys) and ECU state lanes, and a conformance report (UDS, ISO-TP, declared-versus-observed) with grouping, filters, catalog selector and CSV export.
+- **Event settings** dialog for bus-error, network management, power-state and signal level rules; applying re-runs the event detection and marks the project as changed.
+- **Compare traces** now also reports diagnostic differences (conversations, DTCs, negative responses) in the Regression tab.
+- **Next steps** suggests the conformance report, DTC stories and the events timeline when the trace has something to show.
+- **Export for AI**: masked VINs use a bullet character, so the Markdown table no longer shows escaped asterisks.
+
 ## Plot and trace
 
 - **Event strip** above the signals plot: diagnostic requests and responses, negative responses, DTCs, bus error frames, traffic gaps and bookmarks, grouped when close together, with type filters and click-to-navigate.

@@ -455,6 +455,20 @@ Column visibility, order and width are saved with the local application settings
 Use **Export layout** and **Import** to move theme, active view and table column layouts
 between workstations or portable folders.
 
+### Events & Diagnostics workspace
+
+An advanced view (turn on **Show advanced views**) that gathers what the trace and its diagnostic conversations say about the vehicle. A row of tabs switches between five panes; nothing shifts when you change tab.
+
+- **Events**: every vehicle event in one grid (time, category, detector, severity, ECU/source, description) with category and severity filters and a search box. Double-click a row, or press **Open frame**, to jump to its first frame in the Trace. Clicking an event in the plot event strip selects the same event here.
+- **DTC stories**: one row per DTC with its occurrences and status transitions, in time order. The detail text lists each transition.
+- **ECU identity**: one card per ECU (VIN, part and software numbers, calibration identifiers...) built from the recorded identification reads. **Mask VINs** is on by default.
+- **Flash, security and state**: transfer sessions (blocks, throughput, outcome), the SecurityAccess timeline and the ECU state lanes (session and security level over time). Seeds and keys are never shown; only their lengths and the outcome are listed.
+- **Conformance**: UDS, ISO-TP and declared-versus-observed findings in one grid grouped by rule, with a severity filter, a source filter, a search box and a catalog selector (it lists the catalogs you already loaded). The detail text shows the caveat of the rule and the first frames involved. **Export CSV...** saves the filtered list.
+
+**Event settings...** (top right of the workspace) edits the thresholds the event detectors use: bus-error bursts, error-passive and bus-off levels, network management frames, the power-state silence, and signal level rules (name, signal key, threshold, direction, hysteresis, minimum duration, severity). Invalid values are listed in red and keep **Apply** disabled. Applying re-runs the event detection on the loaded trace and marks the project as changed.
+
+When two traces are compared (Statistics, Regression), the diagnostic differences between them (new, lost or changed conversations, DTCs and negative responses) are added to the regression findings.
+
 ### Analysis tools (Trace page)
 
 The **Analysis tools** expander on the Trace page is collapsed by default; open it to show the
