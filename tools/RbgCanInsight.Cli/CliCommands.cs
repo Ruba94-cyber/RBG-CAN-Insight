@@ -40,6 +40,7 @@ public static partial class CliCommands
           report signal-stats <trace> <dbc> <out.csv> --signal Message.Signal   statistics, histogram, spectrum of one signal
           check-dbc <dbc> [--out report.csv] [--fail-on error|warning|review]   DBC consistency check (DBC-0xx rules); exit 1 when a finding at or above the level exists (default error)
           check-cdd <cdd|odx|pdx> [--out report.csv] [--fail-on error|warning|review]   catalog consistency check (CAT-0xx rules), same exit codes
+          diag-check <trace> --catalog <cdd|odx|pdx> [--catalog ...] [--csv report.csv] [--fail-on error|warning|review]   check the UDS traffic against the CDD/ODX specification (SPC-0xx rules); exit 1 when a finding at or above the level exists (default warning)
           compare <a> <b> [--out report.csv]         compare two DBCs or two CDD/ODX/PDX descriptions (same kind); exit 1 when they differ
           export-odx <cdd|odx|pdx> <out.odx> [--ecu <name>]   write the catalog as ODX 2.2 and structurally validate it; exit 1 on problems
           import-vector <in> [--out project.rbgproj] [--report summary.json]   non-destructively import Vector snapshot/XVP/sysvar/CFG folder metadata
@@ -75,6 +76,7 @@ public static partial class CliCommands
                 case "report": code = await ReportAsync(rest, stdout, ct); break;
                 case "check-dbc": code = await CheckDbcAsync(rest, stdout, ct); break;
                 case "check-cdd": code = await CheckCddAsync(rest, stdout, ct); break;
+                case "diag-check": code = await DiagCheckAsync(rest, stdout, ct); break;
                 case "compare": code = await CompareAsync(rest, stdout, ct); break;
                 case "export-odx": code = await ExportOdxAsync(rest, stdout, ct); break;
                 case "import-vector": code = await ImportVectorAsync(rest, stdout, ct); break;

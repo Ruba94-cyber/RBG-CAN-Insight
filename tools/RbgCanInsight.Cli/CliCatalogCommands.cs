@@ -58,6 +58,27 @@ public static partial class CliCommands
         return failing == 0 ? 0 : 1;
     }
 
+    private static async Task<int> DiagCheckAsync(string[] a, TextWriter o, CancellationToken ct)
+    {
+        var (pos, opts) = Parse(a, 1, 1, ["--catalog", "--csv", "--fail-on"], multi: ["--catalog"]);
+        var failOn = opts.ContainsKey("--fail-on") ? ParseFailOn(opts) : 1; // specification findings are warnings: fail on them by default
+        if (!opts.TryGetValue("--catalog", out var catalogPaths))
+            throw new UsageException("diag-check needs at least one --catalog <cdd|odx|pdx>.");
+        var catalogs = catalogPaths.SelectMany(LoadCatalogs).ToArray();
+        var frames = await LoadAsync(pos[0], ct);
+        var transactions = UdsTransactionAnalyzer.Analyze(frames, catalogs, null, ct);
+        var report = SpecConformanceChecker.Check(transactions, catalogs, ct);
+        if (opts.TryGetValue("--csv", out var csvPath))
+            await File.WriteAllTextAsync(csvPath[0], report.ToCsv(), new UTF8Encoding(true), ct);
+        var failing = report.Findings.Count(f => SeverityRank(f.Severity == DiagnosticTimingSeverity.Information ? "Info" : f.Severity.ToString()) <= failOn);
+        var errors = report.Findings.Count(f => f.Severity == DiagnosticTimingSeverity.Error);
+        var warnings = report.Findings.Count(f => f.Severity == DiagnosticTimingSeverity.Warning);
+        var infos = report.Findings.Count - errors - warnings;
+        await o.WriteLineAsync(string.Create(CultureInfo.InvariantCulture,
+            $"diag-check: {(failing == 0 ? "PASS" : "FAIL")} {Path.GetFileName(pos[0])}: {report.Findings.Count} finding(s) ({errors} error(s), {warnings} warning(s), {infos} info), {report.TransactionsEvaluated} of {report.TransactionsAnalyzed} UDS transaction(s) evaluated against {catalogs.Length} catalog(s), {report.NotEvaluated.Count} check(s) not evaluated."));
+        return failing == 0 ? 0 : 1;
+    }
+
     private static IReadOnlyList<DidCatalog> LoadCatalogs(string path)
     {
         if (!File.Exists(path)) throw new FileNotFoundException($"File not found: {Path.GetFileName(path)}");
