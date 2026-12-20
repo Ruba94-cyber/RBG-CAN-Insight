@@ -1949,6 +1949,7 @@
             <RowDefinition Height="*" />
           </Grid.RowDefinitions>
           <Border Grid.Row="0" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="8" ClipToBounds="True">
+            <Grid>
             <controls:SignalPlotControl x:Name="Plot"
                                         AutomationProperties.AutomationId="signals.chart"
                                         AutomationProperties.Name="Observed CAN signal plot"
@@ -1964,6 +1965,27 @@
                                         LinearInterpolation="{Binding Signals.LinearInterpolation}"
                                         ShowInlineLegend="{Binding Signals.ShowInlineLegend}"
                                         MarkerTimestamps="{Binding Trace.MarkedTimestamps}" />
+            <!-- Overlay in the corner (no layout row): opens the symbol legend without resizing the plot. -->
+            <Button x:Name="PlotLegendHelpButton" Content="?" Width="22" Height="22" Padding="0"
+                    HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,6,8,0"
+                    Click="OnPlotLegendHelpClick"
+                    AutomationProperties.AutomationId="signals.legendHelp"
+                    AutomationProperties.Name="Plot symbol legend"
+                    ToolTip="What do the symbols on the plot mean?">
+              <Button.Style>
+                <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                  <Setter Property="AutomationProperties.ItemStatus" Value="legend:closed" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsOpen, ElementName=PlotLegendPopupHost}" Value="True">
+                      <Setter Property="AutomationProperties.ItemStatus" Value="legend:open" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </Button.Style>
+            </Button>
+            <controls:PlotLegendPopup x:Name="PlotLegendPopupHost" PlacementTarget="{Binding ElementName=PlotLegendHelpButton}"
+                                      Closed="OnPlotLegendPopupClosed" />
+            </Grid>
           </Border>
         </Grid>
 

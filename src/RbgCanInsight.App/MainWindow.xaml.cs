@@ -1288,6 +1288,20 @@ public partial class MainWindow : Window
     /// controls look like they only affect the mini-plots below.</summary>
     private void OnPlotWindowControlClick(object sender, RoutedEventArgs e) => Plot.SetViewRange(-1, -1);
 
+    private long _plotLegendClosedAtTick;
+
+    // A click on "?" while the legend is open first closes it (outside click); without this guard the same
+    // click would immediately reopen it.
+    private void OnPlotLegendHelpClick(object sender, RoutedEventArgs e)
+    {
+        if (Environment.TickCount64 - _plotLegendClosedAtTick < 250)
+            return;
+        PlotLegendPopupHost.IsOpen = !PlotLegendPopupHost.IsOpen;
+    }
+
+    private void OnPlotLegendPopupClosed(object? sender, EventArgs e) =>
+        _plotLegendClosedAtTick = Environment.TickCount64;
+
     private void OnSignalsTimelineDragStarted(object sender, DragStartedEventArgs e) => Plot.SetViewRange(-1, -1);
 
     private void OnSignalsTimelinePreviewMouseDown(object sender, MouseButtonEventArgs e) => Plot.SetViewRange(-1, -1);
