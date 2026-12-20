@@ -1412,7 +1412,8 @@ public sealed class SignalPlotControl : FrameworkElement
         {
             _measure1Ns = -1;
             _measure2Ns = -1;
-            ResetZoom();
+            // Only a host that subscribes (the main Signals plot) turns a double-click into "fit"; Quick Plot and
+            // Investigation plots keep the plain clear-markers behaviour.
             FitRequested?.Invoke(this, EventArgs.Empty);
             InvalidateVisual();
             e.Handled = true;

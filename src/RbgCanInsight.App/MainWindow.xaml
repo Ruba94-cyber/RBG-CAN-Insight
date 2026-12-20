@@ -385,7 +385,7 @@
                         ToolTip="Observed CAN signals at left, shared source-backed time chart at right" />
                 <Button Content="Export for AI…" Style="{StaticResource ToolButton}"
                         Click="OnExportForAiClick" Margin="0,0,8,8"
-                        AutomationProperties.AutomationId="dashboard.exportForAi" IsEnabled="{Binding IsTraceLoaded}"
+                        AutomationProperties.AutomationId="dashboard.exportForAi" IsEnabled="{Binding CanExportForAi}"
                         ToolTip="Write a Markdown document describing the loaded trace, interpreted with the loaded DBC files, to attach to an AI chat. Review it before sharing." />
                 <Button Content="Discover related signal groups" Style="{StaticResource AccentButton}"
                         Click="OnDiscoverSignalGroupsClick" Margin="0,0,8,8"
@@ -1904,7 +1904,18 @@
                        VerticalAlignment="Center" Margin="0,0,4,0" />
             <TextBox Width="62" Text="{Binding Signals.PlotTimeWindowSeconds, UpdateSourceTrigger=LostFocus}"
                      Margin="0,0,8,0" AutomationProperties.AutomationId="signals.windowSeconds"
-                     AutomationProperties.Name="Plot time window in seconds" />
+                     AutomationProperties.Name="Plot time window in seconds"
+                     ToolTip="Visible time span of the plot in seconds. 0 = fit the whole trace (Fit)." />
+            <TextBlock Text="0 = Fit" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="-4,0,8,0"
+                       AutomationProperties.AutomationId="signals.windowFitHint">
+              <TextBlock.Visibility>
+                <Binding Path="Signals.PlotTimeWindowSeconds">
+                  <Binding.Converter>
+                    <common:FitWindowVisibilityConverter />
+                  </Binding.Converter>
+                </Binding>
+              </TextBlock.Visibility>
+            </TextBlock>
             <Button Content="Reset wheel zoom" Click="OnResetZoom" Margin="0,0,8,0"
                     ToolTip="Discard only the manual mouse-wheel zoom and follow the timeline/window controls again" />
           </StackPanel>

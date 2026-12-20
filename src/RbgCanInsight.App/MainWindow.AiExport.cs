@@ -28,21 +28,36 @@ public partial class MainWindow
         if (dialog.ShowDialog(this) != true)
             return;
 
+        var input = _viewModel.TryBeginAiExport();
+        if (input is null)
+        {
+            _viewModel.StatusText = "Finish the current trace import before exporting for AI.";
+            return;
+        }
+
+        var target = dialog.FileName;
+        var temp = target + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
         try
         {
             _viewModel.StatusText = "Writing AI context document…";
-            var input = _viewModel.CreateAiTraceContextInput();
-            var target = dialog.FileName;
+            // Build the whole document first, write it to a temporary file and move it into place, so a failure
+            // never leaves a partial export at the chosen path.
             await Task.Run(() =>
             {
-                using var stream = new FileStream(target, FileMode.Create, FileAccess.Write, FileShare.None);
-                AiTraceContextExport.Write(stream, input, new AiTraceContextOptions(IncludeRawFrameExcerpt: true));
+                var text = AiTraceContextExport.Build(input, new AiTraceContextOptions(IncludeRawFrameExcerpt: true));
+                File.WriteAllText(temp, text, new System.Text.UTF8Encoding(false));
+                File.Move(temp, target, overwrite: true);
             });
             _viewModel.StatusText = $"AI context written to {Path.GetFileName(target)}. It contains decoded trace data: review it before sharing with an external AI service.";
         }
         catch (Exception ex)
         {
             _viewModel.StatusText = $"Export for AI failed: {ex.Message}";
+        }
+        finally
+        {
+            try { if (File.Exists(temp)) File.Delete(temp); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            _viewModel.EndAiExport();
         }
     }
 }

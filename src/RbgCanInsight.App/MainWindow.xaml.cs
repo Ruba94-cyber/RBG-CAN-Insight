@@ -241,8 +241,11 @@ public partial class MainWindow : Window
         new ContextMenu { Items = { remove, showOnly }, PlacementTarget = target, IsOpen = true };
     }
 
-    private void OnMainPlotFitRequested(object? sender, EventArgs e) =>
+    private void OnMainPlotFitRequested(object? sender, EventArgs e)
+    {
+        Plot.ResetZoom();
         _viewModel.Signals.FitAllCommand.Execute(null);
+    }
 
     private void OnMainPlotZoomChanged(object? sender, EventArgs e)
     {

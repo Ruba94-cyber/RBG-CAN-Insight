@@ -542,7 +542,22 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private IReadOnlyList<TraceSessionSourceSummary> _traceSourceSummaries = [];
     private readonly Dictionary<string, string> _traceSourceLabels = new(StringComparer.OrdinalIgnoreCase);
     private string? _activeTraceWorkspacePath;
-    private bool _traceImportRunning;
+    private bool _traceImportRunningValue;
+    /// <summary>True while an import, removal, undo or AI export owns the loaded frames. Changing it refreshes the
+    /// commands that depend on it, so buttons never look enabled while a click would be ignored.</summary>
+    private bool _traceImportRunning
+    {
+        get => _traceImportRunningValue;
+        set
+        {
+            if (_traceImportRunningValue == value) return;
+            _traceImportRunningValue = value;
+            _removeAllTraceSourcesCommand?.RaiseCanExecuteChanged();
+            _removeTraceSourceCommand?.RaiseCanExecuteChanged();
+            _removeTraceSourcePathCommand?.RaiseCanExecuteChanged();
+            RaiseUndoStateChanged();
+        }
+    }
     // Bumped whenever a trace import/restore commits new frames. A source removal records the value after its
     // OWN reload, so its Undo stays valid until any later import changes the loaded data.
     private int _importGeneration;
@@ -2129,6 +2144,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     }
 
     public bool IsTraceLoaded => _frames.Count > 0;
+    public bool CanExportForAi => IsTraceLoaded && !IsAiExporting;
     public int FrameCount => _frames.Count;
     public IReadOnlyList<CanFrame> Frames => _framesSnapshot;
     /// <summary>The original physical logging source for the loaded frame
@@ -2535,7 +2551,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         {
             if (entry?.Path is null) return;
             await RemoveTraceSourcesAsync([entry.Path]);
-        });
+        }, _ => !_traceImportRunning);
 
     /// <summary>Removes the source with this workspace path (Dashboard list, context menus).</summary>
     public RelayCommand<string> RemoveTraceSourcePathCommand =>
@@ -2543,7 +2559,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         {
             if (TraceSourceListing.ResolveSource(_traceWorkspacePaths, path) is { } source)
                 await RemoveTraceSourcesAsync([source]);
-        });
+        }, _ => !_traceImportRunning);
 
     /// <summary>Removes every loaded source (undoable like any removal).</summary>
     public AsyncCommand RemoveAllTraceSourcesCommand =>
@@ -2635,12 +2651,34 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     /// workspace. Returns false when nothing was removed.</summary>
     public async Task<bool> RemoveTraceSourcesAsync(IReadOnlyList<string> paths)
     {
-        if (_traceImportRunning || paths.Count == 0) return false;
+        if (paths.Count == 0) return false;
+        if (_traceImportRunning)
+        {
+            StatusText = "Finish the current trace import first.";
+            return false;
+        }
+
+        try
+        {
+            return await RemoveTraceSourcesCoreAsync(paths);
+        }
+        catch (Exception exception)
+        {
+            FileLog.Error("RemoveTraceSources", exception);
+            _internalReload = false;
+            StatusText = $"Removing files failed: {exception.Message}";
+            return false;
+        }
+    }
+
+    private async Task<bool> RemoveTraceSourcesCoreAsync(IReadOnlyList<string> paths)
+    {
         var removed = TraceSourceRemoval.Removable(_traceWorkspacePaths, paths);
         if (removed.Count == 0) return false;
         var remaining = TraceSourceRemoval.Remaining(_traceWorkspacePaths, removed);
 
-        ReleaseUndoSnapshot(dismissNotice: false);
+        // A previous removal's notice (with its Undo button) must not outlive its snapshot, even if this one fails.
+        ReleaseUndoSnapshot(dismissNotice: true);
         var undo = new SourceRemovalUndo
         {
             Loaded = _loadedFrames,
@@ -4978,7 +5016,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         if (_loadedFrames is null || !string.Equals(_tracePath, path, StringComparison.OrdinalIgnoreCase)) return;
         if (_databases.Count > 0)
         {
-            RecordDbcMemory(); // the DBCs in use now belong to this folder from here on
+            // Only a folder without an entry adopts the DBCs in use; an existing entry is changed
+            // solely by explicit assign / remove / option changes, never by merely opening a trace.
+            if (DbcMemory.Lookup(DbcMemoryFolder).Count == 0) RecordDbcMemory();
             return;
         }
 
@@ -4988,14 +5028,37 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         if (resolution.Existing.Count > 0)
         {
             await LoadDbcAsync(resolution.Existing.Select(d => d.Path).ToArray());
-            foreach (var remembered in resolution.Existing)
+            // Restore the per-DBC options without one rebuild per property, then rebuild once.
+            var optionsChanged = false;
+            _restoringDbcOptions = true;
+            try
             {
-                var row = DbcDatabases.FirstOrDefault(r =>
-                    string.Equals(r.Path, remembered.Path, StringComparison.OrdinalIgnoreCase));
-                if (row is null) continue;
-                if (remembered.ChannelIndex > 0 && remembered.ChannelIndex < row.ChannelChoices.Count)
-                    row.ChannelIndex = remembered.ChannelIndex;
-                if (remembered.MatchByPgn) row.MatchByPgn = true;
+                foreach (var remembered in resolution.Existing)
+                {
+                    var row = DbcDatabases.FirstOrDefault(r =>
+                        string.Equals(r.Path, remembered.Path, StringComparison.OrdinalIgnoreCase));
+                    if (row is null) continue;
+                    if (remembered.ChannelIndex > 0 && remembered.ChannelIndex < row.ChannelChoices.Count)
+                    {
+                        row.ChannelIndex = remembered.ChannelIndex;
+                        optionsChanged = true;
+                    }
+                    if (remembered.MatchByPgn)
+                    {
+                        row.MatchByPgn = true;
+                        optionsChanged = true;
+                    }
+                }
+            }
+            finally
+            {
+                _restoringDbcOptions = false;
+            }
+
+            if (optionsChanged)
+            {
+                await RebuildAnalysisAsync();
+                RecordDbcMemory();
             }
         }
 
@@ -5019,6 +5082,31 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             state.ChannelIndex > 0 ? state.ChannelIndex - 1 : null);
     }
 
+    /// <summary>True while an "Export for AI" run holds the loaded frames; imports and removals are refused meanwhile.</summary>
+    public bool IsAiExporting { get; private set; }
+
+    /// <summary>Claims the loaded frames for an export (blocks imports/removals so the frame storage cannot be
+    /// disposed while it is read in the background). Pair every successful call with <see cref="EndAiExport"/>.</summary>
+    public AiTraceContextInput? TryBeginAiExport()
+    {
+        if (_traceImportRunning || _frames.Count == 0) return null;
+        var input = CreateAiTraceContextInput();
+        IsAiExporting = true;
+        _traceImportRunning = true;
+        OnPropertyChanged(nameof(IsAiExporting));
+        OnPropertyChanged(nameof(CanExportForAi));
+        return input;
+    }
+
+    public void EndAiExport()
+    {
+        if (!IsAiExporting) return;
+        IsAiExporting = false;
+        _traceImportRunning = false;
+        OnPropertyChanged(nameof(IsAiExporting));
+        OnPropertyChanged(nameof(CanExportForAi));
+    }
+
     /// <summary>Snapshot of the loaded trace and databases for the "Export for AI" document.
     /// File names only are passed on; the builder never receives full paths into its output.</summary>
     public AiTraceContextInput CreateAiTraceContextInput()
@@ -5029,16 +5117,24 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             (_traceWorkspacePaths.Count > 0 ? _traceWorkspacePaths.ToArray() : [CurrentTracePhysicalPath]);
         var channels = health?.Channels.Select(c => $"CAN {c.Channel + 1}").ToArray() ?? [];
         var problems = health?.IssueExamples.Select(i => $"{i.Code}: {i.Explanation}").ToArray() ?? [];
-        var sources = paths.Where(p => !string.IsNullOrWhiteSpace(p)).Select(path => new AiTraceSourceInfo(
-            System.IO.Path.GetFileName(path),
-            paths.Count == 1 ? health?.Format ?? "unknown" : System.IO.Path.GetExtension(path).TrimStart('.').ToUpperInvariant(),
-            paths.Count == 1 ? frames.Count : -1,
-            paths.Count == 1 && frames.Count > 0
-                ? (frames.Max(f => f.TimestampNanoseconds) - frames.Min(f => f.TimestampNanoseconds)) / 1e9 : null,
-            null,
-            paths.Count == 1 ? channels : null,
-            paths.Count == 1 ? health?.RejectedRecords ?? 0 : 0,
-            paths.Count == 1 ? problems : null)).ToList();
+        var multi = paths.Count > 1;
+        var sources = paths.Where(p => !string.IsNullOrWhiteSpace(p)).Select(path =>
+        {
+            var summary = multi
+                ? _traceSourceSummaries.FirstOrDefault(i => string.Equals(i.Path, path, StringComparison.OrdinalIgnoreCase))
+                : null;
+            if (multi)
+                return new AiTraceSourceInfo(
+                    System.IO.Path.GetFileName(path),
+                    summary?.Format ?? System.IO.Path.GetExtension(path).TrimStart('.').ToUpperInvariant(),
+                    summary?.Frames ?? -1, summary?.DurationSeconds, null,
+                    summary is { Channels: > 0 } ? [$"{summary.Channels} channel(s)"] : null, 0, null);
+            return new AiTraceSourceInfo(
+                System.IO.Path.GetFileName(path), health?.Format ?? "unknown", frames.Count,
+                frames.Count > 0
+                    ? (frames.Max(f => f.TimestampNanoseconds) - frames.Min(f => f.TimestampNanoseconds)) / 1e9 : null,
+                null, channels, health?.RejectedRecords ?? 0, problems);
+        }).ToList();
         var dbcs = _databases.Select(database => new AiDbcInfo(
             System.IO.Path.GetFileName(DbcDatabases.FirstOrDefault(r => r.Name == database.Name)?.Path ?? database.Name),
             database, OptionsFor(database))).ToList();
@@ -5239,6 +5335,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             Sequences.SetSource(timelines, frames);
 
             OnPropertyChanged(nameof(IsTraceLoaded));
+            OnPropertyChanged(nameof(CanExportForAi));
             OnPropertyChanged(nameof(FrameCount));
             OnPropertyChanged(nameof(TraceSummary));
             OnPropertyChanged(nameof(DbcSummary));
@@ -5654,6 +5751,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(DbcDetailScopeText));
     }
 
+    private bool _restoringDbcOptions;
+
     private void WireDbcRowOptions(DbcDatabaseRowViewModel row)
     {
         row.PropertyChanged += async (_, args) =>
@@ -5664,6 +5763,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             }
 
             _dbcOptions[row.Name] = new DbcOptionsState(row.MatchByPgn, row.ChannelIndex);
+            if (_restoringDbcOptions) return; // the restore path rebuilds once afterwards
             await RebuildAnalysisAsync();
             RecordDbcMemory();
         };

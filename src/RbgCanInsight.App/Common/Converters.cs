@@ -246,3 +246,14 @@ public sealed class StatusToBrushConverter : IValueConverter
         return brush;
     }
 }
+
+/// <summary>Visible only while the plot window value means "fit the whole trace" (0).</summary>
+public sealed class FitWindowVisibilityConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is double seconds && RbgCanInsight.Analysis.PlotWindowMath.IsFit(seconds)
+            ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}
