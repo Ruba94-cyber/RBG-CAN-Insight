@@ -5338,7 +5338,11 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             System.IO.Path.GetFileName(DbcDatabases.FirstOrDefault(r => r.Name == database.Name)?.Path ?? database.Name),
             database, OptionsFor(database))).ToList();
         var version = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "";
-        return new AiTraceContextInput(frames, sources, dbcs, "RBG CAN Insight", version, DateTime.UtcNow);
+        var catalogs = Mapping.Catalogs;
+        var seed = new AiDiagnosticsSeed(catalogs,
+            RbgCanInsight.Analysis.Events.VehicleEventServicesComposer.Compose(VehicleEventSettings, _databases.ToArray(), catalogs, _timelines));
+        return new AiTraceContextInput(frames, sources, dbcs, "RBG CAN Insight", version, DateTime.UtcNow,
+            DiagnosticsSeed: seed);
     }
 
     private DbcDecoder[] BuildDecoders() =>

@@ -6,6 +6,9 @@ namespace RbgCanInsight.App;
 
 public partial class MainWindow
 {
+    /// <summary>Largest size of one exported AI context file (UTF-8 bytes); a bigger document is split into parts.</summary>
+    private const long MaxAiExportPartBytes = 600_000;
+
     /// <summary>Writes a self-contained Markdown description of the loaded trace, already interpreted
     /// with the loaded DBC files, so the user can ask an AI assistant questions about the recording.</summary>
     private async void OnExportForAiClick(object sender, RoutedEventArgs e)
@@ -36,19 +39,17 @@ public partial class MainWindow
         }
 
         var target = dialog.FileName;
-        var temp = target + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
         try
         {
             _viewModel.StatusText = "Writing AI context document…";
-            // Build the whole document first, write it to a temporary file and move it into place, so a failure
-            // never leaves a partial export at the chosen path.
-            await Task.Run(() =>
-            {
-                var text = AiTraceContextExport.Build(input, new AiTraceContextOptions(IncludeRawFrameExcerpt: true));
-                File.WriteAllText(temp, text, new System.Text.UTF8Encoding(false));
-                File.Move(temp, target, overwrite: true);
-            });
-            _viewModel.StatusText = $"AI context written to {Path.GetFileName(target)}. It contains decoded trace data: review it before sharing with an external AI service.";
+            // Build the whole document first and stage every file under a temporary name before moving it into place,
+            // so a failure never leaves a partial export at the chosen path. A document that fits one part is written to
+            // the chosen file exactly as before; a larger one is split into <name>-part1.md, <name>-part2.md, ...
+            var written = await Task.Run(() => AiTraceContextExport.WriteParts(target, input,
+                new AiTraceContextOptions(IncludeRawFrameExcerpt: true, MaxBytesPerPart: MaxAiExportPartBytes)));
+            _viewModel.StatusText = written.Count == 1
+                ? $"AI context written to {Path.GetFileName(target)}. It contains decoded trace data: review it before sharing with an external AI service."
+                : $"AI context written as {written.Count} parts ({Path.GetFileName(written[0])} ... {Path.GetFileName(written[^1])}). It contains decoded trace data: review it before sharing with an external AI service.";
         }
         catch (Exception ex)
         {
@@ -56,7 +57,6 @@ public partial class MainWindow
         }
         finally
         {
-            try { if (File.Exists(temp)) File.Delete(temp); } catch (IOException) { } catch (UnauthorizedAccessException) { }
             _viewModel.EndAiExport();
         }
     }
