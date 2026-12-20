@@ -136,6 +136,9 @@ public static class LogSessionSource
             .OrderBy(split => split.OffsetNs).ThenBy(split => split.Index));
         var heap = new PriorityQueue<Split, (long Timestamp, int Index, long Order)>();
         var open = 0;
+        // Every split that has an open enumerator and is not yet exhausted, including the one currently
+        // dequeued for yielding (it is not in the heap then). All are disposed in finally.
+        var opened = new List<Split>();
 
         try
         {
@@ -150,6 +153,7 @@ public static class LogSessionSource
                     var split = pending.Dequeue();
                     split.Enumerator = OpenSplit(split.File, split.OffsetNs, provider, cancellationToken)
                         .GetAsyncEnumerator(cancellationToken);
+                    opened.Add(split);
                     open++;
                     report.MaxConcurrentSplits = Math.Max(report.MaxConcurrentSplits, open);
                     if (await Advance(split, report, errors, cancellationToken))
@@ -157,6 +161,7 @@ public static class LogSessionSource
                     else
                     {
                         open--;
+                        opened.Remove(split);
                         await split.Enumerator.DisposeAsync();
                     }
                 }
@@ -168,14 +173,18 @@ public static class LogSessionSource
                 else
                 {
                     open--;
+                    opened.Remove(next);
                     await next.Enumerator!.DisposeAsync();
                 }
             }
         }
         finally
         {
-            while (heap.TryDequeue(out var left, out _))
-                if (left.Enumerator is { } e) await e.DisposeAsync();
+            foreach (var left in opened)
+            {
+                try { if (left.Enumerator is { } e) await e.DisposeAsync(); }
+                catch { /* keep disposing the others */ }
+            }
         }
     }
 

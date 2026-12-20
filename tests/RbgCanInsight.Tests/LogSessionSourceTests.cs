@@ -94,6 +94,62 @@ public sealed class LogSessionSourceTests
         Assert.Throws<OverflowException>(() => CanFrameTime.Shifted(frame, 10));
     }
 
+    // ---- disposal of open splits ----
+
+    private static bool IsReleased(string path)
+    {
+        try { using var _ = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None); return true; }
+        catch (IOException) { return false; }
+    }
+
+    private static async Task<(string A, string B, LogSession Session)> OverlappingPair(TempLogFolder f)
+    {
+        var a = await f.Mf4Async(CanEdge("00000001"), At(0), (0, 1), (2 * Sec, 2), (4 * Sec, 3));
+        var b = await f.Mf4Async(CanEdge("00000002"), At(1), (0, 10), (2 * Sec, 11), (4 * Sec, 12));
+        return (a, b, await OnlySession(f));
+    }
+
+    [Fact]
+    public async Task BreakingOutEarlyReleasesEveryOpenSplit()
+    {
+        using var f = new TempLogFolder();
+        var (a, b, session) = await OverlappingPair(f);
+        await foreach (var _ in LogSessionSource.ReadAsync(session))
+            break;
+        Assert.True(IsReleased(a));
+        Assert.True(IsReleased(b));
+    }
+
+    [Fact]
+    public async Task AConsumerFailureReleasesEveryOpenSplit()
+    {
+        using var f = new TempLogFolder();
+        var (a, b, session) = await OverlappingPair(f);
+        await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+        {
+            var n = 0;
+            await foreach (var _ in LogSessionSource.ReadAsync(session))
+                if (++n == 2) throw new InvalidOperationException("consumer failed");
+        });
+        Assert.True(IsReleased(a));
+        Assert.True(IsReleased(b));
+    }
+
+    [Fact]
+    public async Task CancellationReleasesEveryOpenSplit()
+    {
+        using var f = new TempLogFolder();
+        var (a, b, session) = await OverlappingPair(f);
+        using var cts = new CancellationTokenSource();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+        {
+            await foreach (var _ in LogSessionSource.ReadAsync(session, cancellationToken: cts.Token))
+                cts.Cancel();
+        });
+        Assert.True(IsReleased(a));
+        Assert.True(IsReleased(b));
+    }
+
     // ---- absolute merge ----
 
     [Fact]
