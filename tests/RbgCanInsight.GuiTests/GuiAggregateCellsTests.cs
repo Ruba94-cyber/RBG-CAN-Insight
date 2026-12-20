@@ -37,6 +37,7 @@ public sealed class GuiAggregateCellsTests
         ui.Click("studio.saveSession");
         ui.ChooseFile(session);
         ui.AwaitStatus("Session saved:");
+        ui.AwaitFile(session);
         using var json = JsonDocument.Parse(File.ReadAllText(session));
         var tabs = json.RootElement.GetProperty("TraceNotebooks");
         var tab = tabs[0];
@@ -108,6 +109,7 @@ public sealed class GuiAggregateCellsTests
         ui.Click("studio.saveSession");
         ui.ChooseFile(session);
         ui.AwaitStatus("Session saved:");
+        ui.AwaitFile(session);
         using var document = JsonDocument.Parse(File.ReadAllText(session));
         Assert.Equal(2, document.RootElement.GetProperty("TraceNotebooks")[0]
             .GetProperty("Cells")[0].GetProperty("Kind").GetInt32());
@@ -134,7 +136,7 @@ public sealed class GuiAggregateCellsTests
         ui.Click("studio.aggregateExport");
         ui.ChooseFile(destination);
         ui.AwaitStatus("Exported");
-        Assert.True(File.Exists(destination));
+        ui.AwaitFile(destination);
         var csv = File.ReadAllText(destination);
         Assert.Contains("First merged frame (1-based)", csv);
         Assert.Contains("Truncated results", csv);

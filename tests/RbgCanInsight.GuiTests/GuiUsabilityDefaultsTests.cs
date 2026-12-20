@@ -70,7 +70,7 @@ public sealed class GuiUsabilityDefaultsTests
         ui.Click("utilities.saveAnalysisConfiguration");
         ui.ChooseFile(configPath);
         ui.AwaitStatus("Saved");
-        Assert.True(File.Exists(configPath));
+        ui.AwaitFile(configPath);
 
         ui.Navigate("nav.signals");
         ui.Fill("signals.windowSeconds", "0");

@@ -210,6 +210,13 @@ internal sealed class GuiSession : IDisposable
             return target is { IsOffscreen: false } ? target : null;
         }, "visible control " + id);
 
+    /// <summary>Scrolls an element into view when its scrollable container supports it (no-op otherwise).</summary>
+    public static void ScrollIntoView(AutomationElement element)
+    {
+        try { element.Patterns.ScrollItem.PatternOrDefault?.ScrollIntoView(); }
+        catch (Exception) { /* not scrollable or already visible */ }
+    }
+
     public void Navigate(string id) => Visible(id).Press();
     public void Click(string id) => Visible(id).Press();
     public void ShowInvestigationAdvanced()
@@ -301,7 +308,7 @@ internal sealed class GuiSession : IDisposable
             return match.Handle == IntPtr.Zero ? null : (object)match.Handle;
         }, "message box " + titleContains);
         var button = GetDlgItem((IntPtr)handle, buttonId);
-        SendMessage(button, 0x00F5 /*BM_CLICK*/, IntPtr.Zero, IntPtr.Zero);
+        SendTimeout(button, 0x00F5 /*BM_CLICK*/, IntPtr.Zero, IntPtr.Zero);
         Until(() => IsWindowOpen(titleContains) ? null : "closed", "message box closed");
     }
 
@@ -344,25 +351,110 @@ internal sealed class GuiSession : IDisposable
         ChooseFile(string.Join(" ", absolutePaths.Select(path => "\"" + path + "\"")));
     }
 
+    /// <summary>Human-readable record of the last native file dialog interaction (title, typed and read-back
+    /// filename, overwrite prompt, close state). Included in every file-related timeout message.</summary>
+    public string LastDialogReport { get; private set; } = "no file dialog used yet";
+
     public void ChooseFile(string absolutePath)
     {
         var hwnd = Until(() => { var h = FindFileDialogHandle(); return h == IntPtr.Zero ? null : (object)h; },
             "native Open/Save file dialog");
         var handle = (IntPtr)hwnd;
+        var title = new System.Text.StringBuilder(256);
+        GetWindowText(handle, title, title.Capacity);
+        var report = new System.Text.StringBuilder("dialog '" + title + "' typed '" + absolutePath + "'");
+        LastDialogReport = report.ToString();
         // Win32 common dialog: filename box id 0x47C (1148), OK button IDOK (1).
-        // Plain window messages are instant and independent of keyboard focus
-        // and of the (very large, slow) UIA tree of the file list.
+        // Plain window messages are independent of keyboard focus and of the (very large, slow) UIA tree of the
+        // file list. Every message is bounded (SendMessageTimeout) so a wedged dialog fails fast instead of
+        // blocking the test thread forever.
         var combo = GetDlgItem(handle, 1148);
         var edit = combo != IntPtr.Zero ? FindDescendantEdit(combo) : IntPtr.Zero;
         if (edit == IntPtr.Zero) edit = GetDlgItem(handle, 1001);
         if (edit == IntPtr.Zero) edit = FindDescendantEdit(handle);
         if (edit == IntPtr.Zero)
-            throw new InvalidOperationException("File dialog filename box not found.");
-        SendMessageText(edit, 0x000C /*WM_SETTEXT*/, IntPtr.Zero, absolutePath);
-        SendMessage(GetDlgItem(handle, 1), 0x00F5 /*BM_CLICK*/, IntPtr.Zero, IntPtr.Zero);
-        Until(() => IsWindow(handle) && FindFileDialogHandle() == handle ? null : "closed",
-            "file picker accepted " + Path.GetFileName(absolutePath), 35);
+            throw new InvalidOperationException("File dialog filename box not found. " + LastDialogReport);
+
+        // The filename box can be re-initialised by the dialog right after it appears (default name, folder
+        // change). Set the text, read it back and retry until the box really holds the full path.
+        var readBack = "";
+        for (var attempt = 0; attempt < 20; attempt++)
+        {
+            SendTimeoutText(edit, 0x000C /*WM_SETTEXT*/, absolutePath);
+            readBack = ReadWindowText(edit);
+            if (string.Equals(readBack, absolutePath, StringComparison.Ordinal)) break;
+            Thread.Sleep(150);
+        }
+        report.Append("; read back '").Append(readBack).Append('\'');
+        LastDialogReport = report.ToString();
+        if (!string.Equals(readBack, absolutePath, StringComparison.Ordinal))
+            throw new InvalidOperationException("File dialog did not keep the typed path. " + LastDialogReport);
+
+        var ok = GetDlgItem(handle, 1);
+        if (ok == IntPtr.Zero)
+            throw new InvalidOperationException("File dialog OK button not found. " + LastDialogReport);
+        if (!SendTimeout(ok, 0x00F5 /*BM_CLICK*/, IntPtr.Zero, IntPtr.Zero))
+            report.Append("; OK click timed out (dialog busy)");
+
+        var overwriteAnswered = false;
+        var closeWatch = Stopwatch.StartNew();
+        while (closeWatch.Elapsed < TimeSpan.FromSeconds(35))
+        {
+            if (!IsWindow(handle) || FindFileDialogHandle() != handle) break;
+            // Overwrite confirmation ("Confirm Save As"): accept it so saving to an existing path works.
+            var confirm = ProcessWindows().FirstOrDefault(w => w.Class == "#32770" && w.Handle != handle &&
+                (w.Title.Contains("Confirm", StringComparison.OrdinalIgnoreCase) ||
+                 w.Title.Contains("Replace", StringComparison.OrdinalIgnoreCase)));
+            if (confirm.Handle != IntPtr.Zero)
+            {
+                var yes = GetDlgItem(confirm.Handle, 6 /*IDYES*/);
+                SendTimeout(yes != IntPtr.Zero ? yes : GetDlgItem(confirm.Handle, 1), 0x00F5, IntPtr.Zero, IntPtr.Zero);
+                overwriteAnswered = true;
+            }
+            Thread.Sleep(100);
+        }
+        if (overwriteAnswered) report.Append("; overwrite confirmation accepted");
+        var closed = !IsWindow(handle) || FindFileDialogHandle() != handle;
+        report.Append(closed ? "; dialog closed" : "; dialog STILL OPEN after 35s");
+        LastDialogReport = report.ToString();
+        if (!closed)
+            throw new TimeoutException("FlaUI timed out: file picker accepted " + Path.GetFileName(absolutePath) +
+                " (" + LastDialogReport + ")");
     }
+
+    /// <summary>Bounded wait for a file written by the app after a Save dialog; the failure message carries the
+    /// last dialog state and the app status so a "reported success but no file" case is diagnosable.</summary>
+    public void AwaitFile(string path, int timeoutSeconds = 35, long minimumBytes = 1) =>
+        Until(() => File.Exists(path) && new FileInfo(path).Length >= minimumBytes ? "written" : null,
+            "file " + path, timeoutSeconds,
+            () => "status: " + Status + "; " + LastDialogReport + "; folder exists: " +
+                  Directory.Exists(Path.GetDirectoryName(path)) + "; folder files: " +
+                  string.Join(",", Directory.Exists(Path.GetDirectoryName(path))
+                      ? Directory.GetFiles(Path.GetDirectoryName(path)!).Select(Path.GetFileName).Take(30)
+                      : Array.Empty<string?>()));
+
+    private static bool SendTimeout(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam) =>
+        SendMessageTimeout(hwnd, msg, wParam, lParam, 0x0002 /*SMTO_ABORTIFHUNG*/, 5000, out _) != IntPtr.Zero;
+
+    private static void SendTimeoutText(IntPtr hwnd, int msg, string text) =>
+        SendMessageTimeoutText(hwnd, msg, IntPtr.Zero, text, 0x0002, 5000, out _);
+
+    private static string ReadWindowText(IntPtr hwnd)
+    {
+        var buffer = new System.Text.StringBuilder(2048);
+        return SendMessageTimeoutBuffer(hwnd, 0x000D /*WM_GETTEXT*/, (IntPtr)buffer.Capacity, buffer, 0x0002, 5000, out _)
+            == IntPtr.Zero ? "" : buffer.ToString();
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW", SetLastError = true)]
+    private static extern IntPtr SendMessageTimeout(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam,
+        uint flags, uint timeoutMs, out IntPtr result);
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr SendMessageTimeoutText(IntPtr hwnd, int msg, IntPtr wParam, string lParam,
+        uint flags, uint timeoutMs, out IntPtr result);
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+    private static extern IntPtr SendMessageTimeoutBuffer(IntPtr hwnd, int msg, IntPtr wParam,
+        System.Text.StringBuilder lParam, uint flags, uint timeoutMs, out IntPtr result);
 
     /// <summary>Finds an open Win32 common dialog (#32770) belonging to the app process.</summary>
     private IntPtr FindFileDialogHandle()
@@ -397,16 +489,12 @@ internal sealed class GuiSession : IDisposable
     private static extern bool SetDlgItemText(IntPtr dlg, int id, string text);
     [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
     private static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string? cls, string? title);
-    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SendMessageW", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
-    private static extern IntPtr SendMessageText(IntPtr hwnd, int msg, IntPtr wParam, string lParam);
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern IntPtr GetDlgItem(IntPtr dlg, int id);
-    [System.Runtime.InteropServices.DllImport("user32.dll")]
-    private static extern IntPtr SendMessage(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam);
 
     public void AwaitExport(string destination) =>
         Until(() => File.Exists(destination) && new FileInfo(destination).Length > 512
-            ? "exported" : null, "export " + destination, 35);
+            ? "exported" : null, "export " + destination, 35, () => "status: " + Status + "; " + LastDialogReport);
 
     public void Dispose()
     {

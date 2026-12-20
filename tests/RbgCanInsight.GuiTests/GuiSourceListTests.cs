@@ -36,11 +36,15 @@ public sealed class GuiSourceListTests
         using var ui = new GuiSession();
         LoadFiles(ui, 2);
         ui.Navigate("nav.dashboard");
-        var before = ui.Visible("dashboard.removeAll").BoundingRectangle.Top;
+        var card = ui.Visible("dashboard.sourcesCard");
+        GuiSession.ScrollIntoView(card);
+        // Measured relative to the card, never in absolute screen coordinates: the page may be scrolled.
+        double Offset() => ui.Visible("dashboard.removeAll").BoundingRectangle.Top - ui.Visible("dashboard.sourcesCard").BoundingRectangle.Top;
+        var before = Offset();
         ui.Click("dashboard.removeAll");
         ui.AwaitStatus("Removed 2 files");
         ui.Until(() => SourceRows(ui).Length == 0 ? "empty" : null, "list emptied");
-        Assert.Equal(before, ui.Visible("dashboard.removeAll").BoundingRectangle.Top);
+        Assert.Equal(before, Offset());
         Assert.False(ui.Visible("dashboard.removeAll").IsEnabled);
 
         ui.Click("notice.action");
@@ -54,7 +58,9 @@ public sealed class GuiSourceListTests
         using var ui = new GuiSession();
         LoadFiles(ui, 2);
         ui.Navigate("nav.dashboard");
-        SourceRows(ui)[1].RightClick();
+        var row = SourceRow(ui, 1);
+        GuiSession.ScrollIntoView(row);
+        row.RightClick();
         ui.Visible("source.menuShowOnly").Patterns.Invoke.Pattern.Invoke();
         ui.AwaitStatus("Trace rows focused on");
         ui.Navigate("nav.trace");
@@ -67,7 +73,9 @@ public sealed class GuiSourceListTests
         using var ui = new GuiSession();
         LoadFiles(ui, 2);
         ui.Navigate("nav.dashboard");
-        SourceRows(ui)[0].RightClick();
+        var row = SourceRow(ui, 0);
+        GuiSession.ScrollIntoView(row);
+        row.RightClick();
         ui.Visible("source.menuRemove").Patterns.Invoke.Pattern.Invoke();
         ui.AwaitStatus("Removed 1 file");
         ui.Until(() => SourceRows(ui).Length == 1 ? "one left" : null, "list shrinks");
@@ -87,8 +95,14 @@ public sealed class GuiSourceListTests
         ui.AwaitStatus("Removed 1 file");
     }
 
+    /// <summary>The rows are ListBoxItems (real UIA peers) of the "dashboard.sources" list; they are not filtered by
+    /// on-screen position because the list scrolls inside its card.</summary>
     private static AutomationElement[] SourceRows(GuiSession ui) =>
         ui.Visible("dashboard.sources").FindAllDescendants(cf => cf.ByAutomationId("dashboard.sourceRow"));
+
+    private static AutomationElement SourceRow(GuiSession ui, int index) =>
+        ui.Until(() => SourceRows(ui) is { } rows && rows.Length > index ? rows[index] : null,
+            "dashboard source row " + index);
 
     private static void LoadFiles(GuiSession ui, int count)
     {

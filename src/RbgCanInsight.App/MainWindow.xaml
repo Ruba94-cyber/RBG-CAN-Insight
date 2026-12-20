@@ -314,15 +314,31 @@
                 <TextBlock Text="No files loaded. Use Open trace… to add one." Style="{StaticResource MutedText}"
                            VerticalAlignment="Center" HorizontalAlignment="Center"
                            Visibility="{Binding HasDashboardSources, Converter={StaticResource VisibleWhenFalse}}" />
-                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                  <ItemsControl ItemsSource="{Binding DashboardSources}" AutomationProperties.AutomationId="dashboard.sources">
-                    <ItemsControl.ItemTemplate>
+                <ListBox ItemsSource="{Binding DashboardSources}" AutomationProperties.AutomationId="dashboard.sources"
+                         BorderThickness="0" Background="Transparent" Padding="0"
+                         SelectionMode="Single" HorizontalContentAlignment="Stretch"
+                         ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListBox.ItemContainerStyle>
+                      <Style TargetType="ListBoxItem">
+                        <Setter Property="Padding" Value="0" />
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                        <Setter Property="AutomationProperties.AutomationId" Value="dashboard.sourceRow" />
+                        <Setter Property="AutomationProperties.Name" Value="{Binding Description}" />
+                        <Setter Property="Template">
+                          <Setter.Value>
+                            <ControlTemplate TargetType="ListBoxItem">
+                              <ContentPresenter />
+                            </ControlTemplate>
+                          </Setter.Value>
+                        </Setter>
+                      </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBox.ItemTemplate>
                       <DataTemplate DataType="{x:Type analysis:TraceSourceListItem}">
                         <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="4,3"
                                 Background="Transparent"
                                 Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=Window}}"
-                                AutomationProperties.AutomationId="dashboard.sourceRow"
-                                AutomationProperties.Name="{Binding Description}">
+                                >
                           <Border.ContextMenu>
                             <ContextMenu>
                           <MenuItem Header="Remove this file" AutomationProperties.AutomationId="source.menuRemove"
@@ -345,9 +361,8 @@
                           </DockPanel>
                         </Border>
                       </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                  </ItemsControl>
-                </ScrollViewer>
+                    </ListBox.ItemTemplate>
+                </ListBox>
               </Grid>
             </StackPanel>
           </Border>

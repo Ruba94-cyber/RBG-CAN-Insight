@@ -69,7 +69,7 @@ public sealed class GuiDbcMemoryTests
         ui.Click("project.save");
         ui.ChooseFile(proj);
         ui.AnswerMessageBox("Project saved", 2);
-        Assert.True(File.Exists(proj));
+        ui.AwaitFile(proj);
 
         ui.Reopen();
         ui.Click("project.open");

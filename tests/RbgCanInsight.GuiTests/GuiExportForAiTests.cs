@@ -24,7 +24,7 @@ public sealed class GuiExportForAiTests
         ui.ChooseFile(destination);
         ui.AwaitStatus("AI context written");
 
-        Assert.True(File.Exists(destination));
+        ui.AwaitFile(destination);
         var text = File.ReadAllText(destination);
         Assert.Contains("## Signals", text);
         Assert.Contains("EngCoolantTemp", text);
