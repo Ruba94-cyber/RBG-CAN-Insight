@@ -869,6 +869,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             case NextStepActions.OpenUds:
                 Uds.SelectedViewIndex = 0; // Conversations
                 SelectedNavIndex = NavigationProfile.UdsIndex;
+                AnnounceRevealedView();
                 break;
             case NextStepActions.OpenErrors:
                 Trace.QuickAnalysisCommand.Execute("errors");
@@ -5204,7 +5205,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     {
         if (_traceImportHealth is null) return;
         var warnings = SessionImportNotices.Build(_traceSourceSummaries, _traceImportHealth);
-        if (SessionImportNotices.Summarize(warnings) is { } text) Notice.Show(text);
+        if (SessionImportNotices.Summarize(warnings) is { } text) Notice.Show(text, important: true);
     }
 
     private async Task ApplyRememberedDbcAsync()
