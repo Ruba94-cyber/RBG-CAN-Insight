@@ -8,33 +8,55 @@ namespace RbgCanInsight.Diagnostics;
 public static class IsoTpAddressingDetector
 {
     private const int MinimumPrefixedFrames = 2;
+    // The prefixed reading must also explain at least this share of the identifier's frames.
+    private const double MinimumPrefixedShare = 0.5;
+    // An identifier that only ever repeats one identical payload this many times is a cyclic data frame, not a tester.
+    private const int StaticPayloadFrames = 8;
+
+    private sealed class Tally
+    {
+        public int Plain, Prefixed, Total;
+        public CanFrame First;
+        public bool Varies;
+    }
 
     public static IReadOnlyDictionary<(int Channel, uint Identifier, bool Extended), int> DetectPrefixes(
         IReadOnlyList<CanFrame> frames)
     {
         ArgumentNullException.ThrowIfNull(frames);
-        var scores = new Dictionary<(int, uint, bool), (int Plain, int Prefixed)>();
+        var scores = new Dictionary<(int, uint, bool), Tally>();
         for (var i = 0; i < frames.Count; i++)
         {
             var frame = frames[i];
             if (frame.IsError || frame.Flags.HasFlag(CanFrameFlags.Remote) || frame.DataLength < 3)
                 continue;
-            var plain = LooksLikeFirstOrSingle(frame, 0);
-            var prefixed = LooksLikeFirstOrSingle(frame, 1);
-            if (!plain && !prefixed)
-                continue;
             var key = (frame.Channel, frame.Identifier, frame.IsExtended);
-            scores.TryGetValue(key, out var score);
-            scores[key] = (score.Plain + (plain ? 1 : 0), score.Prefixed + (prefixed ? 1 : 0));
+            if (!scores.TryGetValue(key, out var tally))
+                scores[key] = tally = new Tally { First = frame };
+            tally.Total++;
+            if (!tally.Varies && !SamePayload(tally.First, frame))
+                tally.Varies = true;
+            if (LooksLikeFirstOrSingle(frame, 0)) tally.Plain++;
+            if (LooksLikeFirstOrSingle(frame, 1)) tally.Prefixed++;
         }
 
         var result = new Dictionary<(int Channel, uint Identifier, bool Extended), int>();
         foreach (var (key, score) in scores)
         {
-            if (score.Prefixed >= MinimumPrefixedFrames && score.Prefixed > 2 * score.Plain)
-                result[key] = 1;
+            if (score.Prefixed < MinimumPrefixedFrames || score.Prefixed <= 2 * score.Plain) continue;
+            if (score.Prefixed < MinimumPrefixedShare * score.Total) continue;
+            if (!score.Varies && score.Total >= StaticPayloadFrames) continue;
+            result[key] = 1;
         }
         return result;
+    }
+
+    private static bool SamePayload(CanFrame a, CanFrame b)
+    {
+        if (a.DataLength != b.DataLength) return false;
+        for (var i = 0; i < a.DataLength; i++)
+            if (a.GetByte(i) != b.GetByte(i)) return false;
+        return true;
     }
 
     /// <summary>True when the bytes starting at <paramref name="offset"/> form a valid ISO-TP

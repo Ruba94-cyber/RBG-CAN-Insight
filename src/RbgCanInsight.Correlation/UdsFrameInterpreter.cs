@@ -188,12 +188,29 @@ public static class UdsFrameInterpreter
             return false;
         }
 
-        var uds = (payload[0] >> 4) switch
+        ReadOnlySpan<byte> uds;
+        switch (payload[0] >> 4)
         {
-            0x0 => payload[1..],
-            0x1 when payload.Length > 2 => payload[2..],
-            _ => ReadOnlySpan<byte>.Empty
-        };
+            case 0x0:
+            {
+                // Single frame: the declared length must be 1..7 and fit in the frame.
+                var length = payload[0] & 0x0F;
+                if (length is < 1 or > 7 || length > payload.Length - 1) return false;
+                uds = payload.Slice(1, length);
+                break;
+            }
+            case 0x1:
+            {
+                // First frame: the 12-bit length must really need segmentation.
+                if (payload.Length < 3) return false;
+                var total = ((payload[0] & 0x0F) << 8) | payload[1];
+                if (total < 8 || total <= payload.Length - 2) return false;
+                uds = payload[2..];
+                break;
+            }
+            default:
+                return false;
+        }
         return uds.Length >= 3 && uds[0] is 0x22 or 0x62 or 0x2E or 0x6E &&
                !string.IsNullOrWhiteSpace(didNameResolver((uds[1] << 8) | uds[2]));
     }

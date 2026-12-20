@@ -95,6 +95,28 @@ public sealed class DiagnosticRecognitionGradingTests
         Assert.Equal(RecognitionReasons.CatalogDid, r.Reason);
     }
 
+    [Theory]
+    [InlineData(0x00, 0x22)]   // single frame with length 0
+    [InlineData(0x02, 0x22)]   // length too short to hold SID + DID
+    [InlineData(0x08, 0x22)]   // length above 7
+    [InlineData(0x10, 0x05)]   // first frame whose total length does not need segmentation
+    public void Recognize_CatalogDidInMalformedIsoTpFrame_DoesNotConfirm(byte pci, byte second)
+    {
+        var payload = pci >> 4 == 1
+            ? new byte[] { pci, second, 0x22, 0xF4, 0x05, 0, 0, 0 }
+            : new byte[] { pci, 0x22, 0xF4, 0x05, 0, 0, 0, 0 };
+        var r = UdsFrameInterpreter.Recognize(payload, 0x650, false, false, did => did == 0xF405 ? "Load" : null);
+        Assert.True(r is null || r.Reason != RecognitionReasons.CatalogDid);
+    }
+
+    [Fact]
+    public void Recognize_CatalogDidInValidFirstFrame_Confirms()
+    {
+        var r = UdsFrameInterpreter.Recognize([0x10, 0x0A, 0x62, 0xF4, 0x05, 1, 2, 3], 0x650, false, false,
+            did => did == 0xF405 ? "Load" : null);
+        Assert.Equal(RecognitionReasons.CatalogDid, r!.Reason);
+    }
+
     [Fact]
     public void Recognize_CatalogResolverMiss_DoesNotConfirm()
     {

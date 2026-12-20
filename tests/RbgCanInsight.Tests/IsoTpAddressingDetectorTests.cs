@@ -40,6 +40,37 @@ public sealed class IsoTpAddressingDetectorTests
     }
 
     [Fact]
+    public void DetectPrefixes_StaticCyclicDataFrame_IsNotDetected()
+    {
+        // Byte 1 = 0x03 (SF length 3), byte 2 = 0x22 (a known SID): looks prefixed, but it never changes.
+        var frames = new List<CanFrame>();
+        for (var i = 0; i < 50; i++)
+            frames.Add(Std(0x3A0, [0x20, 0x03, 0x22, 0xF1, 0x90, 0, 0, 0], i * 100));
+        Assert.Equal(0, Prefix(frames, 0, 0x3A0, false));
+    }
+
+    [Fact]
+    public void DetectPrefixes_StaticCyclicExtendedIdFrame_IsNotDetected()
+    {
+        var frames = new List<CanFrame>();
+        for (var i = 0; i < 20; i++)
+            frames.Add(Ext(0x18FF1234, [0xA5, 0x02, 0x3E, 0x80, 0, 0, 0, 0], i * 20));
+        Assert.Equal(0, Prefix(frames, 0, 0x18FF1234, true));
+    }
+
+    [Fact]
+    public void DetectPrefixes_MostlyOtherTrafficOnTheIdentifier_IsNotDetected()
+    {
+        // Three frames look prefixed but they are a small share of what this identifier carries.
+        var frames = new List<CanFrame>();
+        for (var i = 0; i < 3; i++)
+            frames.Add(Std(0x3B0, [0xF1, 0x03, 0x22, 0xF1, 0x90, (byte)i, 0, 0], i * 10));
+        for (var i = 0; i < 20; i++)
+            frames.Add(Std(0x3B0, [0xFF, 0xFF, (byte)i, 0, 0, 0, 0, 0], 100 + i * 10));
+        Assert.Equal(0, Prefix(frames, 0, 0x3B0, false));
+    }
+
+    [Fact]
     public void DetectPrefixes_Ambiguous_ReturnsZero()
     {
         // [03 10 0A 22 ..] parses as SF(10 0A 22) without prefix and as FF with SID 0x22 with prefix.
