@@ -62,6 +62,11 @@ public sealed record DidParameter(
     IReadOnlyList<DiagnosticEngineeringParameter>? EngineeringParameterDefinitions = null,
     IReadOnlyList<string>? DefinitionIssues = null)
 {
+    /// <summary>Compiled structured layout (MUX, TABLE, STATIC/DYNAMIC/END-OF-PDU fields, length-info types) of the
+    /// DID's read response, when it uses constructs a flat <see cref="Fields"/> list cannot express. Decode it with
+    /// <see cref="OdxStructuredDecoder"/>; null for plain fixed layouts and for CDD.</summary>
+    public OdxDynamicLayout? DynamicLayout { get; init; }
+
     /// <summary>Warnings when several service definitions share a DID or have
     /// conflicting physical layouts. Never treat merged engineering metadata as
     /// evidence that those layouts are interchangeable.</summary>

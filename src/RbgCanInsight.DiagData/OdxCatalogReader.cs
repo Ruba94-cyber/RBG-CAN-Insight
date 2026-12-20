@@ -521,10 +521,13 @@ public static class OdxCatalogReader
             var engineering = sidValue == 0x22
                 ? DiagnosticParameterHierarchyReader.FromOdx(service, elementsById, shortNameIndex)
                 : DiagnosticParameterHierarchyReader.FromOdxRequest(request, elementsById, shortNameIndex);
+            var dynamicLayout = sidValue == 0x22
+                ? CompileDynamicLayout(service, elementsById, shortNameIndex) : null;
             DiagnosticDidDefinitionMerger.AddOrMerge(parameters, new DidParameter(
                 key, TrimServiceName(name), longName, description, unit,
                 minimum, maximum, factor, offset, dataType, bitLength, ecuName,
-                Path.GetFullPath(path), fields, engineering),
+                Path.GetFullPath(path), fields, engineering)
+                { DynamicLayout = dynamicLayout },
                 $"ODX SID 0x{sidValue:X2}: {shortName}");
         }
 
@@ -787,6 +790,30 @@ public static class OdxCatalogReader
         }
 
         return (string.Empty, null, null, null, null, string.Empty, null, "Not declared", false);
+    }
+
+    /// <summary>Compiles the first positive response that uses structured constructs (see
+    /// <see cref="OdxStructuredCompiler"/>); null when every response is a plain list of scalars.</summary>
+    private static OdxDynamicLayout? CompileDynamicLayout(
+        XElement service,
+        IReadOnlyDictionary<string, XElement> elementsById,
+        IReadOnlyDictionary<string, XElement?> shortNameIndex)
+    {
+        foreach (var responseRef in service.Descendants().Where(e => e.Name.LocalName == "POS-RESPONSE-REF"))
+        {
+            var responseId = (string?)responseRef.Attribute("ID-REF");
+            if (responseId is null || !elementsById.TryGetValue(responseId, out var response)) continue;
+            var responseParams = response.Descendants().Where(e => e.Name.LocalName == "PARAM").ToArray();
+            var dataParams = responseParams.Where(IsResponseDataParameter).ToArray();
+            var positions = dataParams.Select(p => TryParseInt(ChildValue(p, "BYTE-POSITION")))
+                .Where(p => p is >= 0).Select(p => p!.Value).ToArray();
+            var sidInResponse = responseParams.Any(p =>
+                ((string?)p.Attribute("SEMANTIC"))?.Contains("SERVICE-ID", StringComparison.OrdinalIgnoreCase) == true);
+            var origin = sidInResponse || positions.Length > 0 && positions.Min() >= 3 ? 3 : 0;
+            var layout = OdxStructuredCompiler.Compile(response, elementsById, shortNameIndex, origin);
+            if (layout is not null) return layout;
+        }
+        return null;
     }
 
     private static IReadOnlyList<DiagnosticFieldDefinition> ResolveResponseFields(
