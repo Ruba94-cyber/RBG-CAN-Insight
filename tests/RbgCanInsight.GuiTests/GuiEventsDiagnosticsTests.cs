@@ -40,7 +40,8 @@ public sealed class GuiEventsDiagnosticsTests
         using var ui = new GuiSession();
         OpenDemo(ui);
         ui.Navigate("nav.events");
-        ui.Visible("insight.workspace");
+        // Panels such as the root Grid are not exposed through UIA; the workspace title is.
+        ui.Visible("insight.title");
         ui.Click("insight.tab.events");
         ui.Until(() => ui.Visible("events.summary").Name.Contains("event(s) shown") ? "ready" : null, "events summary");
         Assert.NotNull(ui.Visible("events.category"));
