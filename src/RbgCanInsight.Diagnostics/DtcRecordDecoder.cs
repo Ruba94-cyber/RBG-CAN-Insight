@@ -83,7 +83,8 @@ public sealed record DecodedDtcRecord(
 /// used when DID-structured decoding is not possible.</summary>
 public static class DtcRecordDecoder
 {
-    public static bool IsRecordSubFunction(byte subFunction) => subFunction is 0x04 or 0x05 or 0x06 or 0x10;
+    public static bool IsRecordSubFunction(byte subFunction) =>
+        subFunction is 0x04 or 0x05 or 0x06 or 0x10 or 0x18 or 0x19;
 
     public static IReadOnlyList<DecodedDtcRecord> Decode(
         byte[] response, byte[] request, IReadOnlyList<DidCatalog> catalogs, string? ecu)
@@ -96,21 +97,24 @@ public static class DtcRecordDecoder
         var allRecords = requestedRecord is null or 0xFF or 0xFE;
         return sub switch
         {
-            0x04 => DecodeSnapshotByDtc(response, allRecords, catalogs, ecu),
+            0x04 => DecodeSnapshotByDtc(response, allRecords, catalogs, ecu, 0),
+            // User-defined memory variants carry one extra MemorySelection byte before the DTC.
+            0x18 => DecodeSnapshotByDtc(response, allRecords, catalogs, ecu, 1),
+            0x19 => DecodeExtended(response, requestedRecord, catalogs, ecu, 1),
             0x05 => DecodeStoredDataByRecord(response, catalogs, ecu),
-            0x06 or 0x10 => DecodeExtended(response, requestedRecord, catalogs, ecu),
+            0x06 or 0x10 => DecodeExtended(response, requestedRecord, catalogs, ecu, 0),
             _ => []
         };
     }
 
     private static IReadOnlyList<DecodedDtcRecord> DecodeSnapshotByDtc(
-        byte[] data, bool allRecords, IReadOnlyList<DidCatalog> catalogs, string? ecu)
+        byte[] data, bool allRecords, IReadOnlyList<DidCatalog> catalogs, string? ecu, int shift)
     {
-        if (data.Length < 6) return [];
-        var code = (data[2] << 16) | (data[3] << 8) | data[4];
-        var status = data[5];
+        if (data.Length < 6 + shift) return [];
+        var code = (data[2 + shift] << 16) | (data[3 + shift] << 8) | data[4 + shift];
+        var status = data[5 + shift];
         var records = new List<DecodedDtcRecord>();
-        var position = 6;
+        var position = 6 + shift;
         while (position < data.Length)
         {
             var start = position;
@@ -213,14 +217,14 @@ public static class DtcRecordDecoder
     }
 
     private static IReadOnlyList<DecodedDtcRecord> DecodeExtended(
-        byte[] data, int? requestedRecord, IReadOnlyList<DidCatalog> catalogs, string? ecu)
+        byte[] data, int? requestedRecord, IReadOnlyList<DidCatalog> catalogs, string? ecu, int shift)
     {
-        if (data.Length < 7) return [];
-        var code = (data[2] << 16) | (data[3] << 8) | data[4];
-        var status = data[5];
+        if (data.Length < 7 + shift) return [];
+        var code = (data[2 + shift] << 16) | (data[3 + shift] << 8) | data[4 + shift];
+        var status = data[5 + shift];
         var dtc = UdsServiceDecoder.FindUniqueDtc(code, catalogs, ecu);
-        var number = data[6];
-        var body = data.AsSpan(7);
+        var number = data[6 + shift];
+        var body = data.AsSpan(7 + shift);
         var values = new List<DecodedDtcRecordValue>();
         var notes = new List<string>();
         var multiple = requestedRecord is null or 0xFF or 0xFE;
@@ -231,18 +235,18 @@ public static class DtcRecordDecoder
         {
             notes.Add("request asked for several records and extended data has no length field; record boundaries unresolved");
             return [Make(code, status, number, values, string.Join("; ", notes),
-                UdsServiceDecoder.FormatHex(data.AsSpan(6)), DtcRecordKind.ExtendedData,
-                responseByteOffset: 6, responseByteCount: data.Length - 6)];
+                UdsServiceDecoder.FormatHex(data.AsSpan(6 + shift)), DtcRecordKind.ExtendedData,
+                responseByteOffset: 6 + shift, responseByteCount: data.Length - 6 - shift)];
         }
 
         if (dtc is { ExtendedDataFields.Count: > 0 })
             ApplyDtcFields(values, dtc.ExtendedDataFields, body, notes,
-                responseDataByteOffset: 7);
+                responseDataByteOffset: 7 + shift);
         else
             notes.Add("no extended-data definition in the loaded catalog");
         return [Make(code, status, number, values, string.Join("; ", notes),
-            UdsServiceDecoder.FormatHex(data.AsSpan(6)), DtcRecordKind.ExtendedData,
-            responseByteOffset: 6, responseByteCount: data.Length - 6)];
+            UdsServiceDecoder.FormatHex(data.AsSpan(6 + shift)), DtcRecordKind.ExtendedData,
+            responseByteOffset: 6 + shift, responseByteCount: data.Length - 6 - shift)];
     }
 
     private static void ApplyDtcFields(

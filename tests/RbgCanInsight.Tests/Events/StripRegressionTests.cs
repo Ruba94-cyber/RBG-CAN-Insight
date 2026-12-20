@@ -97,10 +97,15 @@ public sealed class StripRegressionTests
     [Fact]
     public void BuildAll_WithOnlyCoreDetectorsImplemented_MatchesTheRecordedOriginalOutput()
     {
-        // Once later batches implement more slots this comparison is expected to differ only by their events,
-        // so compare the core kinds only.
-        var core = PlotEventStyle.CoreKinds.ToHashSet();
-        var all = Render((f, c, m) => PlotEventBuilder.BuildAll(f, c, m).Where(e => core.Contains(e.Kind)).ToArray());
+        // Later batches add detectors (some use the Dtc category too), so keep only what the core slots produced.
+        var all = Render((f, c, m) =>
+        {
+            var context = new RbgCanInsight.Analysis.Events.VehicleEventContext(f, c,
+                m?.Select(x => new RbgCanInsight.Analysis.Events.VehicleEventMarker(x.TimestampNanoseconds, x.Label, x.FrameIndex)).ToArray());
+            var coreOnly = RbgCanInsight.Analysis.Events.VehicleEventPipeline.Default.Run(context)
+                .Where(e => e.DetectorId.StartsWith("core.", StringComparison.Ordinal)).ToArray();
+            return PlotEventBuilder.ToPlotEvents(coreOnly);
+        });
         Assert.Equal(GoldenText, all);
     }
 }
