@@ -72,11 +72,25 @@ jobs:
           $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
           "Primary screen: $($b.Width)x$($b.Height); UserInteractive=$([Environment]::UserInteractive)"
 
+      - name: Set display resolution to 1920x1080
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          try {
+            Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction Stop | Out-Null
+          } catch {
+            Write-Warning "Set-DisplayResolution failed: $($_.Exception.Message). Tests run at the default resolution."
+          }
+          Add-Type -AssemblyName System.Windows.Forms
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          "Resulting primary screen: $($b.Width)x$($b.Height)"
+
       - name: FlaUI tests
         run: >
           dotnet test tests/RbgCanInsight.GuiTests/RbgCanInsight.GuiTests.csproj -c Release --no-build
           --filter "Category=WindowsFlaUI"
-          --blame-hang-timeout 10m
+          --blame-hang-timeout 5m
+          --blame-hang-dump-type none
           --logger "trx;LogFileName=flaui-results.trx"
           --logger "console;verbosity=normal"
           --results-directory artifacts/flaui

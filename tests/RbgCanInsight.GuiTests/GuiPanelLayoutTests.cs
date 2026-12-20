@@ -97,7 +97,9 @@ public sealed class GuiPanelLayoutTests
 
     private static void DragSplitter(GuiSession ui, string id, int deltaY)
     {
-        var rect = ui.Visible(id).BoundingRectangle;
+        var splitter = ui.Visible(id);
+        GuiSession.ScrollIntoView(splitter);
+        var rect = splitter.BoundingRectangle;
         var start = new System.Drawing.Point((int)(rect.Left + rect.Width / 2), (int)(rect.Top + rect.Height / 2));
         FlaUI.Core.Input.Mouse.Drag(start, new System.Drawing.Point(start.X, start.Y + deltaY));
     }
@@ -116,7 +118,8 @@ public sealed class GuiPanelLayoutTests
         // The panel itself resizes: the frames panel starts lower and the grid is shorter (no blank gap).
         var framesHeaderAfter = ui.Visible("layout.header.trace.frames").BoundingRectangle.Top;
         Assert.True(framesHeaderAfter - framesHeaderBefore >= 20, "frames panel should move down with the strip");
-        Assert.True(gridBefore - ui.Visible("trace.grid").BoundingRectangle.Height >= 20, "frame table should shrink");
+        ui.Until(() => gridBefore - ui.Visible("trace.grid").BoundingRectangle.Height >= 20 ? "shrunk" : null,
+            "frame table shrinks after the splitter drag");
     }
 
     [Fact]
