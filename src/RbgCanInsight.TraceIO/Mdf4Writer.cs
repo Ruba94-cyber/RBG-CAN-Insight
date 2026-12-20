@@ -31,10 +31,14 @@ public sealed record Mdf4WriteResult(
 /// <param name="Compress">Store every data block as a zlib ##DZ block (listed from a ##HL header list).</param>
 /// <param name="TransposeCompression">With <paramref name="Compress"/>, use the byte-transposed
 /// deflate variant (ZipType 1) that real loggers use for better ratios.</param>
+/// <param name="StartTimeUtcNanoseconds">Absolute start of the recording written to the header block
+/// (<c>hd_start_time_ns</c>, nanoseconds since 1970-01-01 UTC). 0 (the default) means "no absolute time".
+/// Record timestamps stay relative to this start, as a logger split file does.</param>
 public sealed record Mdf4WriteOptions(
     int MaxRecordsPerDataBlock = 262_144,
     bool Compress = false,
-    bool TransposeCompression = false);
+    bool TransposeCompression = false,
+    long StartTimeUtcNanoseconds = 0);
 
 /// <summary>
 /// Minimal ASAM MDF 4.1 (.mf4) writer producing one ##DT (or ##DL-chained ##DT / ##HL-##DL-##DZ) data group with a single
@@ -44,7 +48,7 @@ public sealed record Mdf4WriteOptions(
 /// (bytes), Dir, EDL, BRS, ESI, DataBytes (8 or 64 bytes depending on whether any FD frame is present).</para>
 /// <para>Known limitations: timestamps are stored as f64 seconds (exact round-trip to the nanosecond
 /// while |t| is below ~2^53 ns, i.e. about 104 days; beyond that precision degrades). The header start
-/// time is 0, so timestamps are relative. <c>Dir</c> is always 0 (Rx) by convention. FD frames with
+/// time is 0 unless <see cref="Mdf4WriteOptions.StartTimeUtcNanoseconds"/> is given; timestamps are always relative. <c>Dir</c> is always 0 (Rx) by convention. FD frames with
 /// unknown ESI are skipped and counted; known active/passive ESI values are preserved.
 /// <c>Sequence</c> is not stored (the importer reassigns it
 /// in record order).</para>
@@ -112,7 +116,7 @@ public static class Mdf4Writer
         }
 
         var layout = BuildMetadata(accepted.Count, recordLength, payloadBytes, out var dtOffset,
-            blockLengths, options.Compress);
+            blockLengths, options.Compress, options.StartTimeUtcNanoseconds);
 
         await using var stream = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None,
             bufferSize: 1 << 20, FileOptions.Asynchronous | FileOptions.SequentialScan);
@@ -277,10 +281,11 @@ public static class Mdf4Writer
     }
 
     private static byte[] BuildMetadata(long cycleCount, int recordLength, int payloadBytes, out long dtOffset,
-        long[]? blockLengths, bool compress)
+        long[]? blockLengths, bool compress, long startTimeNs = 0)
     {
         var all = new List<Blk>();
         var hd = new Blk("##HD", new byte[32], 6);
+        BinaryPrimitives.WriteUInt64LittleEndian(hd.Data, (ulong)Math.Max(0, startTimeNs));
         all.Add(hd);
         var hdComment = Text("##MD",
             "<HDcomment><TX>RBG CAN Insight export; timestamps are relative to the first sample time base.</TX></HDcomment>");
