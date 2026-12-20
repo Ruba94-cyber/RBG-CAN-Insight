@@ -1109,6 +1109,13 @@ public static class UdsServiceDecoder
         return string.IsNullOrWhiteSpace(name) ? $"DID 0x{did:X4}" : $"DID 0x{did:X4} · {name}";
     }
 
+    /// <summary>Routine definition for the ECU under the same uniqueness rules as the DID lookup (null when absent or ambiguous).</summary>
+    internal static DiagnosticRoutine? FindUniqueRoutine(
+        int identifier, IReadOnlyList<DidCatalog> catalogs, string? ecu) =>
+        FindUniqueForEcu(
+            catalogs.SelectMany(catalog => catalog.RoutineDefinitions).Where(item => item.Identifier == identifier),
+            ecu, item => item.Ecu);
+
     private static string RoutineText(int identifier, IReadOnlyList<DidCatalog> catalogs, string? ecu = null)
     {
         var routine = FindUniqueForEcu(
