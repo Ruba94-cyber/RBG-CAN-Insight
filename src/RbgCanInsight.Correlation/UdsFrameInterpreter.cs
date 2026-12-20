@@ -90,13 +90,11 @@ public static class UdsFrameInterpreter
 
     /// <summary>
     /// True for identifiers conventionally used by diagnostics: the ISO 15765-4 11-bit range
-    /// 0x700-0x7FF, and 29-bit normal fixed addressing 0x18DAxxyy (physical) / 0x18DBxxyy
-    /// (functional).
+    /// 0x700-0x7FF, and 29-bit normal fixed addressing (PF 0xDA physical / 0xDB functional) of any
+    /// priority, e.g. 0x18DAxxyy or 0x1CDAxxyy.
     /// </summary>
     public static bool LooksLikeDiagnosticId(uint identifier, bool isExtended) =>
-        isExtended
-            ? (identifier & 0x1FFF0000u) is 0x18DA0000u or 0x18DB0000u
-            : identifier is >= 0x700u and <= 0x7FFu;
+        RbgCanInsight.Diagnostics.DiagnosticIdClassifier.ClassifyId(identifier, isExtended) is not null;
 
     /// <summary>
     /// Strong per-frame evidence that a payload carries UDS: a well-formed ISO-TP single/first

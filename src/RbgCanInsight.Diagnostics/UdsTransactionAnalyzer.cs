@@ -633,7 +633,7 @@ public static class UdsTransactionAnalyzer
     /// addressing (0x18DB target-source).</summary>
     private static bool IsFunctionalRequest(IsoTpMessage request) =>
         request.IsExtended
-            ? (request.Identifier & 0x1FFF0000u) == 0x18DB0000u
+            ? DiagnosticIdClassifier.IsFunctional29Bit(request.Identifier)
             : request.Identifier == 0x7DF;
 
     private static bool EndpointsCompatible(
@@ -668,7 +668,7 @@ public static class UdsTransactionAnalyzer
             // A functional request (0x18DB) is answered physically (0x18DA) by each ECU with its
             // own source address, addressed back to the tester.
             if (IsFunctionalRequest(request))
-                return (response.Identifier & 0x1FFF0000u) == 0x18DA0000u &&
+                return IsNormalFixed(response.Identifier) && !DiagnosticIdClassifier.IsFunctional29Bit(response.Identifier) &&
                        Source(request.Identifier) == Target(response.Identifier);
             return Source(request.Identifier) == Target(response.Identifier) &&
                    Target(request.Identifier) == Source(response.Identifier);
@@ -841,11 +841,10 @@ public static class UdsTransactionAnalyzer
     }
 
     private static bool IsConventionalDiagnosticIdentifier(IsoTpMessage message) =>
-        message.IsExtended
-            ? IsNormalFixed(message.Identifier)
-            : message.Identifier is >= 0x700 and <= 0x7FF;
+        DiagnosticIdClassifier.ClassifyId(message.Identifier, message.IsExtended) is not null;
 
-    private static bool IsNormalFixed(uint id) => (id & 0x1FFF0000u) is 0x18DA0000u or 0x18DB0000u;
+    private static bool IsNormalFixed(uint id) =>
+        DiagnosticIdClassifier.ClassifyId(id, true) is not null;
     private static byte Target(uint id) => (byte)((id >> 8) & 0xFF);
     private static byte Source(uint id) => (byte)(id & 0xFF);
 }
