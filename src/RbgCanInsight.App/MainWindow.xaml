@@ -1489,11 +1489,11 @@
               </DataGridTextColumn.ElementStyle>
             </DataGridTextColumn>
             <DataGridTextColumn Header="Data" Binding="{Binding PayloadHex}" Width="150" MinWidth="150" />
-            <DataGridTextColumn Header="UDS" Binding="{Binding UdsText, Mode=OneWay}" Width="90" MinWidth="90">
+            <DataGridTextColumn Header="UDS" Binding="{Binding UdsCellText, Mode=OneWay}" Width="90" MinWidth="90">
               <DataGridTextColumn.ElementStyle>
                 <Style TargetType="TextBlock">
                   <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-                  <Setter Property="ToolTip" Value="{Binding UdsText}" />
+                  <Setter Property="ToolTip" Value="{Binding UdsCellTooltip}" />
                   <Setter Property="Foreground" Value="{DynamicResource TealBrush}" />
                 </Style>
               </DataGridTextColumn.ElementStyle>

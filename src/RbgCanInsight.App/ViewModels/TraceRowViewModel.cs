@@ -276,6 +276,37 @@ public sealed class TraceRowViewModel : ObservableObject
             assumeDiagnostic: _isDiagnosticId?.Invoke(Frame.Channel, Frame.Identifier, Frame.IsExtended) ?? false) ?? string.Empty;
     }
 
+    private (string Badge, string Reason, string CellText, string Tooltip)? _recognitionCell;
+
+    private (string Badge, string Reason, string CellText, string Tooltip) RecognitionCell =>
+        _recognitionCell ??= BuildRecognitionCell();
+
+    private (string Badge, string Reason, string CellText, string Tooltip) BuildRecognitionCell()
+    {
+        if (IsGhost)
+            return TraceRecognitionCell.Build(null, null, true);
+        Span<byte> payloadBuffer = stackalloc byte[64];
+        Frame.CopyPayloadTo(payloadBuffer[..Frame.DataLength]);
+        var recognition = UdsFrameInterpreter.Recognize(
+            payloadBuffer[..Frame.DataLength], Frame.Identifier, Frame.IsExtended,
+            _isDiagnosticId?.Invoke(Frame.Channel, Frame.Identifier, Frame.IsExtended) ?? false,
+            _didNameResolver);
+        return TraceRecognitionCell.Build(UdsText, recognition, false);
+    }
+
+    /// <summary>Certainty badge ("Confirmed", "Probable", "Hypothetical") for a diagnostic frame;
+    /// empty for non-diagnostic frames and ghost rows.</summary>
+    public string RecognitionBadge => RecognitionCell.Badge;
+
+    /// <summary>One-line reason behind <see cref="RecognitionBadge"/>, for the tooltip.</summary>
+    public string RecognitionReason => RecognitionCell.Reason;
+
+    /// <summary>Compact text of the UDS grid cell: certainty glyph plus description.</summary>
+    public string UdsCellText => RecognitionCell.CellText;
+
+    /// <summary>Tooltip of the UDS grid cell: description, certainty and reason.</summary>
+    public string UdsCellTooltip => RecognitionCell.Tooltip;
+
     public string InterpretationText
     {
         get
