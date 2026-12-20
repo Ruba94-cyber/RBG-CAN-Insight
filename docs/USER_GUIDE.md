@@ -22,13 +22,27 @@ GitHub release **v5.1.0** expressly allowed free business use and retains its
 own terms. Previously acquired Microsoft Store versions remain subject to their
 applicable Store and developer terms; consult the terms of the version used.
 
-## 0. First Launch — Interactive Tour
+## 0. First Launch: Welcome, Demo and Next Steps
 
-The first time the app starts it opens a short interactive tour (in English) that walks
-through every workspace with small worked examples. Each step switches the main window to
-the workspace being described, so you can try things while reading. The tour is fully
-skippable (**Skip tour** or **Esc**) and never reappears on its own; reopen it with
-**Help & quick tour** in the navigation rail or by pressing **F1**.
+The first time the app starts it shows a short **Welcome** window with three choices:
+
+- **Open demo** loads a small synthetic recording (`demo.asc`) and its DBC (`demo.dbc`) that ship with the app. Everything in them is invented. The demo contains several periodic messages with units and value tables (engine, vehicle and body signals), gear changes you can follow in the Trace "Latest per ID" ghost rows, a diagnostic session with a positive answer, a multi-frame VIN read, a stored fault code, two negative responses and a 29-bit addressed request, a J1939 DM1 fault message, a few bus error frames and a bus silence of about one and a half seconds.
+- **Open my file...** opens the normal file dialog.
+- **Skip** closes the window.
+
+The Welcome never reappears on its own. Reopen it with **Welcome & help** in the navigation rail (or the **Welcome** button in the utilities panel), or press **F1**. The Dashboard also has an **Open demo** button on the trace card, at any time. If the demo files are missing from an installation, the app says so instead of failing silently.
+
+### Next steps panel
+
+After a trace has been opened, a small **Next steps** card floats at the lower right of the window and suggests what to do with *this* file:
+
+- **Load a DBC to decode signals** when no DBC is loaded.
+- **Plot a signal** when decoded signals exist but nothing is plotted yet.
+- **Review N diagnostic conversations** when diagnostic traffic was found (opens UDS Analysis on Conversations).
+- **Check N bus error frames** when the recording contains error frames (opens the Trace filtered to error frames).
+- **Explore the Trace view** as a fallback, and **Export for AI** to create a document you can ask an AI assistant about.
+
+The card is an overlay: showing or hiding it never moves what is underneath. **Hide** removes it until you open another file; **Don't show again** turns it off for good (the choice is stored in the app settings). **Show next steps** in the utilities panel brings it back at any time.
 
 ## 1. Load a Trace
 
@@ -197,6 +211,18 @@ see exactly which diagnostic value the tester was reading. Frames on non-diagnos
 are only labelled when they are unambiguously well-formed UDS, so normal signal traffic is
 never mislabelled.
 
+#### Certainty badges
+
+Each diagnostic frame in the **UDS** column carries a small badge that says how sure the app is that it really is diagnostic traffic. Hover the cell for the full explanation of why.
+
+| Badge | Meaning |
+| --- | --- |
+| Confirmed | A standard diagnostic identifier (for example 0x7E0/0x7E8, 0x7DF, 29-bit `0x18DAxxyy`), a catalog hit, or a matched request/response pair. |
+| Probable | A well-formed message with a known service on an identifier that was learned from other diagnostic traffic in the same recording. |
+| Hypothetical | Only the payload shape resembles a diagnostic message; the identifier is not a diagnostic one. Treat it as a lead, not a fact. |
+
+Extended and mixed ISO-TP addressing are detected per identifier, so these frames are recognised as well.
+
 ### UDS Analysis workspace
 
 Open **UDS Analysis** to work with complete recorded diagnostic evidence instead of individual
@@ -204,7 +230,15 @@ CAN frames. This workspace is strictly offline and read-only: it cannot send a r
 a DTC, start/stop a routine, change session, provide a security key or transmit any CAN frame.
 Words such as *Start*, *Stop* and *Clear* describe operations found in the recording.
 
-The selector at the top switches between seven analysis views.
+The selector at the top switches between the analysis views. **Conversations** is the default view; the other views (Overview, Transactions, DID samples, Fault memory, Routines, UDS-CAN, Transport and more) are grouped under **Advanced views**.
+
+#### Conversations
+
+Conversations lists every diagnostic exchange in plain language, one row per request and its answer: time, protocol (UDS, OBD-II or J1939 DM), ECU, service, subject (for example `DID 0xF190 · VIN` or `reportDTCByStatusMask · 1 DTC(s)`), outcome (OK, Negative with the code name, No response, Malformed) and the certainty badge. J1939 fault messages (DM1/DM2) appear as one conversation each, including "No active DTCs".
+
+- The filter offers **All**, **Problems** (negative, missing or malformed), **DTC** and **DID reads**. Two more drop-downs narrow by protocol and by certainty, the search box matches ECU, service, DID, DTC or outcome, and every column header sorts.
+- Hover a row for the reason behind its certainty badge. The detail strip below the list shows the request and response details.
+- **Open raw frames** (or a double-click on the row) jumps to the first raw CAN frame of the selected conversation in the Trace. The event strip above the plot uses the same conversations.
 
 #### Overview
 
@@ -509,7 +543,7 @@ custom order is remembered between launches. This changes only visual order: sav
 navigation commands and workspace identities remain stable.
 
 The **Session & tools** expander contains Save/Load session, presets, report export, layouts,
-theme, Quick tour, About, and License and commercial use. It starts collapsed and remembers its state, preventing occasional
+theme, Welcome, Show next steps, About, and License and commercial use. It starts collapsed and remembers its state, preventing occasional
 commands from taking permanent vertical space on a small display.
 
 In Trace, drag the horizontal splitter immediately below the density overview to resize the
@@ -753,6 +787,12 @@ in the current window, the UI says so rather than inventing observations.
 **Last source** tells you how long ago the value was recorded; its tooltip
 identifies the original frame and timestamp. Quick Plot shows the same
 source provenance in its side panel.
+
+**Legend.** The **?** button in the plot corner opens a legend of every symbol the plot and its event strip use (sample point, full-scale raw value, recorded change dot, bookmark, UDS request and response, negative response, DTC, bus error frame, traffic gap). When you zoom out, sample points are thinned automatically so the plot stays readable; zoom in to see every recorded sample.
+
+**Hover tooltip.** Pointing at a curve shows labelled rows: signal, value, time, frame number, source (channel, identifier width and identifier) and raw/DBC details.
+
+**Event strip.** A thin strip above the plot marks diagnostic requests and responses, negative responses, DTCs, bus error frames, traffic gaps longer than one second and your bookmarks, on the same time axis as the plot. Nearby events merge into one mark with a count. Clicking a merged mark zooms into it; clicking a single mark opens its frame in the Trace or UDS view. The **Events** button next to the strip chooses which event types are shown. The strip has a fixed height, so nothing moves while you work with it.
 
 Pointer and keyboard actions:
 
@@ -1068,7 +1108,7 @@ More information: [Engineering Parameters export engineering checkpoint](ENGINEE
 
 ### Export for AI
 
-On the dashboard, **Export for AI…** (enabled once a trace is loaded) writes one Markdown (`.md`) file, by default `<trace-name>-ai-context.md`. The document describes the loaded recording already interpreted with the loaded DBC files: sources (file names only, never full paths), DBC messages and nodes, per-ID bus statistics (period, jitter, payload changes, unknown IDs, estimated bus load), per-signal statistics with value-table meanings and out-of-range warnings, timing gaps and error frames, and a sampled timeline of signal value changes plus a short raw frame excerpt. Attach it to an AI chat to ask questions about the recording.
+On the dashboard (or from the **Next steps** card), **Export for AI…** (enabled once a trace is loaded) writes one Markdown (`.md`) file, by default `<trace-name>-ai-context.md`. The document describes the loaded recording already interpreted with the loaded DBC files: sources (file names only, never full paths), DBC messages and nodes, per-ID bus statistics (period, jitter, payload changes, unknown IDs, estimated bus load), per-signal statistics with value-table meanings and out-of-range warnings, timing gaps and error frames, and a sampled timeline of signal value changes plus a short raw frame excerpt. Attach it to an AI chat to ask questions about the recording.
 
 All times are seconds from the first frame. Statistics cover every frame; the timeline and the raw excerpt are evenly sampled, and a "Truncation notes" section states everything that was limited. Counter, checksum and UDS analysis are not part of this document.
 

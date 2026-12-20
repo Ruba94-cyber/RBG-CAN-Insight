@@ -1,0 +1,39 @@
+# RBG CAN Insight 5.4.0 (draft)
+
+Usability, diagnostics and logger-integration release. Draft: the version number in the build is not bumped yet.
+
+## Getting started
+
+- **Welcome window** replaces the long first-run tour: **Open demo**, **Open my file...** or **Skip**. Reopen it with F1 or the Welcome button.
+- **Demo capture**: a small synthetic recording and DBC ship with the app (periodic signals with units and enums, gear changes, diagnostic conversations including negative and multi-frame responses, fault codes, error frames and a traffic gap). Also available from the Dashboard.
+- **Next steps panel** after a file is opened: suggestions based on its content (load a DBC, plot a signal, review diagnostic conversations, check error frames, Export for AI). It is an overlay, can be hidden or turned off for good, and is brought back with Show next steps.
+- **Essential view profile**: the navigation shows the essential views by default; "Show advanced views" reveals the rest. Non-blocking notices replace most modal messages.
+- **Export for AI**: writes a Markdown document that describes the loaded trace, already interpreted with the loaded DBC files, for asking an AI assistant questions about the recording. The app stays offline.
+
+## Diagnostics
+
+- **Conversations** is the new default UDS view: one plain-language row per request and answer across UDS, OBD-II and J1939 DM1/DM2, with filters (All, Problems, DTC, DID reads, protocol, certainty), search, sorting and "Open raw frames". The previous analysis views are under Advanced views.
+- **Certainty badges** in the Trace UDS column (Confirmed, Probable, Hypothetical) with the reason in the tooltip.
+- Recognition of 29-bit diagnostic identifiers of any priority, and detection of extended and mixed ISO-TP addressing per identifier.
+
+## Plot and trace
+
+- **Event strip** above the signals plot: diagnostic requests and responses, negative responses, DTCs, bus error frames, traffic gaps and bookmarks, grouped when close together, with type filters and click-to-navigate.
+- **Symbol legend** popup, structured **hover tooltip** (signal, value, time, frame, source, raw/DBC), and **adaptive point density** so zoomed-out plots stay readable.
+- Plot opens fit-to-all, a **Fit** button and double-click fit, and adding signals no longer resets the zoom.
+- Trace opens in "Latest per ID" by default; **ghost rows** show the value that was just replaced, fading below its row.
+- Reorderable and resizable panels in Trace, Signals and DBC Manager, with Reset layout.
+
+## Files and sessions
+
+- **Log sessions** from loggers that split recordings into many files (CANedge-style folder layout, plus generic grouping): open a session folder, pick sessions by name, merge the splits on a common clock. Sessions can be referenced from projects and saved configurations.
+- **Dashboard file list** with Remove and Remove all, right-click "Remove this file" / "Show only this file" on source names, and Undo after removal.
+- DBC files are remembered per trace folder and restored when the folder is opened again.
+
+## Quality
+
+- Unit tests: 2,867 passing. FlaUI GUI tests were extended (Conversations, welcome, demo, Next steps) and run in GitHub Actions CI.
+- A GitHub Actions workflow builds the solution and runs unit and GUI tests.
+- All fixtures, including the demo files, are synthetic.
+
+Retain the licensing terms of the previous releases: the GitHub build is free for personal, non-commercial use; business and professional use requires a separate commercial license.
