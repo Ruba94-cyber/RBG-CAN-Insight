@@ -19,8 +19,10 @@ public sealed class MatrixRowViewModel(SignalChangeReport report)
         ? "Current recording"
         : $"Logger {Report.Timeline.OriginalSourceIndex + 1}" +
           (Report.Timeline.OriginalSourcePath is { Length: > 0 } path
-              ? $" · {System.IO.Path.GetFileName(path)}" : "");
+              ? $" · {RbgCanInsight.Analysis.SourceDisplayName.Label(path)}" : "");
     public string OriginalSourcePath => Report.Timeline.OriginalSourcePath ?? string.Empty;
+    /// <summary>Tooltip text: a file path, or plain words for a log session (never the internal key).</summary>
+    public string OriginalSourceLocation => RbgCanInsight.Analysis.SourceDisplayName.Location(OriginalSourcePath);
     public string ChannelText => Report.Timeline.Channel < 0
         ? "CAN ?" : $"CAN {Report.Timeline.Channel + 1}";
     public int SampleCount => Report.SampleCount;
@@ -240,13 +242,13 @@ public sealed class MatrixViewModel : ObservableObject
         var available = _physicalSourcePaths is { Count: > 1 } paths
             ? Enumerable.Range(0, paths.Count)
                 .Select(index => new MatrixLoggerChoice(index,
-                    $"Logger {index + 1} · {System.IO.Path.GetFileName(paths[index])}"))
+                    $"Logger {index + 1} · {RbgCanInsight.Analysis.SourceDisplayName.Label(paths[index])}"))
             : reports.Where(report => report.Timeline.OriginalSourceIndex >= 0)
                 .GroupBy(report => report.Timeline.OriginalSourceIndex)
                 .OrderBy(group => group.Key)
                 .Select(group => new MatrixLoggerChoice(group.Key,
                     $"Logger {group.Key + 1} · " +
-                    System.IO.Path.GetFileName(group.First().Timeline.OriginalSourcePath ?? "")));
+                    RbgCanInsight.Analysis.SourceDisplayName.Label(group.First().Timeline.OriginalSourcePath ?? "")));
         _loggerChoices = [new MatrixLoggerChoice(-1, "All recordings"), .. available];
         OnPropertyChanged(nameof(LoggerChoices));
         OnPropertyChanged(nameof(SelectedLoggerIndex));

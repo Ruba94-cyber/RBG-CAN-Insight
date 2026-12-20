@@ -54,6 +54,8 @@ public static class TraceSourceRemoval
     {
         if (a is null || b is null) return false;
         if (string.Equals(a, b, StringComparison.OrdinalIgnoreCase)) return true;
+        // A session key is an identity, not a path: only equal keys are the same source.
+        if (SessionReferenceKey.IsSessionKey(a) || SessionReferenceKey.IsSessionKey(b)) return false;
         try
         {
             return string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), StringComparison.OrdinalIgnoreCase);

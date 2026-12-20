@@ -16,7 +16,7 @@ public partial class MainWindow
             return;
         }
 
-        var baseName = Path.GetFileNameWithoutExtension(_viewModel.CurrentTracePhysicalPath);
+        var baseName = RbgCanInsight.Analysis.SourceDisplayName.SafeFileStem(_viewModel.CurrentTracePhysicalPath);
         if (string.IsNullOrWhiteSpace(baseName)) baseName = "trace";
         var dialog = new Microsoft.Win32.SaveFileDialog
         {

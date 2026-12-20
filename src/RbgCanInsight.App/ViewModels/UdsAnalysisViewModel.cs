@@ -690,14 +690,14 @@ public sealed class UdsAnalysisViewModel : ObservableObject
             ? _physicalSourcePaths[_selectedSourceIndex - 1] : null;
         var sources = physicalSourcePaths ?? [];
         _physicalSourcePaths = sources.ToArray();
-        var duplicateFileNames = sources.GroupBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase)
+        var duplicateFileNames = sources.GroupBy(RbgCanInsight.Analysis.SourceDisplayName.Label, StringComparer.OrdinalIgnoreCase)
             .Where(group => group.Count() > 1)
             .Select(group => group.Key)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         _physicalSourceChoices = ["All recordings", .. sources.Select(path =>
-            duplicateFileNames.Contains(Path.GetFileName(path))
-                ? $"{Path.GetFileName(path)} — {Path.GetFileName(Path.GetDirectoryName(path))}"
-                : Path.GetFileName(path))];
+            duplicateFileNames.Contains(RbgCanInsight.Analysis.SourceDisplayName.Label(path))
+                ? RbgCanInsight.Analysis.SourceDisplayName.LabelWithFolder(path)
+                : RbgCanInsight.Analysis.SourceDisplayName.Label(path))];
         _selectedSourceIndex = previousSourcePath is null ? 0 :
             Array.FindIndex(_physicalSourcePaths.ToArray(), path =>
                 string.Equals(path, previousSourcePath, StringComparison.OrdinalIgnoreCase)) + 1;
@@ -881,10 +881,11 @@ public sealed record DiagnosticDidSampleRow(
     int Channel = -1,
     string? OriginalSourcePath = null)
 {
+    public string OriginalSourceLocation => RbgCanInsight.Analysis.SourceDisplayName.Location(OriginalSourcePath);
     public string RecordingText => OriginalSourceIndex < 0 ? "Current recording" :
         $"Logger {OriginalSourceIndex + 1}" +
         (string.IsNullOrWhiteSpace(OriginalSourcePath)
-            ? "" : $" · {Path.GetFileName(OriginalSourcePath)}");
+            ? "" : $" · {RbgCanInsight.Analysis.SourceDisplayName.Label(OriginalSourcePath)}");
     public string ChannelText => Channel < 0 ? "CAN channel unknown" : $"CAN {Channel + 1}";
     public string DidText => $"0x{Did:X4}";
     public int SampleCount => Samples.Count;

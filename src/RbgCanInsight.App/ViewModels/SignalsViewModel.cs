@@ -196,7 +196,7 @@ public sealed class SignalsViewModel : ObservableObject
         var available = _physicalSourcePaths is { Count: > 1 } paths
             ? Enumerable.Range(0, paths.Count)
                 .Select(index => new SignalLoggerChoice(index,
-                    $"Logger {index + 1} · {System.IO.Path.GetFileName(paths[index])}"))
+                    $"Logger {index + 1} · {RbgCanInsight.Analysis.SourceDisplayName.Label(paths[index])}"))
             : _allSeries
                 .Where(series => series.Timeline.OriginalSourceIndex >= 0)
                 .GroupBy(series => series.Timeline.OriginalSourceIndex)
@@ -204,7 +204,7 @@ public sealed class SignalsViewModel : ObservableObject
                 .Select(group => new SignalLoggerChoice(group.Key,
                     $"Logger {group.Key + 1} · " +
                     (group.First().Timeline.OriginalSourcePath is { Length: > 0 } path
-                        ? System.IO.Path.GetFileName(path) : "recording")));
+                        ? RbgCanInsight.Analysis.SourceDisplayName.Label(path) : "recording")));
         _loggerChoices = [new SignalLoggerChoice(-1, "All recordings"), .. available];
 
         // A different imported dataset must never inherit a stale Logger 2

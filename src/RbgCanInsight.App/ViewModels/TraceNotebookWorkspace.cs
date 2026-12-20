@@ -28,7 +28,7 @@ public sealed record TraceNotebookTabRow(TraceNotebookPage Page, bool IsActive)
                 3 => "Delta from previous same ID",
                 _ => "Absolute timestamp"
             };
-            return (Page.SourcePath is null ? "Source: all recordings" : "Source: " + Page.SourcePath) +
+            return (Page.SourcePath is null ? "Source: all recordings" : "Source: " + RbgCanInsight.Analysis.SourceDisplayName.Location(Page.SourcePath)) +
                    Environment.NewLine +
                    "Filter: " + (string.IsNullOrWhiteSpace(Page.Query) ? "all frames" : Page.Query) +
                    Environment.NewLine + "Rows: " + view + " · Clock: " + clock +
@@ -38,7 +38,7 @@ public sealed record TraceNotebookTabRow(TraceNotebookPage Page, bool IsActive)
                        ? Environment.NewLine + "Trace view only; UDS and DBC investigations retain their own filters."
                        : Environment.NewLine + "Saved DTC and DID↔DBC investigation filters" +
                          (Page.DiagnosticRecipe.OriginalSourcePath is { } diagnostic
-                             ? " · logger: " + diagnostic : " · all recordings"));
+                             ? " · logger: " + RbgCanInsight.Analysis.SourceDisplayName.Label(diagnostic) : " · all recordings"));
         }
     }
 }

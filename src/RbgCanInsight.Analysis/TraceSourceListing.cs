@@ -6,6 +6,9 @@ namespace RbgCanInsight.Analysis;
 public sealed record TraceSourceListItem(string Path, string FileName, string Format, string Frames, string Duration,
     string Channels)
 {
+    /// <summary>Tooltip text: the full path of a file, or a plain-words location for a log session.</summary>
+    public string Location => SourceDisplayName.Location(Path);
+
     public string Description => FileName + " · " + Format + " · " + Frames + " frames · " + Duration + " · " + Channels;
 }
 

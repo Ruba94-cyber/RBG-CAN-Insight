@@ -655,7 +655,7 @@
                     <DataGridTextColumn.ElementStyle>
                       <Style TargetType="TextBlock">
                         <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
-                        <Setter Property="ToolTip" Value="{Binding OriginalSourcePath}"/>
+                        <Setter Property="ToolTip" Value="{Binding OriginalSourceLocation}"/>
                       </Style>
                     </DataGridTextColumn.ElementStyle>
                   </DataGridTextColumn>

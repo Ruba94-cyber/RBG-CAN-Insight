@@ -14,6 +14,7 @@ using RbgCanInsight.DiagData;
 using RbgCanInsight.Diagnostics;
 using RbgCanInsight.Domain;
 using RbgCanInsight.TraceIO;
+using RbgCanInsight.TraceIO.Sessions;
 
 namespace RbgCanInsight.App.ViewModels;
 
@@ -28,7 +29,7 @@ public sealed record TraceWorkspaceEntry(string? Path, string DisplayName, bool 
     string? Details = null)
 {
     public string Description => Path is null ? "All source traces, aligned according to the session mode" :
-        string.IsNullOrWhiteSpace(Details) ? Path : Path + Environment.NewLine + Details;
+        string.IsNullOrWhiteSpace(Details) ? SourceDisplayName.Location(Path) : SourceDisplayName.Location(Path) + Environment.NewLine + Details;
     public string ActionLabel => IsCurrent ? "Viewing" : "View";
     public string FocusLabel => Path is null ? "All rows" : "Focus";
     public bool CanView => !IsCurrent;
@@ -2302,11 +2303,38 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     /// <summary>Source files (trace(s), DBC(s), catalogs, mapping) currently loaded, for a configuration's file references.
     /// Reads and hashes files: call off the UI thread.</summary>
+    /// <summary>The root folder, id and split files (relative to the root) of an imported log session, for project and
+    /// configuration references. Null for a key that is not part of the loaded workspace.</summary>
+    public Analysis.Projects.ProjectSessionSource? ResolveProjectSession(string sessionKey)
+    {
+        if (!SessionReferenceKey.TryParse(sessionKey, out var root, out var id)) return null;
+        var session = _traceSourceSummaries
+            .FirstOrDefault(info => string.Equals(info.Path, sessionKey, StringComparison.Ordinal))?.LogSession;
+        if (session is null) return null;
+        return new Analysis.Projects.ProjectSessionSource(root, id, [.. session.Files.Select(file => file.Entry.RelativePath)]);
+    }
+
     public IReadOnlyList<NativeFileReference> CaptureConfigurationSources(string configurationDirectory)
     {
         var references = new List<NativeFileReference>();
         void Add(string kind, string? path)
         {
+            if (SessionReferenceKey.IsSessionKey(path))
+            {
+                try
+                {
+                    if (ResolveProjectSession(path!) is { } source)
+                        references.Add(NativeSourceReferenceChecker.DescribeSession(
+                            source.RootFolder, source.SessionId, source.RelativeFiles, configurationDirectory));
+                }
+                catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException)
+                {
+                    /* a session whose folder cannot be read now simply has no reference */
+                }
+
+                return;
+            }
+
             if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return;
             try { references.Add(NativeSourceReferenceChecker.Describe(kind, path, configurationDirectory)); }
             catch (IOException) { /* a file that cannot be read now simply has no reference */ }
@@ -2377,6 +2405,26 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             parts.Add("cursor restored");
         }
         return string.Join("; ", parts);
+    }
+
+    private AsyncCommand? _openSessionFolderCommand;
+
+    /// <summary>Opens a folder of logger files and lets the user pick log sessions (see <c>SessionFolderWorkflow</c>).</summary>
+    public AsyncCommand OpenSessionFolderCommand => _openSessionFolderCommand ??=
+        new AsyncCommand(async () =>
+        {
+            ClearStaleStatus();
+            if (_traceImportRunning) return;
+            await Sessions.SessionFolderWorkflow.RunAsync(this);
+        }, () => !_traceImportRunning);
+
+    /// <summary>Scans a folder for log sessions while showing the busy indicator.</summary>
+    public async Task<LogDiscoveryResult> DiscoverSessionsAsync(string folder)
+    {
+        IsBusy = true;
+        BusyText = "Looking for log sessions…";
+        try { return await Task.Run(() => LogSessionDiscovery.DiscoverAsync(folder)); }
+        finally { IsBusy = false; }
     }
 
     public AsyncCommand OpenTraceCommand => _openTraceCommand ??= new AsyncCommand(async () =>
@@ -2482,7 +2530,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 return false;
             }
             Trace.ApplyNotebookView(page.Query, page.ViewModeIndex, page.TimeDisplayModeIndex,
-                source, i => index.SourceAt(i) == source, Path.GetFileName(index.Paths[source]));
+                source, i => index.SourceAt(i) == source, SourceDisplayName.Label(index.Paths[source]));
         }
         else if (string.Equals(page.SourcePath, _tracePath, StringComparison.OrdinalIgnoreCase))
         {
@@ -2572,7 +2620,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         {
             if (TraceSourceListing.ResolveSource(_traceWorkspacePaths, path) is not { } source) return;
             FocusTraceSourceCommand.Execute(new TraceWorkspaceEntry(source,
-                _traceSourceLabels.GetValueOrDefault(source) ?? Path.GetFileName(source), false, true));
+                _traceSourceLabels.GetValueOrDefault(source) ?? SourceDisplayName.Label(source), false, true));
         });
 
     /// <summary>Workspace source a Trace row (by its combined frame index) was recorded in; null when unknown.</summary>
@@ -2694,7 +2742,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             Mode = _traceWorkspaceMode,
             ActivePath = _activeTraceWorkspacePath,
             Removed = removed.ToArray(),
-            RemovedNames = removed.Select(path => _traceSourceLabels.GetValueOrDefault(path) ?? Path.GetFileName(path)).ToArray(),
+            RemovedNames = removed.Select(path => _traceSourceLabels.GetValueOrDefault(path) ?? SourceDisplayName.Label(path)).ToArray(),
             Plots = Signals.SnapshotPlotted(),
             Selected = Signals.SnapshotSelected(),
             Watches = WatchSignals.Select(row => Signals.SourceRefOf(row.Series.Timeline)).ToArray(),
@@ -2923,7 +2971,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     {
         var path = _traceSourceIndex?.TryLocate(frameIndex, out var location) == true
             ? location.Path : _tracePath;
-        return _traceSourceLabels.GetValueOrDefault(path) ?? Path.GetFileName(path);
+        return _traceSourceLabels.GetValueOrDefault(path) ?? SourceDisplayName.Label(path);
     }
 
     /// <summary>Source frame positions are chronological after each source's
@@ -2932,7 +2980,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private string? TraceSourceEvidenceAt(int frameIndex)
     {
         if (_traceSourceIndex?.TryLocate(frameIndex, out var source) == true)
-            return source.Path + Environment.NewLine +
+            return SourceDisplayName.Location(source.Path) + Environment.NewLine +
                    $"Original sorted frame #{source.SourceFrameIndex + 1:N0}" + Environment.NewLine +
                    $"Applied timestamp shift {source.TimeShiftNanoseconds:+0;-0;0} ns · " +
                    $"channel offset {source.ChannelOffset:+0;-0;0}" + Environment.NewLine +
@@ -2952,21 +3000,22 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 $"All {_traceWorkspacePaths.Count} traces ({_traceWorkspaceMode})",
                 _activeTraceWorkspacePath is null, false));
         var duplicateNames = _traceWorkspacePaths
-            .GroupBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase)
+            .GroupBy(SourceDisplayName.Label, StringComparer.OrdinalIgnoreCase)
             .Where(group => group.Count() > 1)
             .Select(group => group.Key)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var path in _traceWorkspacePaths)
         {
-            var name = Path.GetFileName(path);
+            var name = SourceDisplayName.Label(path);
             var displayName = duplicateNames.Contains(name)
-                ? $"{name} — {Path.GetFileName(Path.GetDirectoryName(path))}" : name;
+                ? $"{name} — {Path.GetFileName(SourceDisplayName.Folder(path))}" : name;
             _traceSourceLabels[path] = displayName;
             var isCurrent = (_traceWorkspacePaths.Count == 1 && _activeTraceWorkspacePath is null) ||
                 string.Equals(path, _activeTraceWorkspacePath, StringComparison.OrdinalIgnoreCase);
             var summary = _traceSourceSummaries.FirstOrDefault(info =>
                 string.Equals(info.Path, path, StringComparison.OrdinalIgnoreCase));
             var details = summary is null ? null :
+                (summary.LogSession is { } logSession ? $"{logSession.FileCount} file(s) · " : "") +
                 $"{summary.Frames:N0} frames · {summary.Channels} channels · {summary.Format}" +
                 (summary.DurationSeconds is { } seconds ? $" · {seconds:N3} s" : "") +
                 (summary.RequiresReview ? " · review import warnings" : "");
@@ -3002,7 +3051,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             await LoadTraceCoreAsync(original.Path, null, _traceWorkspaceMode,
                 preserveWorkspace: true, activeSourcePath: original.Path);
             if (!string.Equals(_activeTraceWorkspacePath, original.Path, StringComparison.OrdinalIgnoreCase) ||
-                _traceSourceIndex is not null)
+                (_traceSourceIndex is not null && !SourceDisplayName.IsSession(original.Path)))
             {
                 StatusText = "Original source could not be reopened; previous snapshot was retained.";
                 return;
@@ -3033,7 +3082,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             Trace.ClearFilterCommand.Execute(null);
             SelectedNavIndex = 1;
             Trace.JumpToFrameIndex(original.SourceFrameIndex);
-            StatusText = $"Original frame {original.SourceFrameIndex + 1:N0} verified in {Path.GetFileName(original.Path)}.";
+            StatusText = $"Original frame {original.SourceFrameIndex + 1:N0} verified in {SourceDisplayName.Label(original.Path)}.";
         });
 
     /// <summary>Build a cross-file coverage matrix from the actual merged snapshot.
@@ -3825,6 +3874,14 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             StatusText = _traceImportRunning
                 ? "Finish the current trace import before saving a session."
                 : "Load a trace before saving a session.";
+            return;
+        }
+
+        if (SessionPersistenceMessages.ContainsSession(_traceWorkspacePaths.Append(_tracePath)))
+        {
+            StatusText = "Saved sessions cannot store log sessions yet.";
+            MessageBox.Show(SessionPersistenceMessages.SavedSessionFile, "Session not saved",
+                MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
@@ -4716,6 +4773,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         TraceMergeMode sessionMode, bool preserveWorkspace = false, string? activeSourcePath = null)
     {
         if (_traceImportRunning) return;
+        // A single log session is imported through the multi-source path (it is one source made of many files).
+        var promotedSingleSession = sessionPaths is null && SourceDisplayName.IsSession(path);
+        if (promotedSingleSession) sessionPaths = new[] { path };
         _traceImportRunning = true;
         _sourceStatisticsBlocked = true;
         // A background aggregate may be enumerating a memory-mapped frame
@@ -4725,8 +4785,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         await DataStudio.CancelAndInvalidateAggregatesAsync();
         IsBusy = true;
         BusyText = sessionPaths is null
-            ? $"Importing {Path.GetFileName(path)}…"
-            : $"Importing {sessionPaths.Count} traces ({sessionMode})…";
+            ? $"Importing {SourceDisplayName.Label(path)}…"
+            : sessionPaths.Count == 1
+                ? $"Importing {SourceDisplayName.Label(sessionPaths[0])}…"
+                : $"Importing {sessionPaths.Count} traces ({sessionMode})…";
         var importDiagnostics = new TraceImportHealth();
         var sourceCommitted = false;
         CanFrameCollection? imported = null;
@@ -4734,12 +4796,13 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         var previousFrames = _loadedFrames;
         try
         {
-            var originalSourceStamp = TraceSourceFingerprint.ReadStamp(path);
+            var originalSourceStamp = sessionPaths is not null ? default : TraceSourceFingerprint.ReadStamp(path);
             AdaptiveCanFrameCollector.CleanUpStaleSpillFiles();
             // Ordinary traces stay in a plain in-memory list. Past the spill threshold the capture
             // is streamed to a memory-mapped file instead, so multi-million-frame recordings do
             // not need to fit in RAM. No frame is dropped either way.
-            using var collector = new AdaptiveCanFrameCollector(EstimateInitialFrameCapacity(path));
+            using var collector = new AdaptiveCanFrameCollector(
+                sessionPaths is not null ? 65_536 : EstimateInitialFrameCapacity(path));
             await Task.Run(async () =>
             {
                 if (sessionPaths is not null)
@@ -4762,7 +4825,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 if (importDiagnostics.BusFrames.Total > 0)
                     BusFrames = importDiagnostics.BusFrames;
                 var empty = LoadFailureReport.NoUsableFrames(
-                    Path.GetFileName(path), importedHealth.Summary, previousFrames is not null);
+                    SourceDisplayName.Label(path), importedHealth.Summary, previousFrames is not null);
                 StatusText = empty.StatusLine;
                 MessageBox.Show(empty.Message, empty.Title, MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
@@ -4790,17 +4853,19 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             _traceSourceFingerprint = sourceFingerprint;
             _traceSourceIndex = multiImport?.SourceIndex;
             OnPropertyChanged(nameof(CanShowPerLoggerStatistics));
-            if (!preserveWorkspace || multiImport is not null)
+            // Focusing one session of several keeps the summaries of all of them.
+            if (!preserveWorkspace || (multiImport is not null && !promotedSingleSession))
                 _traceSourceSummaries = multiImport?.Sources ?? [];
+            RegisterSessionNames(multiImport?.Sources);
             sourceCommitted = true;
             OnPropertyChanged(nameof(ImportHealth));
             OnPropertyChanged(nameof(ImportHealthSummary));
             OnPropertyChanged(nameof(ImportChannelRows));
             OnPropertyChanged(nameof(ImportIssueRows));
             OnPropertyChanged(nameof(Frames));
-            TraceName = sessionPaths is null
-                ? Path.GetFileName(path)
-                : $"{Path.GetFileName(path)} + {sessionPaths.Count - 1} more ({sessionMode})";
+            TraceName = sessionPaths is null || sessionPaths.Count == 1
+                ? SourceDisplayName.Label(path)
+                : $"{SourceDisplayName.Label(path)} + {sessionPaths.Count - 1} more ({sessionMode})";
             _tracePath = path;
             if (!preserveWorkspace)
             {
@@ -4817,9 +4882,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             RefreshTraceWorkspaceEntries();
             if (!preserveWorkspace)
                 foreach (var sourcePath in sessionPaths ?? new[] { path })
-                    AddRecent(sourcePath, "trace");
+                    if (!SourceDisplayName.IsSession(sourcePath)) AddRecent(sourcePath, "trace");
             await RebuildAnalysisAsync();
             StatusText = $"Trace loaded: {TraceSummary} · {ImportHealthSummary}";
+            if (!preserveWorkspace) ShowSessionWarnings();
             if (SelectedNavIndex == 0 && !_internalReload)
             {
                 SelectedNavIndex = 1;
@@ -4839,7 +4905,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             {
                 imported?.Dispose(); // completed but never attached: release its spill file
                 var failure = LoadFailureReport.Trace(
-                    Path.GetFileName(path), exception, attempt.Frames, previousFrames is not null);
+                    SourceDisplayName.Label(path), exception, attempt.Frames, previousFrames is not null);
                 StatusText = failure.StatusLine;
                 MessageBox.Show(failure.Message, failure.Title, MessageBoxButton.OK, MessageBoxImage.Warning);
             }
@@ -4983,10 +5049,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     {
         get
         {
+            // A log session is keyed by the root folder that was opened, not by one of its split files.
             var path = _traceWorkspacePaths.Count > 0 ? _traceWorkspacePaths[0] : _tracePath;
-            if (string.IsNullOrWhiteSpace(path)) return string.Empty;
-            try { return Path.GetDirectoryName(Path.GetFullPath(path)) ?? string.Empty; }
-            catch (Exception) { return string.Empty; }
+            return SourceDisplayName.Folder(path);
         }
     }
 
@@ -5014,6 +5079,38 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     {
         await LoadTraceAsync(path);
         if (_loadedFrames is null || !string.Equals(_tracePath, path, StringComparison.OrdinalIgnoreCase)) return;
+        await ApplyRememberedDbcAsync();
+    }
+
+    /// <summary>Opens one or more log sessions (keys from the session picker) as one workspace, restores the DBCs last used with
+    /// the session root folder and shows the session warnings (no absolute time, skipped splits) in the notice banner.</summary>
+    public async Task LoadSessionsWithRememberedDbcAsync(IReadOnlyList<string> sessionKeys, TraceMergeMode mode)
+    {
+        if (sessionKeys.Count == 0) return;
+        await LoadTraceSessionAsync(sessionKeys, mode);
+        if (_loadedFrames is null || !string.Equals(_tracePath, sessionKeys[0], StringComparison.OrdinalIgnoreCase)) return;
+        await ApplyRememberedDbcAsync();
+        ShowSessionWarnings();
+    }
+
+    /// <summary>Remembers the display name of every imported session so the UI never shows its key.</summary>
+    private static void RegisterSessionNames(IReadOnlyList<TraceSessionSourceSummary>? sources)
+    {
+        if (sources is null) return;
+        foreach (var source in sources)
+            if (source.LogSession is { } session) SourceDisplayName.Register(source.Path, session.DisplayName);
+    }
+
+    /// <summary>Warnings of the loaded log sessions as one notice (nothing is shown for ordinary files).</summary>
+    public void ShowSessionWarnings()
+    {
+        if (_traceImportHealth is null) return;
+        var warnings = SessionImportNotices.Build(_traceSourceSummaries, _traceImportHealth);
+        if (SessionImportNotices.Summarize(warnings) is { } text) Notice.Show(text);
+    }
+
+    private async Task ApplyRememberedDbcAsync()
+    {
         if (_databases.Count > 0)
         {
             // Only a folder without an entry adopts the DBCs in use; an existing entry is changed
@@ -5125,12 +5222,12 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 : null;
             if (multi)
                 return new AiTraceSourceInfo(
-                    System.IO.Path.GetFileName(path),
+                    SourceDisplayName.Label(path),
                     summary?.Format ?? System.IO.Path.GetExtension(path).TrimStart('.').ToUpperInvariant(),
                     summary?.Frames ?? -1, summary?.DurationSeconds, null,
                     summary is { Channels: > 0 } ? [$"{summary.Channels} channel(s)"] : null, 0, null);
             return new AiTraceSourceInfo(
-                System.IO.Path.GetFileName(path), health?.Format ?? "unknown", frames.Count,
+                SourceDisplayName.Label(path), health?.Format ?? "unknown", frames.Count,
                 frames.Count > 0
                     ? (frames.Max(f => f.TimestampNanoseconds) - frames.Min(f => f.TimestampNanoseconds)) / 1e9 : null,
                 null, channels, health?.RejectedRecords ?? 0, problems);
@@ -6024,7 +6121,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             _sourceStatisticsRows = results.Select(item =>
             {
                 var (messageName, ecu) = ResolveStatisticsMessage(item.Row);
-                var fileName = Path.GetFileName(sourceIndex.Paths[item.SourceIndex]);
+                var fileName = SourceDisplayName.Label(sourceIndex.Paths[item.SourceIndex]);
                 return new StatisticsRowViewModel(item.Row, messageName, ecu, item.SourceIndex,
                     $"Logger {item.SourceIndex + 1} · {fileName}");
             }).ToList();
@@ -7297,10 +7394,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private string BuildExportBaseName(string suffix)
     {
         var trace = _traceWorkspacePaths.Count > 1 && _activeTraceWorkspacePath is null
-            ? $"{Path.GetFileNameWithoutExtension(_traceWorkspacePaths[0])}-multi-{_traceWorkspacePaths.Count}"
+            ? $"{SourceDisplayName.LabelWithoutExtension(_traceWorkspacePaths[0])}-multi-{_traceWorkspacePaths.Count}"
             : string.IsNullOrWhiteSpace(_tracePath)
                 ? "trace"
-                : Path.GetFileNameWithoutExtension(_tracePath);
+                : SourceDisplayName.LabelWithoutExtension(_tracePath);
         foreach (var invalid in Path.GetInvalidFileNameChars())
         {
             trace = trace.Replace(invalid, '_');

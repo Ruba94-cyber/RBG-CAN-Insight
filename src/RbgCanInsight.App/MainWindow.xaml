@@ -65,6 +65,7 @@
   <Window.InputBindings>
     <KeyBinding Key="O" Modifiers="Ctrl" Command="{Binding OpenTraceCommand}" />
     <KeyBinding Key="O" Modifiers="Ctrl+Shift" Command="{Binding LoadDbcCommand}" />
+    <KeyBinding Key="O" Modifiers="Ctrl+Alt" Command="{Binding OpenSessionFolderCommand}" />
     <KeyBinding Key="E" Modifiers="Ctrl" Command="{Binding ExportReportCommand}" />
     <KeyBinding Key="D1" Modifiers="Ctrl" Command="{Binding NavigateCommand}" CommandParameter="0" />
     <KeyBinding Key="D2" Modifiers="Ctrl" Command="{Binding NavigateCommand}" CommandParameter="1" />
@@ -263,6 +264,10 @@
                 <TextBlock Text="{Binding TraceWorkspaceSummary}" Style="{StaticResource MutedText}" TextTrimming="CharacterEllipsis" Margin="0,0,0,8" />
                 <Button Content="Open trace…" Style="{StaticResource AccentButton}" HorizontalAlignment="Left"
                         Command="{Binding OpenTraceCommand}" />
+                <Button Content="Open session folder…" HorizontalAlignment="Left" Margin="0,6,0,0"
+                        Command="{Binding OpenSessionFolderCommand}"
+                        AutomationProperties.AutomationId="dashboard.openSessionFolder"
+                        ToolTip="Pick a logger SD card or log folder and open its sessions (split files are merged)." />
                 <TextBlock Text="ASC · BLF · TRC · CSV · LOG · MF4" Style="{StaticResource MutedText}" FontSize="10" Margin="0,8,0,0" />
               </StackPanel>
             </Border>
@@ -335,7 +340,7 @@
                                     CommandParameter="{Binding Path}"
                                     AutomationProperties.AutomationId="dashboard.removeSource"
                                     AutomationProperties.Name="{Binding FileName, StringFormat='Remove {0}'}" />
-                            <TextBlock Text="{Binding Description}" ToolTip="{Binding Path}" VerticalAlignment="Center"
+                            <TextBlock Text="{Binding Description}" ToolTip="{Binding Location}" VerticalAlignment="Center"
                                        TextTrimming="CharacterEllipsis" />
                           </DockPanel>
                         </Border>
@@ -732,6 +737,9 @@
           <Button DockPanel.Dock="Left" Content="Open trace…" AutomationProperties.AutomationId="trace.open" Style="{StaticResource AccentButton}"
                   Command="{Binding OpenTraceCommand}" Margin="0,0,6,0" />
           <Button DockPanel.Dock="Left" Content="Load DBC…" Command="{Binding LoadDbcCommand}" Margin="0,0,8,0" />
+          <Button Content="Open session folder…" Command="{Binding OpenSessionFolderCommand}" Margin="0,0,6,0"
+                  AutomationProperties.AutomationId="trace.openSessionFolder"
+                  ToolTip="Open the sessions of a logger SD card or log folder (Ctrl+Alt+O)." />
           <Button Content="Compare files…" Click="OnCompareSourcesClick"
                   IsEnabled="{Binding CanCompareTraceSources}"
                   AutomationProperties.AutomationId="trace.sourceCompare"
@@ -2299,7 +2307,7 @@
               <DataGridTextColumn.ElementStyle>
                 <Style TargetType="TextBlock">
                   <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-                  <Setter Property="ToolTip" Value="{Binding OriginalSourcePath}" />
+                  <Setter Property="ToolTip" Value="{Binding OriginalSourceLocation}" />
                 </Style>
               </DataGridTextColumn.ElementStyle>
             </DataGridTextColumn>
@@ -4030,7 +4038,7 @@
             <DataGridTextColumn Header="Recording" Binding="{Binding RecordingText}" Width="145">
               <DataGridTextColumn.ElementStyle>
                 <Style TargetType="TextBlock">
-                  <Setter Property="ToolTip" Value="{Binding OriginalSourcePath}"/>
+                  <Setter Property="ToolTip" Value="{Binding OriginalSourceLocation}"/>
                   <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
                 </Style>
               </DataGridTextColumn.ElementStyle>

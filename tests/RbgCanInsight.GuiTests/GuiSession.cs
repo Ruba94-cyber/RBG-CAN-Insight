@@ -18,6 +18,10 @@ internal sealed class GuiSession : IDisposable
 
     public FlaUI.Core.AutomationElements.Window Main { get; private set; } = null!;
     public string Root => _root;
+
+    /// <summary>Folder the "Open session folder…" command uses instead of the native folder dialog (see the
+    /// <c>RBG_CAN_INSIGHT_GUI_TEST_SESSION_FOLDER</c> hook). Tests create their logger files here before clicking.</summary>
+    public string SessionFolder => Path.Combine(_root, "logger-card");
     public string TracePath { get; }
     public string DbcPath { get; }
     public string OdxPath { get; }
@@ -73,6 +77,8 @@ internal sealed class GuiSession : IDisposable
             UseShellExecute = false
         };
         start.Environment["RBG_CAN_INSIGHT_GUI_TEST_ROOT"] = _root;
+        Directory.CreateDirectory(SessionFolder);
+        start.Environment["RBG_CAN_INSIGHT_GUI_TEST_SESSION_FOLDER"] = SessionFolder;
         _app = FlaUI.Core.Application.Launch(start);
         _automation = new UIA3Automation();
         Main = _app.GetMainWindow(_automation, TimeSpan.FromSeconds(30)) ??
