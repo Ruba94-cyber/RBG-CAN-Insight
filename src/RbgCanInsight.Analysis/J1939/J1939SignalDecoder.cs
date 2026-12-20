@@ -27,6 +27,8 @@ public static class J1939SignalDecoder
     private sealed record Sig(int Spn, string Name, string Unit, int Byte, int Bit, int Bits,
         double Scale = 1, double Offset = 0, string[]? Labels = null);
 
+    private static readonly Dictionary<uint, Sig[]> ExtraLayouts = BuildExtraLayouts();
+
     private static readonly Dictionary<uint, Sig[]> Layouts = new()
     {
         [61444] =
@@ -74,6 +76,114 @@ public static class J1939SignalDecoder
         ],
     };
 
+
+    /// <summary>Additional J1939-71 layouts (SPN number, byte position, resolution and offset as published in the
+    /// public SAE J1939-71 parameter tables). Only fully fixed byte/word parameters are listed; status bit fields
+    /// that need J1939-71 enumerations stay undecoded.</summary>
+    private static Dictionary<uint, Sig[]> BuildExtraLayouts()
+    {
+        const double T = 0.03125; // 1/32 degC per bit, offset -273 degC
+        string[] active = ["not active", "active"];
+        return new Dictionary<uint, Sig[]>
+        {
+            [0] =
+            [   // TSC1
+                new(898, "Engine Requested Speed/Speed Limit", "rpm", 1, 0, 16, 0.125),
+                new(518, "Engine Requested Torque/Torque Limit", "%", 3, 0, 8, 1, -125),
+            ],
+            [61441] =
+            [   // EBC1
+                new(561, "ASR Engine Control Active", "", 0, 0, 2, Labels: active),
+                new(562, "ASR Brake Control Active", "", 0, 2, 2, Labels: active),
+                new(563, "Anti-Lock Braking (ABS) Active", "", 0, 4, 2, Labels: active),
+                new(521, "Brake Pedal Position", "%", 1, 0, 8, 0.4),
+            ],
+            [61442] =
+            [   // ETC1
+                new(191, "Transmission Output Shaft Speed", "rpm", 1, 0, 16, 0.125),
+                new(522, "Percent Clutch Slip", "%", 3, 0, 8, 0.4),
+                new(161, "Transmission Input Shaft Speed", "rpm", 4, 0, 16, 0.125),
+            ],
+            [61443] =
+            [   // EEC2
+                new(91, "Accelerator Pedal Position 1", "%", 1, 0, 8, 0.4),
+                new(92, "Engine Percent Load At Current Speed", "%", 2, 0, 8),
+                new(974, "Remote Accelerator Pedal Position", "%", 3, 0, 8, 0.4),
+            ],
+            [61445] =
+            [   // ETC2
+                new(524, "Transmission Selected Gear", "", 0, 0, 8, 1, -125),
+                new(526, "Transmission Actual Gear Ratio", "", 1, 0, 16, 0.001),
+                new(523, "Transmission Current Gear", "", 3, 0, 8, 1, -125),
+            ],
+            [61454] = [new(3216, "Aftertreatment 1 Intake NOx", "ppm", 0, 0, 16, 0.05, -200)],
+            [61455] = [new(3226, "Aftertreatment 1 Outlet NOx", "ppm", 0, 0, 16, 0.05, -200)],
+            [65247] =
+            [   // EEC3
+                new(514, "Nominal Friction - Percent Torque", "%", 0, 0, 8, 1, -125),
+                new(515, "Engine's Desired Operating Speed", "rpm", 1, 0, 16, 0.125),
+            ],
+            [65248] =
+            [   // VD
+                new(244, "Trip Distance", "km", 0, 0, 32, 0.125),
+                new(245, "Total Vehicle Distance", "km", 4, 0, 32, 0.125),
+            ],
+            [65253] =
+            [   // HOURS
+                new(247, "Engine Total Hours of Operation", "h", 0, 0, 32, 0.05),
+                new(249, "Engine Total Revolutions", "r", 4, 0, 32, 1000),
+            ],
+            [65257] =
+            [   // LFC
+                new(182, "Engine Trip Fuel", "L", 0, 0, 32, 0.5),
+                new(250, "Engine Total Fuel Used", "L", 4, 0, 32, 0.5),
+            ],
+            [65269] =
+            [   // AMB
+                new(108, "Barometric Pressure", "kPa", 0, 0, 8, 0.5),
+                new(170, "Cab Interior Temperature", "°C", 1, 0, 16, T, -273),
+                new(171, "Ambient Air Temperature", "°C", 3, 0, 16, T, -273),
+                new(172, "Engine Air Inlet Temperature", "°C", 5, 0, 8, 1, -40),
+                new(79, "Road Surface Temperature", "°C", 6, 0, 16, T, -273),
+            ],
+            [65270] =
+            [   // IC1
+                new(81, "Aftertreatment 1 Diesel Particulate Filter Intake Pressure", "kPa", 0, 0, 8, 0.5),
+                new(102, "Engine Intake Manifold 1 Pressure", "kPa", 1, 0, 8, 2),
+                new(105, "Engine Intake Manifold 1 Temperature", "°C", 2, 0, 8, 1, -40),
+                new(106, "Engine Air Inlet Pressure", "kPa", 3, 0, 8, 2),
+                new(107, "Engine Air Filter 1 Differential Pressure", "kPa", 4, 0, 8, 0.05),
+                new(173, "Engine Exhaust Gas Temperature", "°C", 5, 0, 16, T, -273),
+                new(112, "Engine Coolant Filter Differential Pressure", "kPa", 7, 0, 8, 0.5),
+            ],
+            [65271] =
+            [   // VEP1
+                new(114, "Net Battery Current", "A", 0, 0, 8, 1, -125),
+                new(115, "Alternator Current", "A", 1, 0, 8),
+                new(167, "Charging System Potential (Voltage)", "V", 2, 0, 16, 0.05),
+                new(168, "Battery Potential / Power Input 1", "V", 4, 0, 16, 0.05),
+                new(158, "Keyswitch Battery Potential", "V", 6, 0, 16, 0.05),
+            ],
+            [65272] =
+            [   // TF
+                new(123, "Clutch Pressure", "kPa", 0, 0, 8, 16),
+                new(124, "Transmission Oil Level 1", "%", 1, 0, 8, 0.4),
+                new(126, "Transmission Filter Differential Pressure", "kPa", 2, 0, 8, 2),
+                new(127, "Transmission Oil Pressure", "kPa", 3, 0, 8, 16),
+                new(177, "Transmission Oil Temperature 1", "°C", 4, 0, 16, T, -273),
+            ],
+            [65276] =
+            [   // DD
+                new(80, "Washer Fluid Level", "%", 0, 0, 8, 0.4),
+                new(96, "Fuel Level 1", "%", 1, 0, 8, 0.4),
+                new(95, "Engine Fuel Filter Differential Pressure", "kPa", 2, 0, 8, 2),
+                new(99, "Engine Oil Filter Differential Pressure", "kPa", 3, 0, 8, 0.5),
+                new(169, "Cargo Ambient Temperature", "°C", 4, 0, 16, T, -273),
+                new(38, "Fuel Level 2", "%", 6, 0, 8, 0.4),
+            ],
+        };
+    }
+
     /// <summary>Decodes <paramref name="payload"/> for <paramref name="pgn"/>. Unknown PGNs return an empty list.
     /// Parameters whose bytes lie beyond the payload end are omitted (no guessing).</summary>
     public static IReadOnlyList<J1939SignalValue> Decode(uint pgn, ReadOnlySpan<byte> payload)
@@ -83,14 +193,17 @@ public static class J1939SignalDecoder
         if (pgn == 59392) return DecodeAck(payload);
         if (pgn == 60928) return DecodeAddressClaimed(payload);
         if (pgn is 65242 or 65259 or 65260 or 64965) return DecodeStrings(pgn, payload);
-        if (!Layouts.TryGetValue(pgn, out var sigs)) return [];
+        if (!Layouts.TryGetValue(pgn, out var sigs) && !ExtraLayouts.TryGetValue(pgn, out sigs)) return [];
         var result = new List<J1939SignalValue>();
         foreach (var s in sigs)
         {
-            var nbytes = s.Bits == 16 ? 2 : 1;
+            var nbytes = s.Bits > 8 ? s.Bits / 8 : 1;
             if (s.Byte + nbytes > payload.Length) continue;
-            uint raw = s.Bits == 16 ? (uint)(payload[s.Byte] | payload[s.Byte + 1] << 8)
-                : ((uint)payload[s.Byte] >> s.Bit) & ((1u << s.Bits) - 1);
+            uint raw = 0;
+            if (s.Bits > 8)
+                for (var b = nbytes - 1; b >= 0; b--) raw = (raw << 8) | payload[s.Byte + b];
+            else
+                raw = ((uint)payload[s.Byte] >> s.Bit) & ((1u << s.Bits) - 1);
             result.Add(Make(s, raw));
         }
         return result;
@@ -101,7 +214,7 @@ public static class J1939SignalDecoder
     {
         if (bits >= 8)
         {
-            var top = bits == 16 ? raw >> 8 : raw;
+            var top = bits > 8 ? raw >> (bits - 8) : raw;
             return top switch
             {
                 0xFF => J1939ValueState.NotAvailable,
