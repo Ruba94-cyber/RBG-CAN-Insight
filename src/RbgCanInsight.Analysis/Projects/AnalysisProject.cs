@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using RbgCanInsight.Analysis;
 
 namespace RbgCanInsight.Analysis.Projects;
 
@@ -38,6 +39,15 @@ public sealed class AnalysisProject
         TraceFiles ??= new(); DbcFiles ??= new(); CatalogFiles ??= new(); Filters ??= new();
         Markers ??= new(); Annotations ??= new(); PlottedSignals ??= new();
         foreach (var a in Annotations) a.Tags ??= new();
+        foreach (var t in TraceFiles)
+        {
+            if (!t.IsSession) { t.SessionFiles = null; continue; }
+            t.SessionFiles ??= new();
+            // Stored paths may come from another OS: normalise separators; unsafe entries are kept verbatim so that
+            // validation reports them instead of silently dropping them.
+            foreach (var f in t.SessionFiles)
+                if (SessionRelativePath.TryNormalize(f.Path, out var n)) f.Path = n;
+        }
     }
 }
 
@@ -54,7 +64,26 @@ public class ProjectFileRef
     [JsonExtensionData] public SortedDictionary<string, JsonElement>? ExtensionData { get; set; }
 }
 
-public sealed class TraceFileRef : ProjectFileRef { }
+/// <summary>A trace source of the project. For an ordinary file <see cref="ProjectFileRef.Path"/> is the file. For a log
+/// session (<see cref="SessionId"/> set) <see cref="ProjectFileRef.Path"/> is the session's ROOT FOLDER (relative inside the
+/// project directory, or absolute with <see cref="ProjectFileRef.External"/>), <see cref="SessionId"/> identifies the session
+/// below it and <see cref="SessionFiles"/> lists its split files relative to the root. Old projects have none of these.</summary>
+public sealed class TraceFileRef : ProjectFileRef
+{
+    [JsonPropertyOrder(10)] public string? SessionId { get; set; }
+    [JsonPropertyOrder(11)] public List<ProjectSessionFile>? SessionFiles { get; set; }
+
+    [JsonIgnore] public bool IsSession => !string.IsNullOrEmpty(SessionId);
+}
+
+/// <summary>One split file of a session reference: path relative to the session root ('/' separators) and its size.
+/// Sizes (not hashes) are recorded: sessions can hold many gigabytes.</summary>
+public sealed class ProjectSessionFile
+{
+    public string Path { get; set; } = "";
+    public long Length { get; set; }
+    [JsonExtensionData] public SortedDictionary<string, JsonElement>? ExtensionData { get; set; }
+}
 
 public sealed class DbcFileRef : ProjectFileRef
 {
