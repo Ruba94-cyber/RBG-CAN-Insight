@@ -351,7 +351,7 @@ public static class BlfImporter
 
     /// <summary>Maps the SJA1000 error-capture byte (bits 7..6 error code, bits 4..0 segment) to
     /// <see cref="CanErrorCodes"/>. Unknown combinations stay unspecified.</summary>
-    internal static byte ErrorCodeFromEcc(byte ecc)
+    public static byte ErrorCodeFromEcc(byte ecc)
     {
         switch (ecc >> 6)
         {

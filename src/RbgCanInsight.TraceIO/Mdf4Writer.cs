@@ -70,7 +70,8 @@ public static class Mdf4Writer
     private const int ErrorHeaderBytes = 24; // time + BusChannel..ErrorType, TEC, REC, padded to 8
     private const int RemoteRecordBytes = 24;
 
-    private sealed record ExtraGroup(bool IsError, int Count, int RecordLength, int PayloadBytes, byte[] Records);
+    private sealed record ExtraGroup(bool IsError, int Count, int RecordLength, int PayloadBytes, byte[] Records,
+        bool HasCounters = false);
 
     private static void WriteErrorRecord(Span<byte> record, in CanFrame frame, int payloadBytes)
     {
@@ -182,7 +183,8 @@ public static class Mdf4Writer
             var raw = new byte[(long)errorRecord * errorFrames.Count];
             for (var i = 0; i < errorFrames.Count; i++)
                 WriteErrorRecord(raw.AsSpan(i * errorRecord, errorRecord), errorFrames[i], errorPayload);
-            extras.Add(new ExtraGroup(true, errorFrames.Count, errorRecord, errorPayload, raw));
+            extras.Add(new ExtraGroup(true, errorFrames.Count, errorRecord, errorPayload, raw,
+                errorFrames.Any(f => f.TransmitErrorCount is not null || f.ReceiveErrorCount is not null)));
         }
         if (remoteFrames.Count > 0)
         {
@@ -477,8 +479,11 @@ public static class Mdf4Writer
                 list.Add(Channel(all, name + ".BRS", 0, 0, 0, 18, 0, 1));
                 list.Add(Channel(all, name + ".ESI", 0, 0, 0, 19, 0, 1));
                 list.Add(Channel(all, name + ".ErrorType", 0, 0, 0, 20, 0, 8));
-                list.Add(Channel(all, name + ".TEC", 0, 0, 0, 21, 0, 8));
-                list.Add(Channel(all, name + ".REC", 0, 0, 0, 22, 0, 8));
+                if (extra.HasCounters)
+                {
+                    list.Add(Channel(all, name + ".TEC", 0, 0, 0, 21, 0, 8));
+                    list.Add(Channel(all, name + ".REC", 0, 0, 0, 22, 0, 8));
+                }
                 list.Add(Channel(all, name + ".DataBytes", 0, 0, 10, ErrorHeaderBytes, 0, (uint)(extra.PayloadBytes * 8)));
             }
             for (var i = 0; i + 1 < list.Count; i++) list[i].Links[0] = list[i + 1];
