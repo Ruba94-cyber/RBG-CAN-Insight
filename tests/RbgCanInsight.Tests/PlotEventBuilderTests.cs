@@ -329,6 +329,40 @@ public sealed class PlotEventBuilderTests
     }
 
     [Fact]
+    public void Gap_SlowCadenceTrace_DoesNotReportAGapPerFrame()
+    {
+        // One frame every 2 s for a minute: every inter-frame time is above 1 s but it is the normal rhythm.
+        var frames = Enumerable.Range(0, 30).Select(i => Std(0x100, [1], i * 2000L)).ToArray();
+        Assert.Empty(Events(frames));
+    }
+
+    [Fact]
+    public void Gap_SlowCadenceTrace_StillReportsARealPause()
+    {
+        var frames = Enumerable.Range(0, 30).Select(i => Std(0x100, [1], i * 2000L))
+            .Append(Std(0x100, [1], 29 * 2000L + 60_000)).ToArray();
+        var e = Assert.Single(Events(frames));
+        Assert.Equal(PlotEventKind.Gap, e.Kind);
+    }
+
+    [Fact]
+    public void Gap_FastTrace_KeepsTheOneSecondFloor()
+    {
+        var frames = Enumerable.Range(0, 100).Select(i => Std(0x100, [1], i * 10L))
+            .Append(Std(0x100, [1], 990 + 1500)).ToArray();
+        Assert.Equal(PlotEventKind.Gap, Assert.Single(Events(frames)).Kind);
+    }
+
+    [Fact]
+    public void EffectiveGapThreshold_UsesThreeTimesTheMedianAboveTheFloor()
+    {
+        var slow = Enumerable.Range(0, 10).Select(i => Std(0x100, [1], i * 4000L)).ToArray();
+        Assert.Equal(12_000_000_000L, PlotEventBuilder.EffectiveGapThreshold(slow, 1_000_000_000L));
+        var fast = Enumerable.Range(0, 10).Select(i => Std(0x100, [1], i * 10L)).ToArray();
+        Assert.Equal(1_000_000_000L, PlotEventBuilder.EffectiveGapThreshold(fast, 1_000_000_000L));
+    }
+
+    [Fact]
     public void Gap_OutOfOrderTimestamps_AreIgnored()
     {
         var frames = new[] { Std(0x100, [1], 5000), Std(0x100, [1], 0) };

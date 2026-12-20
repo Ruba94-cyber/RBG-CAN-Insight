@@ -13,6 +13,29 @@ public static class PlotEventBuilder
     /// <summary>A silence longer than this between two consecutive frames becomes a Gap event.</summary>
     public const long DefaultGapThresholdNanoseconds = 1_000_000_000L;
 
+    /// <summary>The effective gap threshold is also at least this many times the trace's median inter-frame
+    /// time, so a slow-cadence trace does not report a gap between every pair of frames.</summary>
+    public const int GapMedianMultiplier = 3;
+
+    private const int MaxCadenceSamples = 100_000;
+
+    /// <summary>max(<paramref name="minimumNanoseconds"/>, 3 x median positive inter-frame time).</summary>
+    public static long EffectiveGapThreshold(IReadOnlyList<CanFrame> frames, long minimumNanoseconds)
+    {
+        if (frames.Count < 3) return minimumNanoseconds;
+        var step = Math.Max(1, (frames.Count - 1) / MaxCadenceSamples);
+        var deltas = new List<long>(Math.Min(frames.Count, MaxCadenceSamples + 1));
+        for (var i = step; i < frames.Count; i += step)
+        {
+            var d = frames[i].TimestampNanoseconds - frames[i - step].TimestampNanoseconds;
+            if (d > 0) deltas.Add(d / step);
+        }
+        if (deltas.Count == 0) return minimumNanoseconds;
+        deltas.Sort();
+        var median = deltas[deltas.Count / 2];
+        return Math.Max(minimumNanoseconds, median > long.MaxValue / GapMedianMultiplier ? long.MaxValue : median * GapMedianMultiplier);
+    }
+
     public static IReadOnlyList<PlotEvent> Build(
         IReadOnlyList<CanFrame> frames,
         IReadOnlyList<DiagnosticConversation> conversations,
@@ -23,6 +46,8 @@ public static class PlotEventBuilder
         ArgumentNullException.ThrowIfNull(frames);
         ArgumentNullException.ThrowIfNull(conversations);
         var events = new List<PlotEvent>();
+        var gapThreshold = gapThresholdNanoseconds > 0
+            ? EffectiveGapThreshold(frames, gapThresholdNanoseconds) : 0;
 
         for (var i = 0; i < frames.Count; i++)
         {
@@ -31,10 +56,10 @@ public static class PlotEventBuilder
             if (frame.IsError)
                 events.Add(new PlotEvent(frame.TimestampNanoseconds, PlotEventKind.ErrorFrame,
                     string.Create(CultureInfo.InvariantCulture, $"Error frame on CAN {frame.Channel + 1}"), i));
-            if (gapThresholdNanoseconds > 0 && i > 0)
+            if (gapThreshold > 0 && i > 0)
             {
                 var silence = frame.TimestampNanoseconds - frames[i - 1].TimestampNanoseconds;
-                if (silence > gapThresholdNanoseconds)
+                if (silence > gapThreshold)
                     events.Add(new PlotEvent(frames[i - 1].TimestampNanoseconds, PlotEventKind.Gap,
                         "No frames for " + FormatDuration(silence), i));
             }
