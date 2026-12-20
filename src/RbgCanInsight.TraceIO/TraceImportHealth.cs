@@ -155,6 +155,10 @@ public sealed class TraceImportHealth
     public void RecordFileMetadataWarning(string code, string explanation) =>
         AddIssue(TraceImportIssueSeverity.Warning, code, explanation);
 
+    /// <summary>Records a purely informational observation about the source (never evidence of a problem).</summary>
+    public void RecordInformation(string code, string explanation) =>
+        AddIssue(TraceImportIssueSeverity.Information, code, explanation);
+
     public void RecordMalformedObject(uint objectType, string reason)
     {
         _rejectedRecords++;

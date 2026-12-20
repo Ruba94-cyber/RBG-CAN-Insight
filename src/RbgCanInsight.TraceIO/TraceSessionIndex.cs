@@ -12,8 +12,12 @@ public readonly record struct TraceSourceLocation(
 public sealed record TraceSessionSourceSummary(
     string Path, long Frames, int Channels, long OutOfOrderTimestamps,
     bool RequiresReview, string Format,
-    long? FirstTimestampNanoseconds = null, long? LastTimestampNanoseconds = null)
+    long? FirstTimestampNanoseconds = null, long? LastTimestampNanoseconds = null,
+    Sessions.LogSession? LogSession = null)
 {
+    /// <summary>True when this source is a whole log session (see <see cref="Sessions.LogSessionKey"/>) rather than one file.</summary>
+    public bool IsLogSession => LogSession is not null;
+
     public double? DurationSeconds => FirstTimestampNanoseconds is { } first &&
         LastTimestampNanoseconds is { } last
         ? Math.Max(0, (last / 1e9) - (first / 1e9))
