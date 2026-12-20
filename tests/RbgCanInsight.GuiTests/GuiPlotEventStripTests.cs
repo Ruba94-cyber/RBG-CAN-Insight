@@ -21,11 +21,16 @@ public sealed class GuiPlotEventStripTests
         0.200000 1 100 Rx d 8 3C 30 00 00 00 00 00 00
         """;
 
+    /// <summary>The plot spans the plotted signal's own samples, and the strip only marks events inside that window.
+    /// The default trace sends EngCoolantTemp (0x100) up to 0.2 s while its UDS exchanges start at 0.4 s, so one more
+    /// 0x100 sample after them makes the plotted window cover every diagnostic event.</summary>
+    private static readonly string StripTrace = Fixtures.Trace.TrimEnd() + "\n0.600000 1 100 Rx d 8 41 28 00 00 00 00 00 00\n";
+
     [Fact]
     public void StripShowsDiagnosticEventsAndDoesNotMoveThePlot()
     {
         using var ui = new GuiSession();
-        LoadAndPlot(ui, Fixtures.Trace);
+        LoadAndPlot(ui, StripTrace);
         var strip = ui.Until(() => Status(ui) is { Events: >= 4 } ? ui.Visible("signals.eventStrip") : null,
             "event strip with the UDS events");
         Assert.False(strip.IsOffscreen);
@@ -52,7 +57,7 @@ public sealed class GuiPlotEventStripTests
     public void PlainClickKeepsTheSignalsViewAndCtrlClickOpensTheTrace()
     {
         using var ui = new GuiSession();
-        LoadAndPlot(ui, Fixtures.Trace);
+        LoadAndPlot(ui, StripTrace);
         var strip = ui.Until(() => Status(ui) is { Groups: >= 1 } ? ui.Visible("signals.eventStrip") : null,
             "strip groups");
         var offset = Status(ui).FirstX;
@@ -85,7 +90,7 @@ public sealed class GuiPlotEventStripTests
     public void FilterHidesAndRestoresAnEventType()
     {
         using var ui = new GuiSession();
-        LoadAndPlot(ui, Fixtures.Trace);
+        LoadAndPlot(ui, StripTrace);
         ui.Until(() => Status(ui) is { Groups: >= 1 } ? "groups" : null, "initial groups");
         var total = Status(ui).Events;
 
@@ -103,7 +108,7 @@ public sealed class GuiPlotEventStripTests
     public void StripFollowsARestrictedWindow()
     {
         using var ui = new GuiSession();
-        LoadAndPlot(ui, Fixtures.Trace);
+        LoadAndPlot(ui, StripTrace);
         ui.Until(() => Status(ui) is { Groups: >= 1 } ? "groups" : null, "initial groups");
         var allGroups = Status(ui).Groups;
 

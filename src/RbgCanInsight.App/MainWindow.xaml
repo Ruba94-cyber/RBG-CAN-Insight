@@ -4128,6 +4128,7 @@
                   AutomationProperties.AutomationId="uds.conversationDetail">
             <TextBlock Text="{Binding Uds.SelectedConversationRow.DetailText, Mode=OneWay}" TextWrapping="Wrap"
                        TextTrimming="CharacterEllipsis" FontFamily="Consolas" FontSize="12"
+                       AutomationProperties.AutomationId="uds.conversationDetailText"
                        ToolTip="{Binding Uds.SelectedConversationRow.CertaintyTooltip}" />
           </Border>
         </Grid>

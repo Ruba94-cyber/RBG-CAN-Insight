@@ -207,13 +207,17 @@ internal sealed class GuiSession : IDisposable
         return null;
     }
 
-    public AutomationElement Visible(string id) =>
-        Until(() =>
+    public AutomationElement Visible(string id)
+    {
+        var lastSeen = "not found in the UI tree";
+        return Until(() =>
         {
             var target = Find(id);
             if (target is { IsOffscreen: true }) { ScrollIntoView(target); target = Find(id); }
+            lastSeen = target is null ? "not found in the UI tree" : "found, offscreen=" + target.IsOffscreen + ", bounds=" + target.BoundingRectangle;
             return target is { IsOffscreen: false } ? target : null;
-        }, "visible control " + id);
+        }, "visible control " + id, 25, () => lastSeen);
+    }
 
     /// <summary>Finds a control that may sit below the fold of a scrollable page, scrolls it into view and
     /// returns it once it is on screen. <see cref="Visible"/> does the same; this name documents the intent.</summary>
@@ -234,8 +238,49 @@ internal sealed class GuiSession : IDisposable
     /// <summary>Scrolls an element into view when its scrollable container supports it (no-op otherwise).</summary>
     public static void ScrollIntoView(AutomationElement element)
     {
-        try { element.Patterns.ScrollItem.PatternOrDefault?.ScrollIntoView(); }
-        catch (Exception) { /* not scrollable or already visible */ }
+        try
+        {
+            if (element.Patterns.ScrollItem.PatternOrDefault is { } item)
+            {
+                item.ScrollIntoView();
+                return;
+            }
+        }
+        catch (Exception) { /* fall through to the ancestor scroll viewers */ }
+        ScrollAncestorsTo(element);
+    }
+
+    /// <summary>Plain panels and borders do not support the ScrollItem pattern. Their UIA bounds are still valid when
+    /// clipped, so the nearest vertically scrollable ancestors are paged (bounded) until the element is inside them.</summary>
+    private static void ScrollAncestorsTo(AutomationElement element)
+    {
+        try
+        {
+            var bounds = element.BoundingRectangle;
+            if (bounds.IsEmpty) return;
+            var ancestor = element.Parent;
+            for (var depth = 0; ancestor is not null && depth < 40; depth++, ancestor = ancestor.Parent)
+            {
+                var scroll = ancestor.Patterns.Scroll.PatternOrDefault;
+                if (scroll is null || !scroll.VerticallyScrollable.ValueOrDefault) continue;
+                for (var step = 0; step < 60; step++)
+                {
+                    bounds = element.BoundingRectangle;
+                    var view = ancestor.BoundingRectangle;
+                    if (bounds.IsEmpty || view.IsEmpty) break;
+                    var amount = bounds.Top < view.Top
+                        ? FlaUI.Core.Definitions.ScrollAmount.SmallDecrement
+                        : bounds.Bottom > view.Bottom
+                            ? FlaUI.Core.Definitions.ScrollAmount.SmallIncrement
+                            : FlaUI.Core.Definitions.ScrollAmount.NoAmount;
+                    if (amount == FlaUI.Core.Definitions.ScrollAmount.NoAmount) return;
+                    var before = scroll.VerticalScrollPercent.ValueOrDefault;
+                    scroll.Scroll(FlaUI.Core.Definitions.ScrollAmount.NoAmount, amount);
+                    if (Math.Abs(scroll.VerticalScrollPercent.ValueOrDefault - before) < 0.0001) break; // end of range
+                }
+            }
+        }
+        catch (Exception) { /* not scrollable, element gone or peer re-created: the caller's wait retries */ }
     }
 
     public void Navigate(string id) => Visible(id).Press();
@@ -555,8 +600,21 @@ internal sealed class GuiSession : IDisposable
     private static extern IntPtr GetDlgItem(IntPtr dlg, int id);
 
     public void AwaitExport(string destination) =>
-        Until(() => File.Exists(destination) && new FileInfo(destination).Length > 512
-            ? "exported" : null, "export " + destination, 35, () => "status: " + Status + "; " + LastDialogReport);
+        Until(() => IsCompleteFile(destination) ? "exported" : null, "export " + destination, 35, () => "status: " + Status + "; " + LastDialogReport);
+
+    /// <summary>True once the file exists, holds data and no writer has it open any more (small exports are only
+    /// a few hundred bytes, so a size threshold would never be reached).</summary>
+    private static bool IsCompleteFile(string path)
+    {
+        try
+        {
+            if (!File.Exists(path)) return false;
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None);
+            return stream.Length > 0;
+        }
+        catch (IOException) { return false; }
+        catch (UnauthorizedAccessException) { return false; }
+    }
 
     public void Dispose()
     {

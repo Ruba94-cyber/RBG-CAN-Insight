@@ -47,6 +47,7 @@ public sealed class GuiNextStepsTests
         using var ui = new GuiSession(showNextSteps: true);
         OpenDemo(ui);
         ui.Visible("nextSteps.panel");
+        ui.Navigate("nav.dashboard"); // opening the demo lands on the Trace; the dashboard page is what must not scroll
         var scroll = ui.Visible("dashboard.scroll").Patterns.Scroll.PatternOrDefault;
         var before = scroll?.VerticalScrollPercent.ValueOrDefault ?? 0;
         ui.Click("nextSteps.hide");

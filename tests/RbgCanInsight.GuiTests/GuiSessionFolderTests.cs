@@ -188,6 +188,7 @@ public sealed class GuiSessionFolderTests
         ui.Click("project.open");
         ui.ChooseFile(project);
         ui.AwaitStatus("Project opened:");
+        ui.Navigate("nav.dashboard"); // opening a project may land on another page
         ui.Until(() => SourceRows(ui).Length == 1 ? "one" : null, "the session is back as one source");
         Assert.DoesNotContain("rbgsession", SourceRows(ui)[0].Name, StringComparison.Ordinal);
     }

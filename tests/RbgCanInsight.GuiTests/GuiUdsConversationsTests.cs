@@ -85,7 +85,9 @@ public sealed class GuiUdsConversationsTests
         var rows = ui.Until(() => Rows(ui) is { Length: 2 } r ? r : null, "two conversation rows");
         var before = ui.Visible("uds.conversationsGrid").BoundingRectangle;
         rows[1].Click();
-        var detail = ui.Visible("uds.conversationDetail");
+        // The detail text is a real UIA text element (its Name is the shown text); the surrounding card has no peer.
+        var detail = ui.Until(() => ui.Find("uds.conversationDetailText") is { IsOffscreen: false } t
+            && !string.IsNullOrWhiteSpace(t.Name) ? t : null, "conversation detail text for the selected row");
         Assert.False(detail.IsOffscreen);
         var after = ui.Visible("uds.conversationsGrid").BoundingRectangle;
         Assert.Equal(before.Height, after.Height);
