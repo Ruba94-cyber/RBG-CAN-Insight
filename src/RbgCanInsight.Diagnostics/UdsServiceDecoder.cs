@@ -242,7 +242,7 @@ public static class UdsServiceDecoder
                 var sub = data.Length > 1 ? (byte)(data[1] & 0x7F) : (byte)0;
                 objectText = DtcSubFunctions.GetValueOrDefault(sub, $"sub 0x{sub:X2}");
                 return data.Length > 2
-                    ? $"{objectText} · mask/record {FormatHex(data.AsSpan(2))}"
+                    ? $"{objectText} · {DescribeDtcRequestArguments(sub, data)}"
                     : objectText;
 
             case 0x14:
@@ -800,6 +800,31 @@ public static class UdsServiceDecoder
         return true;
     }
 
+    /// <summary>Readable arguments of a ReadDTCInformation request; falls back to the raw hex when the
+    /// layout of the sub-function is not tabulated or the request is shorter than its layout.</summary>
+    internal static string DescribeDtcRequestArguments(byte sub, byte[] data)
+    {
+        var raw = FormatHex(data.AsSpan(2));
+        var layout = DtcReportCatalog.Find(sub);
+        if (layout is null) return $"mask/record {raw}";
+        switch (layout.Request)
+        {
+            case DtcRequestKind.StatusMask when data.Length == 3:
+                return $"status mask {DtcStatusMask.Describe(data[2])}";
+            case DtcRequestKind.DtcAndRecord when data.Length >= 6:
+                return $"DTC 0x{(data[2] << 16) | (data[3] << 8) | data[4]:X6} · record 0x{data[5]:X2}" +
+                       (data.Length > 6 ? $" · extra {FormatHex(data.AsSpan(6))}" : string.Empty);
+            case DtcRequestKind.RecordNumber when data.Length >= 3:
+                return $"record 0x{data[2]:X2}" + (data.Length > 3 ? $" · extra {FormatHex(data.AsSpan(3))}" : string.Empty);
+            case DtcRequestKind.DtcOnly when data.Length == 5:
+                return $"DTC 0x{(data[2] << 16) | (data[3] << 8) | data[4]:X6}";
+            case DtcRequestKind.SeverityMask when data.Length == 4:
+                return $"severity mask 0x{data[2]:X2} · status mask {DtcStatusMask.Describe(data[3])}";
+            default:
+                return $"mask/record {raw}";
+        }
+    }
+
     private static string DecodeDtcResponse(
         byte[] data,
         IReadOnlyList<DidCatalog> catalogs,
@@ -809,10 +834,12 @@ public static class UdsServiceDecoder
         if (data.Length < 2) return "Truncated DTC response";
         var sub = (byte)(data[1] & 0x7F);
         var name = DtcSubFunctions.GetValueOrDefault(sub, $"sub 0x{sub:X2}");
-        if (sub is 0x01 or 0x07 or 0x11 or 0x12 && data.Length >= 6)
+        if (DtcReportCatalog.Find(sub)?.Response == DtcResponseKind.Count)
         {
-            var count = (data[^2] << 8) | data[^1];
-            return $"{name}: {count} DTC(s) · availability 0x{data[2]:X2}";
+            if (data.Length < 6) return $"{name}: truncated count response · {FormatHex(data.AsSpan(2))}".TrimEnd(' ', '·');
+            var count = (data[4] << 8) | data[5];
+            return $"{name}: {count} DTC(s) · availability {DtcStatusMask.Describe(data[2])} · DTC format {DtcFormats.Name(data[3])}" +
+                   (data.Length > 6 ? $" · {data.Length - 6} unexpected trailing byte(s)" : string.Empty);
         }
 
         if (sub == 0x05)
@@ -823,13 +850,14 @@ public static class UdsServiceDecoder
 
         // ISO 14229-1 11.3: with no stored snapshot/extended record the response holds just the
         // 4-byte DTCAndStatusRecord (59 sub DTC[3] status), i.e. 6 bytes.
-        if (sub is 0x04 or 0x06 or 0x10 && data.Length >= 6)
+        if (sub is 0x04 or 0x06 or 0x10 or 0x18 or 0x19 && data.Length >= (sub is 0x18 or 0x19 ? 7 : 6))
         {
-            var code = (data[2] << 16) | (data[3] << 8) | data[4];
-            var status = data[5];
+            var shift = sub is 0x18 or 0x19 ? 1 : 0; // MemorySelection byte of the user-defined memory variants
+            var code = (data[2 + shift] << 16) | (data[3 + shift] << 8) | data[4 + shift];
+            var status = data[5 + shift];
             var definition = FindUniqueDtc(code, catalogs, ecu);
-            var recordType = sub == 0x04 ? "snapshot" : "extended data";
-            var extra = $"{recordType}: {FormatHex(data.AsSpan(6))}";
+            var recordType = sub is 0x04 or 0x18 ? "snapshot" : "extended data";
+            var extra = $"{recordType}: {FormatHex(data.AsSpan(6 + shift))}";
             dtcs.Add(new DecodedDtc(code, $"0x{code:X6}", definition?.DisplayName ?? string.Empty,
                 status, DtcStatus(status), extra));
             return $"{name}: 0x{code:X6} · {extra}";
@@ -865,31 +893,13 @@ public static class UdsServiceDecoder
             return $"{name}: {string.Join(", ", counters)}";
         }
 
-        // Record layout per ISO 14229-1 for each report type. A report type whose layout is not
-        // listed stays raw: reading DTCs at a guessed offset would invent fault codes.
-        //   prefix   = bytes between the sub-function and the first record
-        //   leading  = bytes of each record before the 3-byte DTC (severity / functional unit)
-        int prefix, leading;
-        switch (sub)
-        {
-            case 0x02 or 0x0A or 0x0B or 0x0C or 0x0D or 0x0E or 0x0F or 0x13 or 0x15:
-                (prefix, leading) = (1, 0); // DTCStatusAvailabilityMask
-                break;
-            case 0x17:
-                (prefix, leading) = (2, 0); // MemorySelection, DTCStatusAvailabilityMask
-                break;
-            case 0x08 or 0x09:
-                (prefix, leading) = (1, 2); // mask; records = severity, functionalUnit, DTC, status
-                break;
-            case 0x42:
-                (prefix, leading) = (4, 1); // FGID, status mask, severity mask, format; records = severity, DTC, status
-                break;
-            case 0x55:
-                (prefix, leading) = (3, 0); // FGID, status mask, format
-                break;
-            default:
-                return $"{name} · {FormatHex(data.AsSpan(2))}".TrimEnd(' ', '·');
-        }
+        // Record layout per ISO 14229-1 for each report type (table: DtcReportCatalog). A report type
+        // whose layout is not listed stays raw: reading DTCs at a guessed offset would invent fault codes.
+        var layout = DtcReportCatalog.Find(sub);
+        if (layout is not { Response: DtcResponseKind.StatusList })
+            return $"{name} · {FormatHex(data.AsSpan(2))}".TrimEnd(' ', '·');
+        var prefix = layout.Prefix;
+        var leading = layout.Leading;
 
         var offset = 2 + prefix;
         var recordLength = leading + 4;
