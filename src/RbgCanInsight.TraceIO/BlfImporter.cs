@@ -17,6 +17,9 @@ public static class BlfImporter
     private const int TypeCanMessage = 1;
     private const int TypeCanError = 2;
     private const int TypeCanErrorExtended = 73;
+    private const int TypeCanDriverError = 31;
+    private const int TypeCanDriverErrorExtended = 74;
+    private const int TypeCanFdError64 = 104;
     private const int MaxContainerBytes = 64 * 1024 * 1024;
     private const int MaxObjectBytes = 64 * 1024 * 1024;
     private const int TypeCanMessage2 = 86;
@@ -135,7 +138,8 @@ public static class BlfImporter
 
     private static bool IsSupportedCanObject(uint type) =>
         type is TypeCanMessage or TypeCanMessage2 or TypeCanError or
-            TypeCanErrorExtended or TypeCanFdMessage or TypeCanFdMessage64;
+            TypeCanErrorExtended or TypeCanFdMessage or TypeCanFdMessage64 or
+            TypeCanDriverError or TypeCanDriverErrorExtended or TypeCanFdError64;
 
     private static void DecompressContainer(byte[] body, ContainerBuffer buffer)
     {
@@ -278,6 +282,8 @@ public static class BlfImporter
             {
                 TypeCanMessage or TypeCanMessage2 => ParseClassic(payload, timestampNs),
                 TypeCanError or TypeCanErrorExtended => ParseError(payload, timestampNs),
+                TypeCanDriverError or TypeCanDriverErrorExtended => ParseDriverError(payload, timestampNs),
+                TypeCanFdError64 => ParseFdError64(payload, timestampNs),
                 TypeCanFdMessage => ParseFd(payload, timestampNs),
                 TypeCanFdMessage64 => ParseFd64(payload, timestampNs, body.Length + 16, objectHeaderSize),
                 _ => null
@@ -333,10 +339,73 @@ public static class BlfImporter
             var flags = CanFrameFlags.Error |
                 ((rawId & 0x8000_0000u) != 0 ? CanFrameFlags.Extended : CanFrameFlags.None);
             var validBytes = Math.Min((int)data[10], 8);
+            var errorFlags = BinaryPrimitives.ReadUInt32LittleEndian(data[4..]);
             return new CanFrame(Math.Max(0, channel - 1), rawId & 0x1FFF_FFFFu,
-                data.Slice(24, validBytes), timestampNs, flags);
+                data.Slice(24, validBytes), timestampNs, flags)
+            {
+                ErrorCode = (errorFlags & 1) != 0 ? ErrorCodeFromEcc(data[8]) : (byte)0
+            };
         }
         return new CanFrame(Math.Max(0, channel - 1), 0, [], timestampNs, CanFrameFlags.Error);
+    }
+
+    /// <summary>Maps the SJA1000 error-capture byte (bits 7..6 error code, bits 4..0 segment) to
+    /// <see cref="CanErrorCodes"/>. Unknown combinations stay unspecified.</summary>
+    public static byte ErrorCodeFromEcc(byte ecc)
+    {
+        switch (ecc >> 6)
+        {
+            case 0: return CanErrorCodes.BitError;
+            case 1: return CanErrorCodes.FormError;
+            case 2: return CanErrorCodes.StuffError;
+            default:
+                return (ecc & 0x1F) switch
+                {
+                    0x08 or 0x18 => CanErrorCodes.CrcError,
+                    0x19 or 0x1B => CanErrorCodes.AckError,
+                    _ => CanErrorCodes.Unspecified
+                };
+        }
+    }
+
+    private static CanFrame? ParseDriverError(ReadOnlySpan<byte> data, long timestampNs)
+    {
+        // CAN_DRIVER_ERROR / _EXT: channel(u16) txErrors(u8) rxErrors(u8) errorCode(u32) [ext: flags state ...]
+        if (data.Length < 8) return null;
+        var channel = BinaryPrimitives.ReadUInt16LittleEndian(data);
+        return new CanFrame(Math.Max(0, channel - 1), 0, [], timestampNs, CanFrameFlags.Error)
+        {
+            ErrorCode = CanErrorCodes.DriverReport,
+            TransmitErrorCount = data[2],
+            ReceiveErrorCount = data[3]
+        };
+    }
+
+    private static CanFrame? ParseFdError64(ReadOnlySpan<byte> data, long timestampNs)
+    {
+        // channel(u8) dlc(u8) validDataBytes(u8) ecc(u8) flags(u16) errorCodeExt(u16) extFlags(u16)
+        // extDataOffset(u8) reserved(u8) id(u32) frameLength(u32) btrArb(u32) btrData(u32) timeOffsetBrs(u32)
+        // timeOffsetCrcDel(u32) crc(u32) errorPosition(u16) reserved(u16) data[validDataBytes]
+        // The FD / BRS / ESI bits are taken from `flags` with the same bit positions as CAN_FD_MESSAGE_64.
+        if (data.Length < 44) return null;
+        var channel = data[0];
+        var validBytes = Math.Min((int)data[2], 64);
+        var fdFlags = BinaryPrimitives.ReadUInt16LittleEndian(data[4..]);
+        var rawId = BinaryPrimitives.ReadUInt32LittleEndian(data[12..]);
+        var flags = CanFrameFlags.Error;
+        if ((rawId & 0x8000_0000u) != 0) flags |= CanFrameFlags.Extended;
+        if ((fdFlags & 0x1000) != 0 || validBytes > 8)
+        {
+            flags |= CanFrameFlags.FlexibleDataRate | CanFrameFlags.CanFdErrorStateKnown;
+            if ((fdFlags & 0x4000) != 0) flags |= CanFrameFlags.CanFdErrorPassive;
+            if ((fdFlags & 0x2000) != 0) flags |= CanFrameFlags.BitRateSwitch;
+        }
+        var available = Math.Min(validBytes, data.Length - 44);
+        return new CanFrame(channel > 0 ? channel - 1 : 0, rawId & 0x1FFF_FFFFu, data.Slice(44, available),
+            timestampNs, flags)
+        {
+            ErrorCode = data[3] == 0 ? (byte)0 : ErrorCodeFromEcc(data[3])
+        };
     }
 
     private static CanFrame? ParseFd(ReadOnlySpan<byte> data, long timestampNs)
