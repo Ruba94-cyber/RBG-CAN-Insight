@@ -80,6 +80,7 @@ public partial class MainWindow : Window
         Plot.CursorSelected += OnMainPlotCursorSelected;
         Plot.VisibleWindowChanged += OnPlotVisibleWindowChanged;
         PlotEventStrip.EventActivated += OnPlotEventActivated;
+        _viewModel.VehicleEventSettingsRequested += (_, _) => new VehicleEventSettingsWindow(_viewModel) { Owner = this }.ShowDialog();
         PlotEventStrip.GroupZoomRequested += OnPlotEventGroupZoomRequested;
         BuildPlotEventFilter();
         _viewModel.PropertyChanged += OnPlotEventsPropertyChanged;
@@ -584,6 +585,7 @@ public partial class MainWindow : Window
             8 => NavUds,
             MainViewModel.InvestigationNavIndex => NavInvestigation,
             MainViewModel.DataStudioNavIndex => NavDataStudio,
+            NavigationProfile.EventsNavIndex => NavEvents,
             _ => NavDashboard
         };
         if (target.IsChecked != true)
@@ -604,7 +606,8 @@ public partial class MainWindow : Window
     [
         (NavDashboard, 0), (NavTrace, 1), (NavDbcManager, 2), (NavSignals, 3), (NavMatrix, 4),
         (NavByteMatrix, 5), (NavStatistics, 6), (NavMapping, 7), (NavUds, 8),
-        (NavInvestigation, MainViewModel.InvestigationNavIndex), (NavDataStudio, MainViewModel.DataStudioNavIndex)
+        (NavInvestigation, MainViewModel.InvestigationNavIndex), (NavDataStudio, MainViewModel.DataStudioNavIndex),
+        (NavEvents, NavigationProfile.EventsNavIndex)
     ];
 
     private void OnNavChecked(object sender, RoutedEventArgs e)
@@ -626,6 +629,7 @@ public partial class MainWindow : Window
             _ when ReferenceEquals(sender, NavUds) => 8,
             _ when ReferenceEquals(sender, NavInvestigation) => MainViewModel.InvestigationNavIndex,
             _ when ReferenceEquals(sender, NavDataStudio) => MainViewModel.DataStudioNavIndex,
+            _ when ReferenceEquals(sender, NavEvents) => NavigationProfile.EventsNavIndex,
             _ => 0
         };
     }
@@ -1328,6 +1332,8 @@ public partial class MainWindow : Window
     // Plain click moves the shared cursor (the plot follows); Ctrl+click / double-click opens the original frame.
     private void OnPlotEventActivated(object? sender, RbgCanInsight.App.Controls.PlotEventActivatedEventArgs e)
     {
+        // The same event is selected in the Events timeline (without leaving the plot).
+        _viewModel.Insight.SelectEventForPlotMark(e.Event);
         if (e.OpenFrame && e.Event.FrameIndex >= 0)
             OnPlotOriginalFrameRequested(sender, e.Event.FrameIndex);
         else

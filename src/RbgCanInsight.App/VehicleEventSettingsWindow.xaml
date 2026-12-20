@@ -1,0 +1,133 @@
+<Window x:Class="RbgCanInsight.App.VehicleEventSettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ins="clr-namespace:RbgCanInsight.Analysis.Insight;assembly=RbgCanInsight.Analysis"
+        Title="Vehicle event settings" Width="760" Height="680" MinWidth="560" MinHeight="420"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="{DynamicResource BackgroundBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}"
+        AutomationProperties.AutomationId="eventSettings.window">
+  <Window.Resources>
+    <Style x:Key="FieldLabel" TargetType="TextBlock">
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Margin" Value="0,0,10,0" />
+      <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+    </Style>
+    <Style x:Key="FieldBox" TargetType="TextBox">
+      <Setter Property="Width" Value="110" />
+      <Setter Property="Margin" Value="0,3,18,3" />
+      <Setter Property="HorizontalAlignment" Value="Left" />
+      <Setter Property="Background" Value="{DynamicResource SurfaceInputBrush}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+    </Style>
+  </Window.Resources>
+  <Grid Margin="16">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+      <RowDefinition Height="72" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+    <TextBlock FontSize="18" FontWeight="SemiBold" Text="Vehicle event settings" />
+    <ScrollViewer Grid.Row="1" Margin="0,10,0,0" VerticalScrollBarVisibility="Auto"
+                  AutomationProperties.AutomationId="eventSettings.scroll">
+      <StackPanel>
+        <TextBlock FontWeight="SemiBold" Text="Bus errors" Margin="0,4,0,2" />
+        <WrapPanel>
+          <TextBlock Style="{StaticResource FieldLabel}" Text="Burst: min errors" />
+          <TextBox Style="{StaticResource FieldBox}" Text="{Binding BurstMinErrors, UpdateSourceTrigger=PropertyChanged}" TextChanged="OnFieldChanged" AutomationProperties.AutomationId="eventSettings.burstMinErrors" />
+          <TextBlock Style="{StaticResource FieldLabel}" Text="Burst spacing (ms)" />
+          <TextBox Style="{StaticResource FieldBox}" Text="{Binding BurstSpacingMilliseconds, UpdateSourceTrigger=PropertyChanged}" TextChanged="OnFieldChanged" AutomationProperties.AutomationId="eventSettings.burstSpacing" />
+          <TextBlock Style="{StaticResource FieldLabel}" Text="Error-passive min errors" />
+          <TextBox Style="{StaticResource FieldBox}" Text="{Binding ErrorPassiveMinErrors, UpdateSourceTrigger=PropertyChanged}" TextChanged="OnFieldChanged" AutomationProperties.AutomationId="eventSettings.errorPassive" />
+          <TextBlock Style="{StaticResource FieldLabel}" Text="Bus-off min errors" />
+          <TextBox Style="{StaticResource FieldBox}" Text="{Binding BusOffMinErrors, UpdateSourceTrigger=PropertyChanged}" TextChanged="OnFieldChanged" AutomationProperties.AutomationId="eventSettings.busOffMinErrors" />
+          <TextBlock Style="{StaticResource FieldLabel}" Text="Bus-off silence fallback (ms)" />
+          <TextBox Style="{StaticResource FieldBox}" Text="{Binding BusOffSilenceFallbackMilliseconds, UpdateSourceTrigger=PropertyChanged}" TextChanged="OnFieldChanged" AutomationProperties.AutomationId="eventSettings.busOffSilence" />
+          <TextBlock Style="{StaticResource FieldLabel}" Text="Error-rate threshold" />
+          <TextBox Style="{StaticResource FieldBox}" Text="{Binding ErrorRateThreshold, UpdateSourceTrigger=PropertyChanged}" TextChanged="OnFieldChanged" AutomationProperties.AutomationId="eventSettings.errorRate" />
+          <TextBlock Style="{StaticResource FieldLabel}" Text="Error-rate window (s)" />
+          <TextBox Style="{StaticResource FieldBox}" Text="{Binding ErrorRateWindowSeconds, UpdateSourceTrigger=PropertyChanged}" TextChanged="OnFieldChanged" AutomationProperties.AutomationId="eventSettings.errorRateWindow" />
+          <TextBlock Style="{StaticResource FieldLabel}" Text="Default bit rate (kbit/s, optional)" />
+          <TextBox Style="{StaticResource FieldBox}" Text="{Binding DefaultBitRateKbps, UpdateSourceTrigger=PropertyChanged}" TextChanged="OnFieldChanged" AutomationProperties.AutomationId="eventSettings.bitRate" />
+        </WrapPanel>
+
+        <TextBlock FontWeight="SemiBold" Text="Network management (NM)" Margin="0,12,0,2" />
+        <CheckBox Content="Detect network management frames" IsChecked="{Binding NmEnabled}" Checked="OnFieldChanged" Unchecked="OnFieldChanged"
+                  AutomationProperties.AutomationId="eventSettings.nmEnabled" />
+        <WrapPanel x:Name="NmFields" Margin="0,4,0,0">
+          <TextBlock Style="{StaticResource FieldLabel}" Text="Flavor" />
+          <ComboBox x:Name="NmFlavor" Width="150" Margin="0,3,18,3" SelectedIndex="{Binding NmFlavorIndex}" AutomationProperties.AutomationId="eventSettings.nmFlavor" />
+          <TextBlock Style="{StaticResource FieldLabel}" Text="Base ID (hex)" />
+          <TextBox Style="{StaticResource FieldBox}" Text="{Binding NmBaseId, UpdateSourceTrigger=PropertyChanged}" TextChanged="OnFieldChanged" AutomationProperties.AutomationId="eventSettings.nmBaseId" />
+          <TextBlock Style="{StaticResource FieldLabel}" Text="Node count" />
+          <TextBox Style="{StaticResource FieldBox}" Text="{Binding NmNodeCount, UpdateSourceTrigger=PropertyChanged}" TextChanged="OnFieldChanged" AutomationProperties.AutomationId="eventSettings.nmNodeCount" />
+          <CheckBox Content="Extended IDs" IsChecked="{Binding NmExtended}" Margin="0,5,18,0" AutomationProperties.AutomationId="eventSettings.nmExtended" />
+          <TextBlock Style="{StaticResource FieldLabel}" Text="Channel (blank = any)" />
+          <TextBox Style="{StaticResource FieldBox}" Text="{Binding NmChannel, UpdateSourceTrigger=PropertyChanged}" TextChanged="OnFieldChanged" AutomationProperties.AutomationId="eventSettings.nmChannel" />
+          <TextBlock Style="{StaticResource FieldLabel}" Text="Control byte index" />
+          <TextBox Style="{StaticResource FieldBox}" Text="{Binding NmControlByteIndex, UpdateSourceTrigger=PropertyChanged}" TextChanged="OnFieldChanged" AutomationProperties.AutomationId="eventSettings.nmControlByte" />
+          <TextBlock Style="{StaticResource FieldLabel}" Text="Node timeout (ms)" />
+          <TextBox Style="{StaticResource FieldBox}" Text="{Binding NmNodeTimeoutMilliseconds, UpdateSourceTrigger=PropertyChanged}" TextChanged="OnFieldChanged" AutomationProperties.AutomationId="eventSettings.nmTimeout" />
+          <TextBlock Style="{StaticResource FieldLabel}" Text="Bus-sleep silence (s)" />
+          <TextBox Style="{StaticResource FieldBox}" Text="{Binding NmBusSleepSilenceSeconds, UpdateSourceTrigger=PropertyChanged}" TextChanged="OnFieldChanged" AutomationProperties.AutomationId="eventSettings.nmSleepSilence" />
+        </WrapPanel>
+
+        <TextBlock FontWeight="SemiBold" Text="Power state" Margin="0,12,0,2" />
+        <WrapPanel>
+          <TextBlock Style="{StaticResource FieldLabel}" Text="Silence = sleep (s)" />
+          <TextBox Style="{StaticResource FieldBox}" Text="{Binding PowerSilenceSeconds, UpdateSourceTrigger=PropertyChanged}" TextChanged="OnFieldChanged" AutomationProperties.AutomationId="eventSettings.powerSilence" />
+          <CheckBox Content="Include diagnostic events" IsChecked="{Binding PowerIncludeDiagnosticEvents}" Margin="0,5,18,0" AutomationProperties.AutomationId="eventSettings.powerDiag" />
+        </WrapPanel>
+        <WrapPanel>
+          <TextBlock Style="{StaticResource FieldLabel}" Text="Power-state signals (comma separated keys)" />
+          <TextBox Width="320" Margin="0,3,0,3" Text="{Binding PowerStateSignalKeys, UpdateSourceTrigger=PropertyChanged}" TextChanged="OnFieldChanged"
+                   Background="{DynamicResource SurfaceInputBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
+                   AutomationProperties.AutomationId="eventSettings.powerSignals" />
+        </WrapPanel>
+
+        <TextBlock FontWeight="SemiBold" Text="Signal level rules" Margin="0,12,0,2" />
+        <TextBlock x:Name="PreservedText" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"
+                   AutomationProperties.AutomationId="eventSettings.preserved" />
+        <DataGrid x:Name="RulesGrid" AutoGenerateColumns="False" CanUserAddRows="False" Height="170" Margin="0,4,0,4"
+                  HeadersVisibility="Column" SelectionMode="Single" CellEditEnding="OnRuleEdited"
+                  Background="{DynamicResource SurfaceInputBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
+                  AutomationProperties.AutomationId="eventSettings.rules">
+          <DataGrid.Columns>
+            <DataGridTextColumn Header="Name" Binding="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Width="130" />
+            <DataGridTextColumn Header="Signal key" Binding="{Binding SignalKey, UpdateSourceTrigger=PropertyChanged}" Width="*" />
+            <DataGridTextColumn Header="Threshold" Binding="{Binding Threshold, UpdateSourceTrigger=PropertyChanged}" Width="80" />
+            <DataGridTemplateColumn Header="Direction" Width="80">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <ComboBox ItemsSource="{x:Static ins:LevelRuleForm.DirectionChoices}" SelectedIndex="{Binding DirectionIndex, UpdateSourceTrigger=PropertyChanged}" SelectionChanged="OnFieldChanged" />
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+            <DataGridTextColumn Header="Hysteresis" Binding="{Binding Hysteresis, UpdateSourceTrigger=PropertyChanged}" Width="80" />
+            <DataGridTextColumn Header="Min ms" Binding="{Binding MinDurationMilliseconds, UpdateSourceTrigger=PropertyChanged}" Width="70" />
+            <DataGridTemplateColumn Header="Severity" Width="80">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <ComboBox ItemsSource="{x:Static ins:LevelRuleForm.SeverityChoices}" SelectedIndex="{Binding SeverityIndex, UpdateSourceTrigger=PropertyChanged}" SelectionChanged="OnFieldChanged" />
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+          </DataGrid.Columns>
+        </DataGrid>
+        <StackPanel Orientation="Horizontal">
+          <Button Content="Add rule" Padding="12,3" Margin="0,0,8,0" Click="OnAddRule" AutomationProperties.AutomationId="eventSettings.addRule" />
+          <Button Content="Remove selected" Padding="12,3" Click="OnRemoveRule" AutomationProperties.AutomationId="eventSettings.removeRule" />
+        </StackPanel>
+      </StackPanel>
+    </ScrollViewer>
+    <ScrollViewer Grid.Row="2" Margin="0,8,0,0" VerticalScrollBarVisibility="Auto">
+      <TextBlock x:Name="ErrorsText" TextWrapping="Wrap" Foreground="{DynamicResource AccentBrush}"
+                 AutomationProperties.AutomationId="eventSettings.errors" />
+    </ScrollViewer>
+    <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
+      <Button x:Name="ApplyButton" Content="Apply" IsDefault="True" MinWidth="90" Margin="0,0,8,0" Click="OnApply" AutomationProperties.AutomationId="eventSettings.apply" />
+      <Button Content="Cancel" IsCancel="True" MinWidth="90" AutomationProperties.AutomationId="eventSettings.cancel" />
+    </StackPanel>
+  </Grid>
+</Window>

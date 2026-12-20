@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.Json;
 using System.Windows;
 using RbgCanInsight.Analysis;
+using RbgCanInsight.Analysis.Insight;
 using RbgCanInsight.App.Common;
 using RbgCanInsight.Correlation;
 using RbgCanInsight.Dbc;
@@ -704,6 +705,16 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         Mapping = new MappingViewModel();
         NextSteps = new NextStepsViewModel(RunNextStepAction, Notice, BuildNextStepsContext);
         Uds = new UdsAnalysisViewModel();
+        Insight = new DiagnosticInsightViewModel(text => StatusText = text);
+        Insight.FrameRequested += (_, frameIndex) =>
+        {
+            if (IsDiagnosticSourceCurrent())
+                OpenTraceFrame(frameIndex);
+            else
+                StatusText = "The events belong to a different trace. Wait for the analysis to finish before opening frames.";
+        };
+        Insight.TimeRequested += (_, time) => PlotCursorNanoseconds = time;
+        Insight.SettingsRequested += (_, _) => VehicleEventSettingsRequested?.Invoke(this, EventArgs.Empty);
         CatalogExplorer = new DiagnosticCatalogExplorerViewModel();
         CycleTiming = new DbcCycleTimingViewModel();
         StateTransitions = new SignalStateTransitionsViewModel();
@@ -844,6 +855,16 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     /// <summary>Dismissible "Next steps" panel shown after a trace is opened.</summary>
     public NextStepsViewModel NextSteps { get; }
 
+    /// <summary>The "Events &amp; Diagnostics" workspace (event timeline, DTC stories, identity, flash/security/state,
+    /// conformance report).</summary>
+    public DiagnosticInsightViewModel Insight { get; }
+
+    /// <summary>Raised when the vehicle event settings dialog is requested; the window owns the dialog.</summary>
+    public event EventHandler? VehicleEventSettingsRequested;
+
+    private IReadOnlyList<DiagnosticConversation> _insightConversations = [];
+    private IReadOnlyList<DiagnosticTransaction> _insightTransactions = [];
+
     /// <summary>Raised when the Next steps panel asks for the Export for AI file dialog (owned by the window).</summary>
     public event EventHandler? ExportForAiRequested;
 
@@ -856,7 +877,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         ErrorFrameCount: (int)Math.Min(int.MaxValue, _traceImportHealth is { } health
             ? health.Channels.Sum(row => row.ErrorFrames)
             : _frames.LongCount(frame => frame.IsError)),
-        PlottedSignalCount: Signals.AllSeries.Count(series => series.IsPlotted));
+        PlottedSignalCount: Signals.AllSeries.Count(series => series.IsPlotted),
+        ConformanceFindingCount: Insight.ConformanceFindingCount,
+        DtcStoryCount: Insight.DtcStoryCount,
+        VehicleEventCount: Insight.TotalEventCount);
 
     /// <summary>Runs one suggestion of the Next steps panel through existing navigation and commands only.</summary>
     private void RunNextStepAction(string actionId)
@@ -881,9 +905,92 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             case NextStepActions.ExploreTrace:
                 SelectedNavIndex = NavigationProfile.TraceIndex;
                 break;
+            case NextStepActions.OpenConformance:
+                OpenInsightSection(DiagnosticInsightViewModel.ConformanceSection);
+                break;
+            case NextStepActions.OpenDtcStories:
+                OpenInsightSection(DiagnosticInsightViewModel.DtcSection);
+                break;
+            case NextStepActions.OpenEvents:
+                OpenInsightSection(DiagnosticInsightViewModel.EventsSection);
+                break;
             case NextStepActions.ExportForAi:
                 ExportForAiRequested?.Invoke(this, EventArgs.Empty);
                 break;
+        }
+    }
+
+    /// <summary>Opens one tab of the Events &amp; Diagnostics workspace (revealing it for this session when advanced views are off).</summary>
+    public void OpenInsightSection(int section)
+    {
+        Insight.SectionIndex = section;
+        SelectedNavIndex = NavigationProfile.EventsNavIndex;
+        AnnounceRevealedView();
+    }
+
+    /// <summary>Applies new vehicle event settings: stores them, marks the project as changed and rebuilds the events
+    /// (strip, timeline and conformance) of the open trace without re-reading the file.</summary>
+    public async Task ApplyVehicleEventSettingsAsync(RbgCanInsight.Analysis.Events.VehicleEventSettings settings)
+    {
+        VehicleEventSettings = settings;
+        Projects.ProjectSession.Current.VehicleEvents =
+            RbgCanInsight.Analysis.Projects.ProjectVehicleEventSettings.FromSettings(settings);
+        Projects.ProjectSession.MarkDirty();
+        StatusText = "Vehicle event settings applied. Save the project to keep them.";
+        await RebuildInsightAsync();
+        NotifyNextStepsAfterAnalysis(_framesSnapshot);
+    }
+
+    /// <summary>Re-runs only the vehicle-event pipeline and the diagnostic insight analysers on the open trace.</summary>
+    private async Task RebuildInsightAsync()
+    {
+        var frames = _framesSnapshot;
+        if (frames.Count == 0) return;
+        var conversations = _insightConversations;
+        var transactions = _insightTransactions;
+        var catalogs = Mapping.Catalogs;
+        var databases = _databases.ToArray();
+        var timelines = _timelines;
+        var settings = VehicleEventSettings;
+
+        _analysisCancellation?.Cancel();
+        _analysisCancellation?.Dispose();
+        var cancellation = new System.Threading.CancellationTokenSource();
+        _analysisCancellation = cancellation;
+        var token = cancellation.Token;
+
+        BusyText = "Rebuilding vehicle events…";
+        BusyProgressPercent = null;
+        IsBusy = true;
+        try
+        {
+            var (report, spec) = await Task.Run(() =>
+            {
+                var built = DiagnosticInsightBuilder.Build(frames, conversations, transactions,
+                    RbgCanInsight.Analysis.Events.VehicleEventServicesComposer.Compose(settings, databases, catalogs, timelines), token);
+                return (built, DiagnosticInsightBuilder.SpecRows(transactions, catalogs, token));
+            }, token);
+            token.ThrowIfCancellationRequested();
+            if (!ReferenceEquals(frames, _framesSnapshot)) return;
+            PlotEvents = PlotEventBuilder.ToPlotEvents(report.Events);
+            Insight.SetReport(report, catalogs, spec);
+        }
+        catch (OperationCanceledException)
+        {
+            // Superseded by a newer analysis.
+        }
+        catch (Exception exception)
+        {
+            StatusText = "Rebuilding the events failed: " + exception.Message;
+            FileLog.Error("RebuildInsight", exception);
+        }
+        finally
+        {
+            if (ReferenceEquals(_analysisCancellation, cancellation))
+            {
+                IsBusy = false;
+                BusyProgressPercent = null;
+            }
         }
     }
 
@@ -4448,7 +4555,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             var findings = TraceRegressionAnalyzer.Compare(
                 _statistics, compareStats,
                 compareReports is null ? null : _reports, compareReports,
-                _diagnosticSnapshot, candidateDiagnostics);
+                _diagnosticSnapshot, candidateDiagnostics,
+                baselineTransactions: _diagnosticSnapshot.Transactions, candidateTransactions: candidateDiagnostics.Transactions,
+                catalogs: catalogs);
             RegressionRows.Clear();
             foreach (var finding in findings) RegressionRows.Add(finding);
             var warnings = findings.Count(item => item.Severity == RegressionSeverity.Warning);
@@ -5048,6 +5157,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         _frames = [];
         _framesSnapshot = [];
         PlotEvents = [];
+        _insightConversations = [];
+        _insightTransactions = [];
+        Insight.Clear();
         BusFrames = new BusFrameCollection();
         _traceSourceFingerprint = null;
         _traceSourceIndex = null;
@@ -5406,6 +5518,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
             IReadOnlyList<DiagnosticConversation> builtConversations = [];
             IReadOnlyList<PlotEvent> builtPlotEvents = [];
+            DiagnosticInsightReport builtInsight = DiagnosticInsightReport.Empty;
+            IReadOnlyList<ConformanceRow> builtSpec = [];
             var (timelines, reports, statistics, coverage, decoders, autoResolved, udsInsight, udsCorrelations, offlineAnalysis, cycleAnalysis, stateTransitions, networkMatrix) = await Task.Run(() =>
             {
                 IReadOnlyList<MessageStatisticsRow> builtStatistics =
@@ -5465,12 +5579,15 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 builtConversations = frames.Count > 0
                     ? DiagnosticConversationBuilder.Build(frames, builtUdsTransactions, physicalSourceAt, token)
                     : [];
-                builtPlotEvents = frames.Count > 0
-                    ? PlotEventBuilder.BuildAll(frames, builtConversations,
-                        services: RbgCanInsight.Analysis.Events.VehicleEventServicesComposer.Compose(
+                if (frames.Count > 0)
+                {
+                    builtInsight = DiagnosticInsightBuilder.Build(frames, builtConversations, builtUdsTransactions,
+                        RbgCanInsight.Analysis.Events.VehicleEventServicesComposer.Compose(
                             vehicleEventSettings, databases, diagnosticCatalogs, builtTimelines),
-                        cancellationToken: token)
-                    : [];
+                        token);
+                    builtSpec = DiagnosticInsightBuilder.SpecRows(builtUdsTransactions, diagnosticCatalogs, token);
+                    builtPlotEvents = PlotEventBuilder.ToPlotEvents(builtInsight.Events);
+                }
                 var builtUdsCorrelations = BuildUdsCanCorrelations(
                     builtUdsInsight, diagnosticCatalogs, databases, builtTimelines,
                     physicalSourceAt);
@@ -5543,6 +5660,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 sourceEvidenceAt: TraceSourceEvidenceAt,
                 conversations: builtConversations);
             PlotEvents = builtPlotEvents;
+            _insightConversations = builtConversations;
+            _insightTransactions = builtInsight.Transactions;
+            Insight.SetReport(builtInsight, diagnosticCatalogs, builtSpec);
             _diagnosticSnapshot = udsInsight;
             DataStudio.RefreshDiagnosticWorkbench();
             CycleTiming.SetResult(cycleAnalysis);
@@ -5612,6 +5732,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         IReadOnlyList<string> physicalSourcePaths = sourceIndex?.Paths ??
             (string.IsNullOrWhiteSpace(singleSourcePath) ? [] : [singleSourcePath]);
         var catalogs = Mapping.Catalogs;
+        var refreshDatabases = _databases.ToArray();
+        var refreshTimelines = _timelines;
+        var refreshSettings = VehicleEventSettings;
 
         _analysisCancellation?.Cancel();
         _analysisCancellation?.Dispose();
@@ -5623,6 +5746,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         {
             Uds.SetAnalysis(DiagnosticInsightSnapshot.Empty, [], OfflineAnalysisSnapshot.Empty);
             PlotEvents = [];
+            _insightConversations = [];
+            _insightTransactions = [];
+            Insight.Clear();
             DataStudio.RefreshDiagnosticWorkbench();
             _nextStepsFramesRef = null;
             NextSteps.OnTraceClosed();
@@ -5638,6 +5764,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             var progress = new Progress<UdsAnalysisProgress>(report => ReportAnalysisProgress(report, stopwatch));
             IReadOnlyList<DiagnosticConversation> refreshedConversations = [];
             IReadOnlyList<PlotEvent> refreshedPlotEvents = [];
+            DiagnosticInsightReport refreshedInsight = DiagnosticInsightReport.Empty;
+            IReadOnlyList<ConformanceRow> refreshedSpec = [];
             var analysis = await Task.Run(() =>
             {
                 var transactions = UdsTransactionAnalyzer.Analyze(
@@ -5646,7 +5774,12 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                     sourceAt: physicalSourceAt);
                 refreshedConversations = DiagnosticConversationBuilder.Build(
                     frames, transactions, physicalSourceAt, token);
-                refreshedPlotEvents = PlotEventBuilder.Build(frames, refreshedConversations, cancellationToken: token);
+                refreshedInsight = DiagnosticInsightBuilder.Build(frames, refreshedConversations, transactions,
+                    RbgCanInsight.Analysis.Events.VehicleEventServicesComposer.Compose(
+                        refreshSettings, refreshDatabases, catalogs, refreshTimelines),
+                    token);
+                refreshedSpec = DiagnosticInsightBuilder.SpecRows(transactions, catalogs, token);
+                refreshedPlotEvents = PlotEventBuilder.ToPlotEvents(refreshedInsight.Events);
                 var offline = OfflineAnalysisAnalyzer.Analyze(
                     _reports, TraceStatistics.FindTimingIncidents(frames, _statistics), insight, catalogs,
                     _cycleTimingResult);
@@ -5665,6 +5798,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 sourceEvidenceAt: TraceSourceEvidenceAt,
                 conversations: refreshedConversations);
             PlotEvents = refreshedPlotEvents;
+            _insightConversations = refreshedConversations;
+            _insightTransactions = refreshedInsight.Transactions;
+            Insight.SetReport(refreshedInsight, catalogs, refreshedSpec);
             _diagnosticSnapshot = analysis.Item1;
             DataStudio.RefreshDiagnosticWorkbench();
         }

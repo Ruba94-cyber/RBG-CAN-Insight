@@ -145,6 +145,9 @@
           <RadioButton Style="{StaticResource NavButton}" Tag="⚕" Content="UDS Analysis"
                        ToolTip="Reassembled ISO-TP transactions, requests/responses, DTCs, routines and CDD/ODX values"
                        Checked="OnNavChecked" x:Name="NavUds" AutomationProperties.AutomationId="nav.uds" GroupName="Nav" />
+          <RadioButton Style="{StaticResource NavButton}" Tag="◈" Content="Events &amp; Diagnostics"
+                       ToolTip="Vehicle events, DTC stories, ECU identity, flash and security sessions, and the conformance report"
+                       Checked="OnNavChecked" x:Name="NavEvents" AutomationProperties.AutomationId="nav.events" GroupName="Nav" />
           <RadioButton Style="{StaticResource NavButton}" Tag="▤" Content="DBC Manager"
                        ToolTip="Loaded CAN databases, per-database matching options and unmatched-ID diagnostics"
                        Checked="OnNavChecked" x:Name="NavDbcManager" AutomationProperties.AutomationId="nav.dbc" GroupName="Nav" />
@@ -171,7 +174,7 @@
         <CheckBox DockPanel.Dock="Top" Content="Show advanced views" Margin="16,0,16,8"
                   IsChecked="{Binding ShowAdvancedViews, Mode=TwoWay}"
                   AutomationProperties.AutomationId="nav.showAdvanced"
-                  ToolTip="Also show Data Studio, UDS Analysis, Change Matrix, Byte Matrix, Statistics and DID ↔ CAN Mapping in the navigation" />
+                  ToolTip="Also show Data Studio, UDS Analysis, Events &amp; Diagnostics, Change Matrix, Byte Matrix, Statistics and DID ↔ CAN Mapping in the navigation" />
 
       </DockPanel>
       </ScrollViewer>
@@ -249,6 +252,9 @@
            frame and notebook engines but owns its own four-step UI surface. -->
       <views:DataStudioView Visibility="{Binding SelectedNavIndex, Converter={StaticResource NavVisibility}, ConverterParameter=10}"
                             AutomationProperties.AutomationId="studio.workspace"/>
+
+      <!-- Events & Diagnostics: events timeline, DTC stories, ECU identity, flash/security/state, conformance report. -->
+      <views:DiagnosticInsightView Visibility="{Binding SelectedNavIndex, Converter={StaticResource NavVisibility}, ConverterParameter=11}" />
 
       <!-- ============ DASHBOARD ============ -->
       <ScrollViewer Visibility="{Binding SelectedNavIndex, Converter={StaticResource NavVisibility}, ConverterParameter=0}"

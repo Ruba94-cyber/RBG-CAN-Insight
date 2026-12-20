@@ -14,10 +14,25 @@ public static class ProjectSession
     public static AnalysisProject Current { get; private set; } = new();
     public static string? CurrentPath { get; private set; }
 
+    /// <summary>True when the project holds changes (for example new vehicle event settings) that were not saved yet.</summary>
+    public static bool IsDirty { get; private set; }
+
+    public static event EventHandler? DirtyChanged;
+
     public static void Set(AnalysisProject project, string? path)
     {
         Current = project;
         CurrentPath = path;
+        SetDirty(false);
+    }
+
+    public static void MarkDirty() => SetDirty(true);
+
+    private static void SetDirty(bool value)
+    {
+        if (IsDirty == value) return;
+        IsDirty = value;
+        DirtyChanged?.Invoke(null, EventArgs.Empty);
     }
 }
 

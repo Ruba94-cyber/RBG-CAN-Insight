@@ -43,7 +43,7 @@ public sealed class VehicleEventSettingsForm
     public string NmBaseId { get; set; } = "400";
     public string NmNodeCount { get; set; } = "256";
     public bool NmExtended { get; set; }
-    /// <summary>CAN channel number as shown in the Trace "Ch" column; empty = every channel.</summary>
+    /// <summary>CAN channel as numbered in the Trace "Ch" column (1 = first channel); empty = every channel.</summary>
     public string NmChannel { get; set; } = "";
     public string NmControlByteIndex { get; set; } = "1";
     public string NmNodeTimeoutMilliseconds { get; set; } = "1500";
@@ -81,7 +81,7 @@ public sealed class VehicleEventSettingsForm
             form.NmBaseId = nm.BaseId.ToString("X", CultureInfo.InvariantCulture);
             form.NmNodeCount = Num(nm.NodeCount);
             form.NmExtended = nm.IsExtended;
-            form.NmChannel = nm.Channel is { } ch ? Num(ch) : "";
+            form.NmChannel = nm.Channel is { } ch ? Num(ch + 1) : "";
             form.NmControlByteIndex = Num(nm.ControlByteIndex);
             form.NmNodeTimeoutMilliseconds = Num(nm.NodeTimeoutNanoseconds / 1e6);
             form.NmBusSleepSilenceSeconds = Num(nm.BusSleepSilenceNanoseconds / 1e9);
@@ -123,7 +123,7 @@ public sealed class VehicleEventSettingsForm
             Int(NmControlByteIndex, "Network management: control byte index", 0, 63, errors);
             Dbl(NmNodeTimeoutMilliseconds, "Network management: node timeout (ms)", 1, 3_600_000, errors);
             Dbl(NmBusSleepSilenceSeconds, "Network management: bus-sleep silence (s)", 0.001, 3600, errors);
-            if (!string.IsNullOrWhiteSpace(NmChannel)) Int(NmChannel, "Network management: channel", 0, 255, errors);
+            if (!string.IsNullOrWhiteSpace(NmChannel)) Int(NmChannel, "Network management: channel", 1, 256, errors);
             if (hexOk && int.TryParse(NmNodeCount, NumberStyles.Integer, CultureInfo.InvariantCulture, out var count) && count >= 1)
             {
                 var last = (ulong)baseId + (ulong)count - 1;
@@ -182,7 +182,7 @@ public sealed class VehicleEventSettingsForm
                 BaseId = baseId,
                 NodeCount = I(NmNodeCount),
                 IsExtended = NmExtended,
-                Channel = string.IsNullOrWhiteSpace(NmChannel) ? null : I(NmChannel),
+                Channel = string.IsNullOrWhiteSpace(NmChannel) ? null : I(NmChannel) - 1,
                 ControlByteIndex = I(NmControlByteIndex),
                 NodeTimeoutNanoseconds = Ns(NmNodeTimeoutMilliseconds, 1e6),
                 BusSleepSilenceNanoseconds = Ns(NmBusSleepSilenceSeconds, 1e9)
