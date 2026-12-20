@@ -227,6 +227,9 @@
           <Button Content="Welcome" AutomationProperties.AutomationId="onboarding.open" Style="{StaticResource SubtleButton}" HorizontalAlignment="Left"
                   Click="OnQuickTourClick" Margin="0,0,0,4"
                   ToolTip="Show the welcome window again (Open demo, Open my file)" />
+          <Button Content="Show next steps" AutomationProperties.AutomationId="nextSteps.show" Style="{StaticResource SubtleButton}" HorizontalAlignment="Left"
+                  Click="OnShowNextStepsClick" Margin="0,0,0,4"
+                  ToolTip="Show suggested next steps for the open file" />
           <Button Content="About" AutomationProperties.AutomationId="utilities.about" Style="{StaticResource SubtleButton}" HorizontalAlignment="Left"
                   Command="{Binding AboutCommand}" ToolTip="Version and credits" />
           <Button Content="License and commercial use" AutomationProperties.AutomationId="utilities.license" Style="{StaticResource SubtleButton}" HorizontalAlignment="Left"
@@ -4931,6 +4934,12 @@
           </StackPanel>
         </Border>
       </Label>
+
+      <!-- "Next steps" suggestions after a file is opened: a floating card in the overlay layer (no layout row),
+           so it never moves the content below. It sits above the notice banner. -->
+      <controls:NextStepsPanel x:Name="NextStepsHost" DataContext="{Binding NextSteps}" Panel.ZIndex="99"
+                               VerticalAlignment="Bottom" HorizontalAlignment="Right" Margin="16,0,20,64"
+                               Visibility="{Binding IsVisible, Converter={StaticResource VisibleWhenTrue}}" />
     </Grid>
 
     <!-- ===== Status bar ===== -->

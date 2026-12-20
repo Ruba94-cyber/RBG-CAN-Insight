@@ -50,6 +50,7 @@ public partial class MainWindow : Window
         _viewModel.Signals.ShowInlineLegend = plotPreferences.Legend;
         _viewModel.Signals.IsCumulativeReveal = plotPreferences.Cumulative;
         DataContext = _viewModel;
+        _viewModel.ExportForAiRequested += (_, _) => OnExportForAiClick(this, new RoutedEventArgs());
         InitializeComponent();
         TitleBarTheme.Hook(this);
         ApplyWorkspaceOrder();
@@ -637,6 +638,17 @@ public partial class MainWindow : Window
     private void OnGlobalSearchClick(object sender, RoutedEventArgs e) => OpenGlobalSearch();
 
     private void OnQuickTourClick(object sender, RoutedEventArgs e) => OpenOnboardingTour();
+
+    private void OnShowNextStepsClick(object sender, RoutedEventArgs e)
+    {
+        if (!_viewModel.IsTraceLoaded)
+        {
+            _viewModel.StatusText = "Open a trace first, then Show next steps suggests what to do with it.";
+            return;
+        }
+
+        _viewModel.NextSteps.ShowOnRequest();
+    }
 
     private void OnLicenseClick(object sender, RoutedEventArgs e) =>
         new LicenseWindow { Owner = this }.ShowDialog();

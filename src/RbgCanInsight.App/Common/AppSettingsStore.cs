@@ -30,7 +30,8 @@ public static class AppSettingsStore
         int NavProfileVersion = 0,
         string? DbcFolderMemoryJson = null,
         string? PanelLayoutJson = null,
-        double TraceGhostSeconds = 2);
+        double TraceGhostSeconds = 2,
+        bool NextStepsDismissed = false);
 
     /// <summary>Bumped when a stored value needs a one-time migration. Files written before 5.0.3 have no marker (0).</summary>
     private const int CurrentSettingsVersion = 1;
@@ -50,6 +51,10 @@ public static class AppSettingsStore
     public static bool LoadOnboardingShown() => Load().OnboardingShown;
 
     public static void SaveOnboardingShown() => Save(Load() with { OnboardingShown = true });
+
+    /// <summary>True once the user chose "Don't show again" on the Next steps panel.</summary>
+    public static bool LoadNextStepsDismissed() => Load().NextStepsDismissed;
+    public static void SaveNextStepsDismissed(bool dismissed) => Save(Load() with { NextStepsDismissed = dismissed });
 
     public static IReadOnlyList<string> LoadWorkspaceOrder() => Load().WorkspaceOrder ?? [];
     public static void SaveWorkspaceOrder(IReadOnlyList<string> order) =>

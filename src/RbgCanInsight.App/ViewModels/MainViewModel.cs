@@ -699,6 +699,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         Matrix = new MatrixViewModel();
         ByteMatrix = new ByteMatrixViewModel();
         Mapping = new MappingViewModel();
+        NextSteps = new NextStepsViewModel(RunNextStepAction, Notice, BuildNextStepsContext);
         Uds = new UdsAnalysisViewModel();
         CatalogExplorer = new DiagnosticCatalogExplorerViewModel();
         CycleTiming = new DbcCycleTimingViewModel();
@@ -836,6 +837,65 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public MatrixViewModel Matrix { get; }
     public ByteMatrixViewModel ByteMatrix { get; }
     public MappingViewModel Mapping { get; }
+
+    /// <summary>Dismissible "Next steps" panel shown after a trace is opened.</summary>
+    public NextStepsViewModel NextSteps { get; }
+
+    /// <summary>Raised when the Next steps panel asks for the Export for AI file dialog (owned by the window).</summary>
+    public event EventHandler? ExportForAiRequested;
+
+    private object? _nextStepsFramesRef;
+
+    private NextStepsContext BuildNextStepsContext() => new(
+        DecodedSignalCount: _timelines.Count,
+        HasDbc: _databases.Count > 0,
+        DiagnosticConversationCount: Uds.ConversationRows.Count,
+        ErrorFrameCount: (int)Math.Min(int.MaxValue, _traceImportHealth is { } health
+            ? health.Channels.Sum(row => row.ErrorFrames)
+            : _frames.LongCount(frame => frame.IsError)),
+        PlottedSignalCount: Signals.AllSeries.Count(series => series.IsPlotted));
+
+    /// <summary>Runs one suggestion of the Next steps panel through existing navigation and commands only.</summary>
+    private void RunNextStepAction(string actionId)
+    {
+        switch (actionId)
+        {
+            case NextStepActions.LoadDbc:
+                LoadDbcCommand.Execute(null);
+                break;
+            case NextStepActions.Plot:
+                SelectedNavIndex = NavigationProfile.SignalsIndex;
+                break;
+            case NextStepActions.OpenUds:
+                Uds.SelectedViewIndex = 0; // Conversations
+                SelectedNavIndex = NavigationProfile.UdsIndex;
+                break;
+            case NextStepActions.OpenErrors:
+                Trace.QuickAnalysisCommand.Execute("errors");
+                SelectedNavIndex = NavigationProfile.TraceIndex;
+                break;
+            case NextStepActions.ExploreTrace:
+                SelectedNavIndex = NavigationProfile.TraceIndex;
+                break;
+            case NextStepActions.ExportForAi:
+                ExportForAiRequested?.Invoke(this, EventArgs.Empty);
+                break;
+        }
+    }
+
+    /// <summary>First analysis of a trace shows the panel; later re-analyses (DBC loaded) only refresh a visible one.</summary>
+    private void NotifyNextStepsAfterAnalysis(IReadOnlyList<CanFrame> frames)
+    {
+        if (!ReferenceEquals(_nextStepsFramesRef, frames))
+        {
+            _nextStepsFramesRef = frames;
+            NextSteps.OnTraceOpened();
+        }
+        else
+        {
+            NextSteps.OnContextChanged();
+        }
+    }
     public UdsAnalysisViewModel Uds { get; }
     public DiagnosticCatalogExplorerViewModel CatalogExplorer { get; }
     public DbcCycleTimingViewModel CycleTiming { get; }
@@ -5492,6 +5552,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             RebuildStatisticsRows();
             RebuildBusLoadRows();
             OnPropertyChanged(nameof(TraceHealthSummary));
+            NotifyNextStepsAfterAnalysis(frames);
         }
         catch (OperationCanceledException)
         {
@@ -5551,6 +5612,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             Uds.SetAnalysis(DiagnosticInsightSnapshot.Empty, [], OfflineAnalysisSnapshot.Empty);
             PlotEvents = [];
             DataStudio.RefreshDiagnosticWorkbench();
+            _nextStepsFramesRef = null;
+            NextSteps.OnTraceClosed();
             return;
         }
 
