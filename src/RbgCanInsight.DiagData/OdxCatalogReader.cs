@@ -26,10 +26,43 @@ public static class OdxCatalogReader
     {
         if (Path.GetExtension(path).Equals(".pdx", StringComparison.OrdinalIgnoreCase))
         {
-            return BuildCatalogs(ReadPdxDocuments(path), path);
+            return BuildCatalogs(ReadPdxDocuments(path), path, ReadPdxAuxiliaryDocuments(path));
         }
 
         return BuildCatalogs([ReadSecureDocument(path)], path);
+    }
+
+    /// <summary>Every ODX XML document of an .odx / .odx-d file or .pdx package, communication-parameter
+    /// specifications included. Used by the capability audit.</summary>
+    public static IReadOnlyList<XDocument> ReadAllDocuments(string path)
+    {
+        if (!Path.GetExtension(path).Equals(".pdx", StringComparison.OrdinalIgnoreCase))
+            return [ReadSecureDocument(path)];
+        return [.. ReadPdxDocuments(path), .. ReadPdxAuxiliaryDocuments(path)];
+    }
+
+    /// <summary>PDX members that carry communication-parameter specifications (.odx-cs / .odx-c). They hold
+    /// no services, so they never take part in layer inheritance.</summary>
+    private static IReadOnlyList<XDocument> ReadPdxAuxiliaryDocuments(string path)
+    {
+        using var archive = System.IO.Compression.ZipFile.OpenRead(path);
+        var documents = new List<XDocument>();
+        long total = 0;
+        foreach (var entry in archive.Entries.OrderBy(item => item.FullName, StringComparer.OrdinalIgnoreCase))
+        {
+            if (!(entry.Name.EndsWith(".odx-cs", StringComparison.OrdinalIgnoreCase) ||
+                  entry.Name.EndsWith(".odx-c", StringComparison.OrdinalIgnoreCase))) continue;
+            if (entry.Length > MaxMemberBytes || documents.Count >= MaxPdxDocuments || entry.Length > MaxTotalBytes - total)
+                throw new InvalidDataException("PDX communication-parameter XML exceeds the safe size limits.");
+            total += entry.Length;
+            using (var guardStream = entry.Open())
+            using (var guard = XmlReader.Create(guardStream, SecureXmlSettings()))
+                XmlDepthGuard.Check(guard);
+            using var stream = entry.Open();
+            using var reader = XmlReader.Create(stream, SecureXmlSettings());
+            documents.Add(XDocument.Load(reader, LoadOptions.None));
+        }
+        return documents;
     }
 
     /// <summary>Same as <see cref="LoadAll"/> for ODX documents that are already in memory (for
@@ -112,7 +145,11 @@ public static class OdxCatalogReader
         public HashSet<string> NotInherited { get; } = new(StringComparer.Ordinal);
     }
 
-    private static IReadOnlyList<DidCatalog> BuildCatalogs(IReadOnlyList<XDocument> documents, string sourcePath)
+    private static IReadOnlyList<DidCatalog> BuildCatalogs(
+        IReadOnlyList<XDocument> documents, string sourcePath, IReadOnlyList<XDocument>? auxiliary = null) =>
+        OdxCatalogExtras.Apply(BuildCatalogsCore(documents, sourcePath), documents, auxiliary ?? []);
+
+    private static IReadOnlyList<DidCatalog> BuildCatalogsCore(IReadOnlyList<XDocument> documents, string sourcePath)
     {
         var indexedNodes = documents.SelectMany(document => document.Descendants())
             .Where(element => !string.IsNullOrWhiteSpace(

@@ -66,7 +66,7 @@ internal static class CddServiceStructureReader
         return new CddStructuralService(sid, sub, identifier);
     }
 
-    private static XElement? FindProtocolService(
+    internal static XElement? FindProtocolService(
         XElement service, IReadOnlyDictionary<string, XElement> byId)
     {
         var current = service;
