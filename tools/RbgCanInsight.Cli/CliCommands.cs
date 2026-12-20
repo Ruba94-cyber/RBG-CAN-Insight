@@ -46,6 +46,8 @@ public static partial class CliCommands
           import-vector <in> [--out project.rbgproj] [--report summary.json]   non-destructively import Vector snapshot/XVP/sysvar/CFG folder metadata
           report timing <trace> <out.csv> [--p2-ms <n>] [--p2star-ms <n>] [--s3-ms <n>] [--nbs-ms <n>] [--ncr-ms <n>]   UDS/ISO-TP timing findings (P2, P2*, NRC 0x78, S3, N_Bs, N_Cr, STmin); exit 1 on errors
           report faults <trace> <out.csv>             per-ECU fault memory table with status bits and decoded snapshot / extended data
+          report html|pdf <trace> <out> [--dbc a.dbc ...] [--catalog c.odx ...] [--project p.rbgproj] [--redact] [--stamp <text>] [--max-rows <n>] [--title <text>]
+                                                     self-contained diagnostic report (summary, ECU identity, conversations, DTC stories, events, conformance, transfers, security, annotations); --redact masks VIN, serial numbers, paths and authors; no timestamp unless --stamp is given, so repeated runs are byte-identical
         Exit codes: 0 ok, 1 findings or errors, 2 usage. Report commands print a single summary line on stdout.
         """;
 
@@ -213,7 +215,7 @@ public static partial class CliCommands
 
     private static async Task<int> ReportAsync(string[] a, TextWriter o, CancellationToken ct)
     {
-        if (a.Length == 0) throw new UsageException("report needs a sub-command (j1939, xcp, obd, lin, flexray, canxl, candidates, busload, suggest-dbc, e2e, signal-stats, timing, faults).");
+        if (a.Length == 0) throw new UsageException("report needs a sub-command (j1939, xcp, obd, lin, flexray, canxl, candidates, busload, suggest-dbc, e2e, signal-stats, timing, faults, html, pdf).");
         var rest = a[1..];
         switch (a[0])
         {
@@ -364,6 +366,8 @@ public static partial class CliCommands
                 await o.WriteLineAsync($"signal-stats: {series.Count} samples of {spec}; {table.Rows.Count} rows written to {Path.GetFileName(pos[2])}.");
                 return 0;
             }
+            case "html":
+            case "pdf": return await ReportDocumentAsync(a[0], rest, o, ct);
             case "e2e": return await E2eAsync(rest, o, ct);
             case "timing": return await TimingReportAsync(rest, o, ct);
             case "faults": return await FaultsReportAsync(rest, o, ct);
