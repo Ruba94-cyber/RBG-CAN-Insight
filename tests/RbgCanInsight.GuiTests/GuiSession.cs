@@ -80,6 +80,7 @@ internal sealed class GuiSession : IDisposable
             UseShellExecute = false
         };
         start.Environment["RBG_CAN_INSIGHT_GUI_TEST_ROOT"] = _root;
+        if (DialogSeam) start.Environment["RBG_CAN_INSIGHT_GUI_DIALOG_SEAM"] = "1";
         Directory.CreateDirectory(SessionFolder);
         start.Environment["RBG_CAN_INSIGHT_GUI_TEST_SESSION_FOLDER"] = SessionFolder;
         _app = FlaUI.Core.Application.Launch(start);
@@ -210,8 +211,25 @@ internal sealed class GuiSession : IDisposable
         Until(() =>
         {
             var target = Find(id);
+            if (target is { IsOffscreen: true }) { ScrollIntoView(target); target = Find(id); }
             return target is { IsOffscreen: false } ? target : null;
         }, "visible control " + id);
+
+    /// <summary>Finds a control that may sit below the fold of a scrollable page, scrolls it into view and
+    /// returns it once it is on screen. <see cref="Visible"/> does the same; this name documents the intent.</summary>
+    public AutomationElement VisibleAfterScroll(string id) => Visible(id);
+
+    /// <summary>Waits until the status contains any of the given texts (a one-off message may be replaced by the
+    /// neutral summary before it is polled).</summary>
+    public void AwaitAnyStatus(params string[] expected)
+    {
+        var lastStatus = "<not read yet>";
+        Until(() =>
+        {
+            lastStatus = Status;
+            return expected.Any(e => lastStatus.Contains(e, StringComparison.OrdinalIgnoreCase)) ? "ok" : null;
+        }, "status containing one of " + string.Join(" | ", expected), 35, () => "last status: " + lastStatus);
+    }
 
     /// <summary>Scrolls an element into view when its scrollable container supports it (no-op otherwise).</summary>
     public static void ScrollIntoView(AutomationElement element)
@@ -258,7 +276,11 @@ internal sealed class GuiSession : IDisposable
         Until(() =>
         {
             lastStatus = Status;
-            return lastStatus.Contains(expected, StringComparison.OrdinalIgnoreCase) ? "ok" : null;
+            // "Trace loaded:" is a one-off message: a remembered DBC or the 20 s expiry replaces it with the
+            // neutral "N frames loaded" summary, which proves the same thing.
+            return lastStatus.Contains(expected, StringComparison.OrdinalIgnoreCase) ||
+                   (expected == "Trace loaded:" && lastStatus.Contains("frames loaded", StringComparison.OrdinalIgnoreCase))
+                ? "ok" : null;
         }, "status containing " + expected, 35, () => "last status: " + lastStatus);
     }
 
@@ -301,7 +323,8 @@ internal sealed class GuiSession : IDisposable
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern bool PostMessage(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam);
 
-    /// <summary>Answers a standard Win32 MessageBox (IDYES=6, IDOK=1, IDNO=7).</summary>
+    /// <summary>Answers a standard Win32 MessageBox (IDYES=6, IDOK=1, IDNO=7; OK-only boxes are answered with
+    /// any requested 1 or 6).</summary>
     public void AnswerMessageBox(string titleContains, int buttonId = 6)
     {
         var handle = Until(() =>
@@ -310,7 +333,13 @@ internal sealed class GuiSession : IDisposable
                 w.Title.Contains(titleContains, StringComparison.OrdinalIgnoreCase));
             return match.Handle == IntPtr.Zero ? null : (object)match.Handle;
         }, "message box " + titleContains);
-        var button = GetDlgItem((IntPtr)handle, buttonId);
+        // An OK-only MB_OK box exposes its single button as IDCANCEL (2), not IDOK (1). When the affirmative answer
+        // (OK / Yes) is requested, fall back through OK, Yes and that single button; No/Cancel never fall back.
+        var candidates = buttonId is 1 or 6 ? new[] { buttonId, 1, 6, 2 }.Distinct().ToArray() : new[] { buttonId };
+        var button = candidates.Select(id => GetDlgItem((IntPtr)handle, id)).FirstOrDefault(b => b != IntPtr.Zero);
+        if (button == IntPtr.Zero)
+            throw new InvalidOperationException("Message box '" + titleContains + "' has no button with id " +
+                string.Join("/", candidates) + ".");
         SendTimeout(button, 0x00F5 /*BM_CLICK*/, IntPtr.Zero, IntPtr.Zero);
         Until(() => IsWindowOpen(titleContains) ? null : "closed", "message box closed");
     }
@@ -358,8 +387,38 @@ internal sealed class GuiSession : IDisposable
     /// filename, overwrite prompt, close state). Included in every file-related timeout message.</summary>
     public string LastDialogReport { get; private set; } = "no file dialog used yet";
 
+    /// <summary>True when the test process sets <c>RBG_CAN_INSIGHT_GUI_DIALOG_SEAM=1</c>: the app then reads file-dialog
+    /// answers from <c>dialog-answer.txt</c> in the test root instead of showing native dialogs (see README).</summary>
+    public static bool DialogSeam => Environment.GetEnvironmentVariable("RBG_CAN_INSIGHT_GUI_DIALOG_SEAM") == "1";
+
+    /// <summary>Seam answer: hands the path to the app and waits until the app has consumed it (so consecutive
+    /// answers, e.g. baseline then current, never overwrite each other).</summary>
+    private void AnswerThroughSeam(string answer)
+    {
+        var file = Path.Combine(_root, "dialog-answer.txt");
+        Until(() => File.Exists(file) ? null : "free", "previous dialog answer consumed");
+        var temp = file + ".tmp";
+        File.WriteAllText(temp, answer);
+        File.Move(temp, file);
+        LastDialogReport = "dialog seam answered '" + answer + "'";
+        Until(() => File.Exists(file) ? null : "consumed", "dialog answer consumed by the app", 35,
+            () => LastDialogReport);
+    }
+
+    /// <summary>Cancels the next file dialog (seam only).</summary>
+    public void CancelFileDialog()
+    {
+        if (!DialogSeam) throw new InvalidOperationException("CancelFileDialog needs RBG_CAN_INSIGHT_GUI_DIALOG_SEAM=1.");
+        AnswerThroughSeam("CANCEL");
+    }
+
     public void ChooseFile(string absolutePath)
     {
+        if (DialogSeam)
+        {
+            AnswerThroughSeam(absolutePath);
+            return;
+        }
         var hwnd = Until(() => { var h = FindFileDialogHandle(); return h == IntPtr.Zero ? null : (object)h; },
             "native Open/Save file dialog");
         var handle = (IntPtr)hwnd;

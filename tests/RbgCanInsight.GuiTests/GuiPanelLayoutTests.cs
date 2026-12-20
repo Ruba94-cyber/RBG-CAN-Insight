@@ -110,13 +110,13 @@ public sealed class GuiPanelLayoutTests
         using var ui = new GuiSession();
         ui.ResizeTo(1400, 900);
         ui.Navigate("nav.trace");
-        var framesHeaderBefore = ui.Visible("layout.header.trace.frames").BoundingRectangle.Top;
+        var framesHeaderBefore = ui.VisibleAfterScroll("layout.header.trace.frames").BoundingRectangle.Top;
         var gridBefore = ui.Visible("trace.grid").BoundingRectangle.Height;
 
         DragSplitter(ui, "layout.splitter.trace.overview", 40);
 
         // The panel itself resizes: the frames panel starts lower and the grid is shorter (no blank gap).
-        var framesHeaderAfter = ui.Visible("layout.header.trace.frames").BoundingRectangle.Top;
+        var framesHeaderAfter = ui.VisibleAfterScroll("layout.header.trace.frames").BoundingRectangle.Top;
         Assert.True(framesHeaderAfter - framesHeaderBefore >= 20, "frames panel should move down with the strip");
         ui.Until(() => gridBefore - ui.Visible("trace.grid").BoundingRectangle.Height >= 20 ? "shrunk" : null,
             "frame table shrinks after the splitter drag");
@@ -128,11 +128,11 @@ public sealed class GuiPanelLayoutTests
         using var ui = new GuiSession();
         ui.ResizeTo(1400, 900);
         ui.Navigate("nav.signals");
-        var headerBefore = ui.Visible("layout.header.signals.list").BoundingRectangle.Top;
+        var headerBefore = ui.VisibleAfterScroll("layout.header.signals.list").BoundingRectangle.Top;
 
         DragSplitter(ui, "layout.splitter.signals.list", -40);
 
-        var headerAfter = ui.Visible("layout.header.signals.list").BoundingRectangle.Top;
+        var headerAfter = ui.VisibleAfterScroll("layout.header.signals.list").BoundingRectangle.Top;
         Assert.True(headerBefore - headerAfter >= 20, "watch list panel should grow upwards");
     }
 }

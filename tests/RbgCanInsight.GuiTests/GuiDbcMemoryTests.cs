@@ -12,7 +12,7 @@ public sealed class GuiDbcMemoryTests
         ui.Navigate("nav.trace");
         ui.Click("trace.open");
         ui.ChooseFile(ui.TracePath);
-        ui.AwaitStatus("Trace loaded:");
+        ui.AwaitAnyStatus("Trace loaded:", "frames loaded"); // the remembered DBC replaces the one-off message
     }
 
     [Fact]

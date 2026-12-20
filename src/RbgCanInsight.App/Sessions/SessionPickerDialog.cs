@@ -18,6 +18,9 @@ public sealed record SessionPickerRow(LogSessionCatalogRow Catalog)
     public string Size => Catalog.Size;
     public string Warnings => SessionPickerModel.WarningText(Catalog);
     public string WarningsTooltip => SessionPickerModel.WarningTooltip(Catalog);
+
+    /// <summary>Row text used by UI Automation and logs: the display name only, never the raw session key or path.</summary>
+    public override string ToString() => string.IsNullOrWhiteSpace(Device) ? Session : $"{Session} ({Device})";
 }
 
 /// <summary>Modal list of the log sessions found in a folder. Several sessions can be selected; the caller then asks how they
@@ -80,6 +83,9 @@ public sealed class SessionPickerDialog : Window
         warningStyle.Setters.Add(new Setter(TextBlock.TextTrimmingProperty, TextTrimming.CharacterEllipsis));
         warningColumn.ElementStyle = warningStyle;
         _grid.Columns.Add(warningColumn);
+        var rowStyle = new Style(typeof(DataGridRow));
+        rowStyle.Setters.Add(new Setter(AutomationProperties.NameProperty, new System.Windows.Data.Binding(".") { Mode = System.Windows.Data.BindingMode.OneWay }));
+        _grid.RowStyle = rowStyle;
         _grid.Sorting += OnSorting;
         _grid.SelectionChanged += (_, _) => RefreshSelection();
         _grid.MouseDoubleClick += (_, e) =>

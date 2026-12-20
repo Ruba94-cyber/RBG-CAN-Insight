@@ -36,8 +36,7 @@ public sealed class GuiSourceListTests
         using var ui = new GuiSession();
         LoadFiles(ui, 2);
         ui.Navigate("nav.dashboard");
-        var card = ui.Visible("dashboard.sourcesCard");
-        GuiSession.ScrollIntoView(card);
+        ui.VisibleAfterScroll("dashboard.sourcesCard");
         // Measured relative to the card, never in absolute screen coordinates: the page may be scrolled.
         double Offset() => ui.Visible("dashboard.removeAll").BoundingRectangle.Top - ui.Visible("dashboard.sourcesCard").BoundingRectangle.Top;
         var before = Offset();

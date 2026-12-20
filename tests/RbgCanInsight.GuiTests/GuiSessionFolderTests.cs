@@ -80,6 +80,9 @@ public sealed class GuiSessionFolderTests
         Assert.Contains("2F6913DB", text, StringComparison.Ordinal);
         Assert.Contains("7A10C0DE", text, StringComparison.Ordinal);
         Assert.DoesNotContain("rbgsession", text, StringComparison.Ordinal);
+        Assert.DoesNotContain(":\\", text, StringComparison.Ordinal);
+        Assert.DoesNotContain(rows, row => (row.Name ?? "").Contains("rbgsession", StringComparison.Ordinal) ||
+                                           (row.Name ?? "").Contains(ui.SessionFolder, StringComparison.OrdinalIgnoreCase));
         Assert.False(picker.FindFirstDescendant(cf => cf.ByAutomationId("sessions.open"))!.IsEnabled,
             "Open stays disabled until a session is selected");
         Press(picker, "sessions.cancel");
