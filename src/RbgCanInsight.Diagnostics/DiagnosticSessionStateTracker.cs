@@ -21,7 +21,10 @@ public enum DiagnosticStateChangeKind
     /// <summary>DTC setting switched on again by an ECU reset or a transition to the default session.</summary>
     DtcSettingRestored,
     /// <summary>The ECU possibly fell back to the default session because no request arrived within S3server. Inferred.</summary>
-    SessionFallbackInferred
+    SessionFallbackInferred,
+    /// <summary>0x29 Authentication state as reported by the ECU (or reset by a recorded session change / ECU reset);
+    /// <see cref="DiagnosticStateChange.Value"/> is an <see cref="AuthenticationState"/>.</summary>
+    AuthenticationChanged
 }
 
 /// <summary>A state change proven by a positive response recorded in the trace, or (when
@@ -41,7 +44,8 @@ public sealed record DiagnosticStateChange(
 /// enabled), or null when none was observed.</param>
 /// <param name="DtcSettingOn">False after a confirmed 0x85 off, true after on or restore, null when never observed.</param>
 public sealed record DiagnosticEcuState(
-    int? Session, int? SecurityLevel, bool Known, int? CommunicationControl = null, bool? DtcSettingOn = null);
+    int? Session, int? SecurityLevel, bool Known, int? CommunicationControl = null, bool? DtcSettingOn = null,
+    AuthenticationState? Authentication = null);
 
 /// <summary>Options of <see cref="DiagnosticSessionStateTracker.Reconstruct(IReadOnlyList{DiagnosticTransaction}, DiagnosticStateOptions)"/>.</summary>
 public sealed record DiagnosticStateOptions
@@ -155,6 +159,7 @@ public sealed class DiagnosticSessionStateTracker
             }
         }
 
+        changes.AddRange(AuthenticationAnalyzer.Analyze(transactions).StateChanges);
         if (options.InferS3Expiry) changes.AddRange(InferS3(transactions, changes, options));
         var ordered = changes.OrderBy(change => change.TimestampNanoseconds).ToList();
         var byEcu = ordered.GroupBy(change => change.Ecu, StringComparer.OrdinalIgnoreCase)
@@ -249,6 +254,7 @@ public sealed class DiagnosticSessionStateTracker
         int? security = null;
         int? comm = null;
         bool? dtc = null;
+        AuthenticationState? auth = null;
         var known = false;
         foreach (var (time, change) in list)
         {
@@ -266,9 +272,10 @@ public sealed class DiagnosticSessionStateTracker
                 case DiagnosticStateChangeKind.CommunicationRestored: comm = 0; break;
                 case DiagnosticStateChangeKind.DtcSettingChanged: dtc = change.Value == 0x01; break;
                 case DiagnosticStateChangeKind.DtcSettingRestored: dtc = true; break;
+                case DiagnosticStateChangeKind.AuthenticationChanged: auth = (AuthenticationState?)change.Value; break;
             }
         }
         // Security 0 = observed locked. A session never observed stays unknown.
-        return new DiagnosticEcuState(session, security, known, comm, dtc);
+        return new DiagnosticEcuState(session, security, known, comm, dtc, auth);
     }
 }

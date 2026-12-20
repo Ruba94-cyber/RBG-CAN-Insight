@@ -18,6 +18,10 @@ public sealed class EcuStateDetector : IVehicleEventDetector
     public const string DtcSettingRestoredKind = "ecu.dtc-setting-restored";
     public const string ResponseOnEventKind = "ecu.response-on-event";
     public const string S3ExpiredKind = "ecu.s3-expired";
+    public const string AuthenticationKind = "ecu.authentication";
+    public const string AuthenticationLostKind = "ecu.authentication-lost";
+    public const string AuthenticationFindingPrefix = "ecu.authentication.finding.";
+    public const string RoeEventKind = "ecu.roe-event";
 
     public IEnumerable<VehicleEvent> Detect(VehicleEventContext context, CancellationToken cancellationToken)
     {
@@ -77,6 +81,9 @@ public sealed class EcuStateDetector : IVehicleEventDetector
                 case DiagnosticStateChangeKind.ResponseOnEventChanged:
                     kind = ResponseOnEventKind;
                     break;
+                case DiagnosticStateChangeKind.AuthenticationChanged:
+                    kind = change.Value == (int)AuthenticationState.DeAuthenticated ? AuthenticationLostKind : AuthenticationKind;
+                    break;
                 case DiagnosticStateChangeKind.SessionFallbackInferred:
                     kind = S3ExpiredKind;
                     severity = VehicleEventSeverity.Warning;
@@ -88,6 +95,25 @@ public sealed class EcuStateDetector : IVehicleEventDetector
                 text, evidence, change.Ecu,
                 change.Inferred ? VehicleEventConfidence.Inferred : VehicleEventConfidence.Observed));
         }
-        return events;
+
+        foreach (var finding in AuthenticationAnalyzer.Analyze(transactions, cancellationToken).Findings)
+        {
+            var evidence = UdsEventInputs.Evidence(finding.FrameIndices, count);
+            if (evidence.Count == 0) continue;
+            events.Add(new VehicleEvent(finding.TimestampNanoseconds, AuthenticationFindingPrefix + finding.RuleId.ToLowerInvariant(),
+                VehicleEventCategory.DiagnosticState, UdsEventInputs.Map(finding.Severity),
+                $"{finding.RuleId} {finding.Rule.Title}: {finding.Message}", evidence, finding.Ecu));
+        }
+
+        // Only responses that match a recorded ResponseOnEvent setup become events; orphans stay orphans.
+        foreach (var roe in ResponseOnEventTracker.Analyze(transactions, cancellationToken).Events)
+        {
+            if (roe.Status is not (RoeLinkStatus.Linked or RoeLinkStatus.LinkedStartNotObserved)) continue;
+            var evidence = UdsEventInputs.Evidence(roe.FrameIndices, count);
+            if (evidence.Count == 0) continue;
+            events.Add(new VehicleEvent(roe.TimestampNanoseconds, RoeEventKind, VehicleEventCategory.DiagnosticState,
+                VehicleEventSeverity.Info, roe.Description, evidence, roe.Ecu));
+        }
+        return events.OrderBy(e => e.TimestampNanoseconds).ToList();
     }
 }

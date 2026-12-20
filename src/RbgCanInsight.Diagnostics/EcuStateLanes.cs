@@ -1,6 +1,6 @@
 namespace RbgCanInsight.Diagnostics;
 
-public enum EcuStateLaneKind { Session, Security, Communication, DtcSetting }
+public enum EcuStateLaneKind { Session, Security, Communication, DtcSetting, Authentication, ResponseOnEvent }
 
 /// <summary>A stretch of time in which one state lane of one ECU had the same value. <see cref="EndNanoseconds"/> is
 /// null for the last segment of a lane. An <see cref="Inferred"/> segment starts at an assumed change (S3 expiry).</summary>
@@ -61,11 +61,29 @@ public static class EcuStateLanes
                 case DiagnosticStateChangeKind.DtcSettingRestored:
                     Set(change, EcuStateLaneKind.DtcSetting, "DTC setting on");
                     break;
+                case DiagnosticStateChangeKind.AuthenticationChanged:
+                    Set(change, EcuStateLaneKind.Authentication,
+                        AuthenticationAnalyzer.StateName((AuthenticationState)(change.Value ?? 0)));
+                    break;
+                case DiagnosticStateChangeKind.ResponseOnEventChanged when ResponseOnEventState(change.Value ?? -1) is { } roe:
+                    Set(change, EcuStateLaneKind.ResponseOnEvent, roe);
+                    break;
             }
         }
         result.AddRange(open.Values);
         return result.OrderBy(s => s.Ecu, StringComparer.Ordinal).ThenBy(s => s.Lane).ThenBy(s => s.StartNanoseconds).ToArray();
     }
+
+    /// <summary>Lane text for a confirmed 0x86 eventType: setup types configure an event, 0x05 starts events,
+    /// 0x00 stops them and 0x06 clears the configuration. reportActivatedEvents (0x04) changes nothing.</summary>
+    public static string? ResponseOnEventState(int eventType) => eventType switch
+    {
+        0x01 or 0x02 or 0x03 or 0x07 => "Response on event configured",
+        0x05 => "Response on event active",
+        0x00 => "Response on event stopped",
+        0x06 => "Response on event cleared",
+        _ => null
+    };
 
     public static string SessionName(int session) => session switch
     {
