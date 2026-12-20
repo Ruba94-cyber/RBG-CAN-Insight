@@ -134,7 +134,7 @@ public sealed class TraceSourceCoverageWindow : Window
 
     private void ExportCsv()
     {
-        var dialog = new SaveFileDialog
+        var dialog = new RbgCanInsight.App.Common.SeamSaveFileDialog
         {
             Title = "Export cross-file CAN coverage",
             Filter = "CSV (*.csv)|*.csv",

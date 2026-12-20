@@ -2108,7 +2108,7 @@ public sealed class TraceViewModel : ObservableObject
             return;
         }
 
-        var dialog = new Microsoft.Win32.SaveFileDialog
+        var dialog = new RbgCanInsight.App.Common.SeamSaveFileDialog
         {
             Filter = "Vector ASCII (*.asc)|*.asc|CSV (*.csv)|*.csv|PCAN trace (*.trc)|*.trc|Vector binary log (*.blf)|*.blf|ASAM MDF4 bus log (*.mf4)|*.mf4",
             DefaultExt = ".asc",

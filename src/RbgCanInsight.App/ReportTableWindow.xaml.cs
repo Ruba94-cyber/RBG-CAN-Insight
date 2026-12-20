@@ -51,7 +51,7 @@ public partial class ReportTableWindow : Window
 
     private void OnExportClick(object sender, RoutedEventArgs e)
     {
-        var dialog = new SaveFileDialog { Filter = "CSV (*.csv)|*.csv", FileName = Title.Replace(' ', '_') + ".csv" };
+        var dialog = new RbgCanInsight.App.Common.SeamSaveFileDialog { Filter = "CSV (*.csv)|*.csv", FileName = Title.Replace(' ', '_') + ".csv" };
         if (dialog.ShowDialog(this) != true)
             return;
         var sb = new StringBuilder();

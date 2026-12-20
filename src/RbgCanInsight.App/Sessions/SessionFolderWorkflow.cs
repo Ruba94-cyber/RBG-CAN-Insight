@@ -70,7 +70,7 @@ public static class SessionFolderWorkflow
 
     private static string? AskForFolder(Window? owner)
     {
-        var dialog = new OpenFolderDialog { Title = "Open session folder (logger SD card, device folder or log folder)" };
+        var dialog = new RbgCanInsight.App.Common.SeamOpenFolderDialog { Title = "Open session folder (logger SD card, device folder or log folder)" };
         return dialog.ShowDialog(owner) == true ? dialog.FolderName : null;
     }
 }

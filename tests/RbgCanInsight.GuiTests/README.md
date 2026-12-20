@@ -24,6 +24,18 @@ desktop automation that may steal keyboard focus. File picker tests use
 English Windows Ctrl+A and Alt+N fallback and may require adjustment for
 localized picker templates; UIA IDs take precedence.
 
+## File dialog seam
+
+Some hosted Windows runners ignore the filename typed into a native Save dialog. When the test process sets
+`RBG_CAN_INSIGHT_GUI_DIALOG_SEAM=1` (CI does), the harness starts the app with the same variable and every
+Open/Save/Folder dialog of the app (all created through `src/RbgCanInsight.App/Common/FileDialogs.cs`) is
+answered from `dialog-answer.txt` in the isolated test root instead of being shown. The app only honours the
+seam when `RBG_CAN_INSIGHT_GUI_TEST_ROOT` is set too, waits up to 10 s for the answer and deletes the file when
+it reads it. An empty answer or `CANCEL` cancels; a path without extension gets the dialog's default extension;
+several quoted paths answer a multi-select. `GuiSession.ChooseFile`, `ChooseFiles` and `CancelFileDialog` write
+the answer and wait until the app consumed it. Without the variable the real native dialogs are driven, so
+local runs still exercise them. The parsing is unit-tested in `DialogAnswerTests`.
+
 ## Covered external-user workflows
 
 - All 10 workspace navigation choices and their primary controls.

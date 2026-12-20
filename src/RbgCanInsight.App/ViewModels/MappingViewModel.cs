@@ -527,7 +527,7 @@ public sealed class MappingViewModel : ObservableObject
 
     private async Task LoadCatalogAsync()
     {
-        var dialog = new Microsoft.Win32.OpenFileDialog
+        var dialog = new RbgCanInsight.App.Common.SeamOpenFileDialog
         {
             Filter = DidCatalog.FileDialogFilter,
             Multiselect = true,
@@ -889,7 +889,7 @@ public sealed class MappingViewModel : ObservableObject
             return;
         }
 
-        var dialog = new Microsoft.Win32.SaveFileDialog
+        var dialog = new RbgCanInsight.App.Common.SeamSaveFileDialog
         {
             Filter = MappingDocument.FileDialogFilter,
             DefaultExt = MappingDocument.FileExtension,
@@ -909,7 +909,7 @@ public sealed class MappingViewModel : ObservableObject
 
     private async Task LoadMapAsync()
     {
-        var dialog = new Microsoft.Win32.OpenFileDialog
+        var dialog = new RbgCanInsight.App.Common.SeamOpenFileDialog
         {
             Filter = MappingDocument.FileDialogFilter,
             Title = "Load DID ↔ CAN map"
@@ -995,7 +995,7 @@ public sealed class MappingViewModel : ObservableObject
     /// loading their catalogs or modifying either source document.</summary>
     private async Task CompareMapsAsync()
     {
-        var baselineDialog = new Microsoft.Win32.OpenFileDialog
+        var baselineDialog = new RbgCanInsight.App.Common.SeamOpenFileDialog
         {
             Filter = MappingDocument.FileDialogFilter,
             Title = "Compare maps — choose BASELINE .rbgmap.json"
@@ -1003,7 +1003,7 @@ public sealed class MappingViewModel : ObservableObject
         if (baselineDialog.ShowDialog() != true) return;
         var baselinePath = baselineDialog.FileName;
 
-        var currentDialog = new Microsoft.Win32.OpenFileDialog
+        var currentDialog = new RbgCanInsight.App.Common.SeamOpenFileDialog
         {
             Filter = MappingDocument.FileDialogFilter,
             Title = "Compare maps — choose CURRENT .rbgmap.json"
@@ -1055,7 +1055,7 @@ public sealed class MappingViewModel : ObservableObject
         if (_comparison is null || _comparisonBaseline is null || _comparisonCurrent is null)
             return;
 
-        var save = new Microsoft.Win32.SaveFileDialog
+        var save = new RbgCanInsight.App.Common.SeamSaveFileDialog
         {
             Filter = "Excel workbook (*.xlsx)|*.xlsx|CSV files in ZIP (*.zip)|*.zip",
             FilterIndex = 1,
@@ -1097,7 +1097,7 @@ public sealed class MappingViewModel : ObservableObject
             return;
         }
 
-        var dialog = new Microsoft.Win32.SaveFileDialog
+        var dialog = new RbgCanInsight.App.Common.SeamSaveFileDialog
         {
             Filter = "CSV (*.csv)|*.csv|Excel workbook (*.xlsx)|*.xlsx",
             DefaultExt = ".csv",

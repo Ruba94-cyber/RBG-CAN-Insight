@@ -155,7 +155,7 @@ public partial class E2eCheckWindow : Window
     {
         try
         {
-            var dialog = new SaveFileDialog { Filter = "CSV (*.csv)|*.csv", FileName = "e2e_check.csv" };
+            var dialog = new RbgCanInsight.App.Common.SeamSaveFileDialog { Filter = "CSV (*.csv)|*.csv", FileName = "e2e_check.csv" };
             if (dialog.ShowDialog(this) != true) return;
             var visible = ProblemsOnly.IsChecked == true ? _rows.Where(r => r.IsProblem) : _rows;
             File.WriteAllText(dialog.FileName, E2eCheckLogic.ToCsv(visible), new UTF8Encoding(true));

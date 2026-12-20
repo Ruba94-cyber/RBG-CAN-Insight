@@ -985,7 +985,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        var dialog = new Microsoft.Win32.SaveFileDialog
+        var dialog = new RbgCanInsight.App.Common.SeamSaveFileDialog
         {
             Title = "Export recorded UDS / CAN correlation evidence",
             FileName = $"UDS_CAN_DID_{selected.Candidate.Did.Did:X4}_{DateTime.Now:yyyyMMdd_HHmmss}.csv",
@@ -1791,7 +1791,7 @@ public partial class MainWindow : Window
 
     private (string, string, System.Data.DataTable) PickA2lXcpReport(IReadOnlyList<RbgCanInsight.Domain.CanFrame> frames)
     {
-        var open = new Microsoft.Win32.OpenFileDialog { Title = "Select an A2L (ASAP2) file", Filter = "A2L (*.a2l)|*.a2l|All files (*.*)|*.*" };
+        var open = new RbgCanInsight.App.Common.SeamOpenFileDialog { Title = "Select an A2L (ASAP2) file", Filter = "A2L (*.a2l)|*.a2l|All files (*.*)|*.*" };
         if (open.ShowDialog(this) != true) throw new OperationCanceledException();
         var a2l = RbgCanInsight.Analysis.Xcp.A2l.A2lReader.ReadFile(open.FileName);
         return ("XCP / CCP + A2L", $"{System.IO.Path.GetFileName(open.FileName)}: {a2l.MeasurementCount:N0} measurements, {a2l.CharacteristicCount:N0} characteristics; read-only, addresses are matched exactly",
@@ -1876,7 +1876,7 @@ public partial class MainWindow : Window
         {
             if (kind == "linsignals")
             {
-                var open = new Microsoft.Win32.OpenFileDialog { Title = "Select a LIN Description File", Filter = "LIN description (*.ldf)|*.ldf|All files (*.*)|*.*" };
+                var open = new RbgCanInsight.App.Common.SeamOpenFileDialog { Title = "Select a LIN Description File", Filter = "LIN description (*.ldf)|*.ldf|All files (*.*)|*.*" };
                 if (open.ShowDialog(this) != true)
                     return;
                 _linLdf = Analysis.Buses.LdfParser.Parse(System.IO.File.ReadAllText(open.FileName));
@@ -1935,7 +1935,7 @@ public partial class MainWindow : Window
 
     private async void OnMergeTracesClick(object sender, RoutedEventArgs e)
     {
-        var open = new Microsoft.Win32.OpenFileDialog
+        var open = new RbgCanInsight.App.Common.SeamOpenFileDialog
         {
             Title = "Select two or more traces to merge",
             Filter = TraceIO.TraceImporter.FileDialogFilter,
@@ -1953,7 +1953,7 @@ public partial class MainWindow : Window
         if (TraceMergeModeDialog.Ask(this, open.FileNames.Length) is not { } mergeMode)
             return;
 
-        var save = new Microsoft.Win32.SaveFileDialog
+        var save = new RbgCanInsight.App.Common.SeamSaveFileDialog
         {
             Title = "Save merged trace",
             Filter = "Vector ASCII (*.asc)|*.asc|CSV (*.csv)|*.csv|PCAN trace (*.trc)|*.trc|Vector binary log (*.blf)|*.blf",
@@ -2242,7 +2242,7 @@ public partial class MainWindow : Window
 
     private void OnExportLayoutClick(object sender, RoutedEventArgs e)
     {
-        var dialog = new Microsoft.Win32.SaveFileDialog
+        var dialog = new RbgCanInsight.App.Common.SeamSaveFileDialog
         {
             Filter = "RBG CAN Insight layout (*.rbglayout)|*.rbglayout|JSON (*.json)|*.json",
             DefaultExt = ".rbglayout",
@@ -2268,7 +2268,7 @@ public partial class MainWindow : Window
 
     private void OnImportLayoutClick(object sender, RoutedEventArgs e)
     {
-        var dialog = new Microsoft.Win32.OpenFileDialog
+        var dialog = new RbgCanInsight.App.Common.SeamOpenFileDialog
         {
             Filter = "RBG CAN Insight layout (*.rbglayout)|*.rbglayout|JSON (*.json)|*.json|All files (*.*)|*.*",
             Title = "Import UI layout"

@@ -1005,7 +1005,7 @@ public sealed class DataStudioViewModel : ObservableObject
                 AggregateStatus = "The visible dataset changed. Run the analysis again before exporting.";
                 return;
             }
-            var save = new Microsoft.Win32.SaveFileDialog
+            var save = new RbgCanInsight.App.Common.SeamSaveFileDialog
             {
                 Title = "Export source-backed CAN summary",
                 Filter = "CSV table (*.csv)|*.csv",

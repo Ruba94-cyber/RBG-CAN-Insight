@@ -73,7 +73,7 @@ public partial class MainWindow
             return;
         }
 
-        var dialog = new SaveFileDialog
+        var dialog = new RbgCanInsight.App.Common.SeamSaveFileDialog
         {
             Title = "Save native analysis configuration",
             Filter = "RBG analysis configuration (*.rbgconfig)|*.rbgconfig",
@@ -130,7 +130,7 @@ public partial class MainWindow
         // A later load supersedes any pending resolution even when its picker
         // is cancelled or the selected file is invalid.
         var generation = ++_analysisConfigurationLoadGeneration;
-        var dialog = new OpenFileDialog
+        var dialog = new RbgCanInsight.App.Common.SeamOpenFileDialog
         {
             Title = "Load native analysis configuration",
             Filter = "Native or Vector configuration (*.rbgconfig;*.cfg)|*.rbgconfig;*.cfg|RBG analysis configuration (*.rbgconfig)|*.rbgconfig|Vector configuration candidate (*.cfg)|*.cfg",
@@ -242,7 +242,7 @@ public partial class MainWindow
         var savedUpdatedMapping = false;
         if (hasManualRemap)
         {
-            var save = new SaveFileDialog
+            var save = new RbgCanInsight.App.Common.SeamSaveFileDialog
             {
                 Title = "Save configuration with manual signal mappings",
                 Filter = "RBG analysis configuration (*.rbgconfig)|*.rbgconfig",
@@ -421,7 +421,7 @@ public partial class MainWindow
 
     private async void OnImportVectorConfigurationClick(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFileDialog
+        var dialog = new RbgCanInsight.App.Common.SeamOpenFileDialog
         {
             Title = "Import Vector configuration (non-destructive)",
             Filter = "Vector configuration & exports (*.cfg;*.vector-snapshot.json;*.xvp;*.vsysvar)|*.cfg;*.vector-snapshot.json;*.xvp;*.vsysvar|Vector configuration (*.cfg)|*.cfg|Vector snapshot JSON (*.json)|*.json|Vector panel (*.xvp)|*.xvp|Vector system variables (*.vsysvar)|*.vsysvar",
@@ -535,7 +535,7 @@ public partial class MainWindow
                     _viewModel.StatusText = "No XVP panel signals matched currently loaded DBC/trace timelines; load the trace and DBC first.";
                     return;
                 }
-                var saveViz = new SaveFileDialog
+                var saveViz = new RbgCanInsight.App.Common.SeamSaveFileDialog
                 {
                     Title = "Save shared RBG analysis visualization",
                     Filter = "RBG analysis configuration (*.rbgconfig)|*.rbgconfig",
@@ -551,7 +551,7 @@ public partial class MainWindow
 
             if (choice == Projects.VectorImportDialogAction.SavePortableProject)
             {
-                var save = new SaveFileDialog
+                var save = new RbgCanInsight.App.Common.SeamSaveFileDialog
                 {
                     Title = "Save portable RBG analysis project",
                     Filter = Projects.ProjectCommands.FileFilter,

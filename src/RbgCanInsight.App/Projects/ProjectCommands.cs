@@ -27,7 +27,7 @@ public static class ProjectCommands
 
     public static void SaveProject(Window owner, MainViewModel vm)
     {
-        var dialog = new SaveFileDialog
+        var dialog = new RbgCanInsight.App.Common.SeamSaveFileDialog
         {
             Title = "Save analysis project",
             Filter = FileFilter,
@@ -70,7 +70,7 @@ public static class ProjectCommands
 
     public static async void OpenProject(Window owner, MainViewModel vm)
     {
-        var dialog = new OpenFileDialog { Title = "Open analysis project", Filter = FileFilter, CheckFileExists = true };
+        var dialog = new RbgCanInsight.App.Common.SeamOpenFileDialog { Title = "Open analysis project", Filter = FileFilter, CheckFileExists = true };
         if (dialog.ShowDialog(owner) != true) return;
         await OpenProjectFileAsync(owner, vm, dialog.FileName);
     }

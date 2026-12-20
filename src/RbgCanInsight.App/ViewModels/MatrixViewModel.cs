@@ -324,7 +324,7 @@ public sealed class MatrixViewModel : ObservableObject
             return;
         }
 
-        var dialog = new Microsoft.Win32.SaveFileDialog
+        var dialog = new RbgCanInsight.App.Common.SeamSaveFileDialog
         {
             Filter = "CSV (*.csv)|*.csv|Excel workbook (*.xlsx)|*.xlsx",
             DefaultExt = ".csv",

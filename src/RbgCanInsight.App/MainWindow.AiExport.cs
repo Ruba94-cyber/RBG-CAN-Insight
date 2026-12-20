@@ -18,7 +18,7 @@ public partial class MainWindow
 
         var baseName = RbgCanInsight.Analysis.SourceDisplayName.SafeFileStem(_viewModel.CurrentTracePhysicalPath);
         if (string.IsNullOrWhiteSpace(baseName)) baseName = "trace";
-        var dialog = new Microsoft.Win32.SaveFileDialog
+        var dialog = new RbgCanInsight.App.Common.SeamSaveFileDialog
         {
             Title = "Export for AI",
             Filter = "Markdown (*.md)|*.md",

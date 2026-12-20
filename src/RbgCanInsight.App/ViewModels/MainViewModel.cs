@@ -2528,7 +2528,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public AsyncCommand OpenTraceCommand => _openTraceCommand ??= new AsyncCommand(async () =>
     {
         ClearStaleStatus();
-        var dialog = new Microsoft.Win32.OpenFileDialog
+        var dialog = new RbgCanInsight.App.Common.SeamOpenFileDialog
         {
             Filter = TraceImporter.FileDialogFilter,
             Title = "Open CAN trace (select several files to open them as one session)",
@@ -2553,7 +2553,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public AsyncCommand AddTraceFilesCommand => _addTraceFilesCommand ??= new AsyncCommand(async () =>
     {
         if (_traceImportRunning) return;
-        var dialog = new Microsoft.Win32.OpenFileDialog
+        var dialog = new RbgCanInsight.App.Common.SeamOpenFileDialog
         {
             Title = "Add CAN traces to the current workspace",
             Filter = TraceImporter.FileDialogFilter,
@@ -3218,7 +3218,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public AsyncCommand LoadDbcCommand => _loadDbcCommand ??= new AsyncCommand(async () =>
     {
         ClearStaleStatus();
-        var dialog = new Microsoft.Win32.OpenFileDialog
+        var dialog = new RbgCanInsight.App.Common.SeamOpenFileDialog
         {
             Filter = "CAN databases (*.dbc;*.arxml)|*.dbc;*.arxml|DBC (*.dbc)|*.dbc|AUTOSAR ARXML (*.arxml)|*.arxml|All files (*.*)|*.*",
             Multiselect = true,
@@ -3393,13 +3393,13 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     private async Task CompareDbcFilesDialogAsync()
     {
-        var beforeDialog = new Microsoft.Win32.OpenFileDialog
+        var beforeDialog = new RbgCanInsight.App.Common.SeamOpenFileDialog
         {
             Filter = "DBC definitions (*.dbc)|*.dbc|All files (*.*)|*.*",
             Title = "Compare DBCs — choose BASELINE file"
         };
         if (beforeDialog.ShowDialog() != true) return;
-        var afterDialog = new Microsoft.Win32.OpenFileDialog
+        var afterDialog = new RbgCanInsight.App.Common.SeamOpenFileDialog
         {
             Filter = "DBC definitions (*.dbc)|*.dbc|All files (*.*)|*.*",
             Title = "Compare DBCs — choose CURRENT file"
@@ -3412,7 +3412,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     {
         if (_comparisonDbcBaseline is null || _comparisonDbcCurrent is null ||
             _dbcDefinitionComparison is null) return;
-        var save = new Microsoft.Win32.SaveFileDialog
+        var save = new RbgCanInsight.App.Common.SeamSaveFileDialog
         {
             Filter = "Excel workbook (*.xlsx)|*.xlsx|CSV files in ZIP (*.zip)|*.zip",
             FilterIndex = 1,
@@ -3462,7 +3462,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 StatusText = "Load a CDD, ODX or PDX diagnostic catalog first.";
                 return;
             }
-            var dialog = new Microsoft.Win32.SaveFileDialog
+            var dialog = new RbgCanInsight.App.Common.SeamSaveFileDialog
             {
                 Filter = "Excel workbook (*.xlsx)|*.xlsx|CSV archive (*.zip)|*.zip",
                 FilterIndex = 1,
@@ -3642,13 +3642,13 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     private async Task CompareDiagnosticFilesDialogAsync()
     {
-        var beforeDialog = new Microsoft.Win32.OpenFileDialog
+        var beforeDialog = new RbgCanInsight.App.Common.SeamOpenFileDialog
         {
             Filter = DidCatalog.FileDialogFilter,
             Title = "Compare diagnostic descriptions — choose BASELINE CDD/ODX/PDX"
         };
         if (beforeDialog.ShowDialog() != true) return;
-        var afterDialog = new Microsoft.Win32.OpenFileDialog
+        var afterDialog = new RbgCanInsight.App.Common.SeamOpenFileDialog
         {
             Filter = DidCatalog.FileDialogFilter,
             Title = "Compare diagnostic descriptions — choose CURRENT CDD/ODX/PDX"
@@ -3662,7 +3662,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         if (_comparisonDiagnosticBefore is null || _comparisonDiagnosticAfter is null ||
             _diagnosticDefinitionComparison is null)
             return;
-        var save = new Microsoft.Win32.SaveFileDialog
+        var save = new RbgCanInsight.App.Common.SeamSaveFileDialog
         {
             Filter = "Excel workbook (*.xlsx)|*.xlsx|CSV files in ZIP (*.zip)|*.zip",
             FilterIndex = 1,
@@ -3732,7 +3732,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         var prefix = selectedDidOnly ? $"selected-did-{selected!.Did!.Value:X4}" :
             engineeringOnly ? "engineering-parameters" :
             dbc ? "dbc-definitions" : "diagnostic-definitions";
-        var dialog = new Microsoft.Win32.SaveFileDialog
+        var dialog = new RbgCanInsight.App.Common.SeamSaveFileDialog
         {
             Filter = "Excel workbook (*.xlsx)|*.xlsx|CSV archive (*.zip)|*.zip",
             FilterIndex = 1,
@@ -3802,7 +3802,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
-        var dialog = new Microsoft.Win32.SaveFileDialog
+        var dialog = new RbgCanInsight.App.Common.SeamSaveFileDialog
         {
             Filter = "CSV (*.csv)|*.csv|Excel workbook (*.xlsx)|*.xlsx",
             FileName = BuildExportBaseName("decoded-signals"),
@@ -3865,7 +3865,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     public AsyncCommand SavePresetCommand => _savePresetCommand ??= new AsyncCommand(async () =>
     {
-        var dialog = new Microsoft.Win32.SaveFileDialog
+        var dialog = new RbgCanInsight.App.Common.SeamSaveFileDialog
         {
             Filter = "RBG CAN Insight preset (*.rbgpreset)|*.rbgpreset|JSON (*.json)|*.json",
             DefaultExt = ".rbgpreset",
@@ -3983,7 +3983,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
-        var dialog = new Microsoft.Win32.SaveFileDialog
+        var dialog = new RbgCanInsight.App.Common.SeamSaveFileDialog
         {
             Filter = "RBG CAN Insight session (*.rbgsession)|*.rbgsession|JSON (*.json)|*.json",
             DefaultExt = ".rbgsession",
@@ -4053,7 +4053,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     public AsyncCommand LoadSessionCommand => _loadSessionCommand ??= new AsyncCommand(async () =>
     {
-        var dialog = new Microsoft.Win32.OpenFileDialog
+        var dialog = new RbgCanInsight.App.Common.SeamOpenFileDialog
         {
             Filter = "RBG CAN Insight session (*.rbgsession)|*.rbgsession|JSON (*.json)|*.json|All files (*.*)|*.*",
             Title = "Load analysis session"
@@ -4349,7 +4349,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
-        var dialog = new Microsoft.Win32.OpenFileDialog
+        var dialog = new RbgCanInsight.App.Common.SeamOpenFileDialog
         {
             Filter = TraceImporter.FileDialogFilter,
             Title = "Open comparison CAN trace"
@@ -4493,7 +4493,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             }
         }
 
-        var dialog = new Microsoft.Win32.SaveFileDialog
+        var dialog = new RbgCanInsight.App.Common.SeamSaveFileDialog
         {
             Filter = "Analysis report package (*.zip)|*.zip",
             DefaultExt = ".zip",

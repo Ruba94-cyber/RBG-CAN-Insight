@@ -110,7 +110,7 @@ public partial class TraceToolsWindow : Window
     private async void OnSaveClick(object sender, RoutedEventArgs e)
     {
         if (_outcome is not { FrameCount: > 0 } outcome) return;
-        var dialog = new SaveFileDialog
+        var dialog = new RbgCanInsight.App.Common.SeamSaveFileDialog
         {
             Title = "Save edited trace as a new file",
             Filter = "Vector ASC (*.asc)|*.asc|CSV (*.csv)|*.csv|PEAK TRC (*.trc)|*.trc|Vector BLF (*.blf)|*.blf|MDF4 (*.mf4)|*.mf4",

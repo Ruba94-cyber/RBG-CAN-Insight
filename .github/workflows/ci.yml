@@ -53,6 +53,8 @@ jobs:
     needs: build-and-unit
     runs-on: windows-latest
     timeout-minutes: 90
+    env:
+      RBG_CAN_INSIGHT_GUI_DIALOG_SEAM: "1"
     steps:
       - uses: actions/checkout@v4
 

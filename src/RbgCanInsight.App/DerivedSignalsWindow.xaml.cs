@@ -60,7 +60,7 @@ public partial class DerivedSignalsWindow : Window
             return;
         }
 
-        var dialog = new Microsoft.Win32.SaveFileDialog
+        var dialog = new RbgCanInsight.App.Common.SeamSaveFileDialog
         {
             Title = "Export derived signal",
             Filter = "CSV files (*.csv)|*.csv",

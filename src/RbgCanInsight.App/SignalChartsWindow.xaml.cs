@@ -333,7 +333,7 @@ public partial class SignalChartsWindow : Window
     private void ExportCsv(string suggestedName, string[] header, IEnumerable<string[]> rows)
     {
         var safe = string.Concat(suggestedName.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
-        var dialog = new SaveFileDialog { Filter = "CSV (*.csv)|*.csv", FileName = safe + ".csv" };
+        var dialog = new RbgCanInsight.App.Common.SeamSaveFileDialog { Filter = "CSV (*.csv)|*.csv", FileName = safe + ".csv" };
         if (dialog.ShowDialog(this) != true)
             return;
         var sb = new StringBuilder();
