@@ -236,6 +236,13 @@ public static class UdsServiceDecoder
                     if (sid != 0x22) break;
                 }
                 objectText = string.Join(", ", dids);
+                if (sid == 0x2F)
+                {
+                    var ioTail = UdsServiceParameters.DescribeIoControlTail(data);
+                    return ioTail.Length > 0
+                        ? $"{Services.GetValueOrDefault(sid)} {objectText} · {ioTail}"
+                        : $"{Services.GetValueOrDefault(sid)} {objectText}";
+                }
                 return sid == 0x22 ? $"Read {objectText}" : $"{Services.GetValueOrDefault(sid)} {objectText}";
 
             case 0x19:
@@ -296,6 +303,11 @@ public static class UdsServiceDecoder
             case 0x23 or 0x3D:
                 if (data.Length < 2) return "Truncated memory request";
                 return DescribeAddressAndLength(data.AsSpan(1), out objectText);
+
+            case 0x11 or 0x28 or 0x2A or 0x2C or 0x37 or 0x85 or 0x86 or 0x87
+                when UdsServiceParameters.DescribeRequest(sid, data, out var paramObject) is { } paramText:
+                objectText = paramObject;
+                return paramText;
 
             case 0x11 or 0x28 or 0x2C or 0x85 or 0x86 or 0x87:
                 if (data.Length > 1)
@@ -370,6 +382,10 @@ public static class UdsServiceDecoder
                 return data.Length > 2 ? $"Security data {FormatHex(data.AsSpan(2))}" : "Security step accepted";
             case 0x14:
                 return "Clear request accepted";
+            case 0x11 or 0x28 or 0x2A or 0x2C or 0x2F or 0x23 or 0x3D or 0x34 or 0x35 or 0x36 or 0x37 or 0x85 or 0x86 or 0x87
+                when UdsServiceParameters.DescribeResponse(sid, data, requestPayload, out var paramObject) is { } paramText:
+                if (paramObject.Length > 0 && objectText.Length == 0) objectText = paramObject;
+                return paramText;
         }
 
         return data.Length > 1 ? FormatHex(data.AsSpan(1)) : "Positive response";
