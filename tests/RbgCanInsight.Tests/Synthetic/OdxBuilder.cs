@@ -81,6 +81,25 @@ public sealed class OdxBuilder
             [_ecu + ".odx-d"] = BuildText()
         });
 
+    /// <summary>Wraps hand-written ODX content in a root element. <paramref name="xmlns"/> selects the ODX
+    /// namespace (2.0.x and 2.2.x differ only there and in MODEL-VERSION).</summary>
+    public static string RawDocument(string content, string version = "2.2.0", string xmlns = "") =>
+        "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<ODX" +
+        (xmlns.Length > 0 ? " xmlns=\"" + xmlns + "\"" : "") + " MODEL-VERSION=\"" + version + "\">" + content + "</ODX>";
+
+    /// <summary>REQUEST, POS-RESPONSE and DIAG-SERVICE of a ReadDataByIdentifier service for <paramref name="did"/>.
+    /// <paramref name="responseParams"/> are PARAM elements; <paramref name="definitions"/> holds the DOPs and other
+    /// referenced definitions (use <c>DOP_{name}</c> as the DATA-OBJECT-PROP id).</summary>
+    public static string ReadService(string name, int did, string responseParams, string definitions = "") => $"""
+        <REQUEST ID="REQ_{name}">
+          <PARAM SEMANTIC="SERVICE-ID"><CODED-VALUE>34</CODED-VALUE><DIAG-CODED-TYPE><BIT-LENGTH>8</BIT-LENGTH></DIAG-CODED-TYPE></PARAM>
+          <PARAM SEMANTIC="ID"><CODED-VALUE>{did}</CODED-VALUE><DIAG-CODED-TYPE><BIT-LENGTH>16</BIT-LENGTH></DIAG-CODED-TYPE></PARAM>
+        </REQUEST>
+        <POS-RESPONSE ID="RESP_{name}">{responseParams}</POS-RESPONSE>
+        {definitions}
+        <DIAG-SERVICE><SHORT-NAME>Read_{name}</SHORT-NAME><REQUEST-REF ID-REF="REQ_{name}"/><POS-RESPONSE-REF ID-REF="RESP_{name}"/></DIAG-SERVICE>
+        """;
+
     /// <summary>Wraps arbitrary ODX documents in a PDX ZIP, entries in ordinal name order (deterministic).</summary>
     public static byte[] Pdx(IReadOnlyDictionary<string, string> members)
     {

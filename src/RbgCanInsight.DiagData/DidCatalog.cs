@@ -166,6 +166,24 @@ public sealed record DiagnosticSecurityLevelDefinition(
     public int Level => (RequestSeedSubFunction + 1) / 2;
 }
 
+/// <summary>One communication parameter (ODX COMPARAM-REF with its value) in effect for an ECU layer.</summary>
+public sealed record DiagnosticCommParam(string Name, string Value, string Unit)
+{
+    public double? Number => double.TryParse(Value, System.Globalization.NumberStyles.Float,
+        System.Globalization.CultureInfo.InvariantCulture, out var n) && double.IsFinite(n) ? n : null;
+}
+
+/// <summary>Diagnostic timing limits derived from communication parameters, in milliseconds. A value is
+/// null when the parameter is absent or its unit is not declared (never guessed).</summary>
+public sealed record DiagnosticTimingLimits(double? P2ServerMaxMs, double? P2StarServerMaxMs, double? StMinMs)
+{
+    public bool HasAny => P2ServerMaxMs is not null || P2StarServerMaxMs is not null || StMinMs is not null;
+}
+
+/// <summary>An ECU-VARIANT-PATTERN condition: an identification read must return the expected value
+/// for the variant to match (ODX MATCHING-PARAMETER).</summary>
+public sealed record DiagnosticVariantMatch(int? Did, string ParameterName, string ExpectedValue);
+
 public enum DiagnosticConditionKind { Session, Security, Other }
 
 /// <summary>A pre-condition state a diagnostic service declares (ISO 22901 PRE-CONDITION-STATE-REF):
@@ -197,6 +215,14 @@ public sealed record DidCatalog(
     public IReadOnlyList<DiagnosticSessionDefinition> SessionDefinitions => Sessions ?? [];
     public IReadOnlyList<DiagnosticSecurityLevelDefinition> SecurityLevelDefinitions => SecurityLevels ?? [];
 
+    /// <summary>Communication parameters (ODX COMPARAM-REFs) in effect for this ECU layer; empty when none.</summary>
+    public IReadOnlyList<DiagnosticCommParam> CommunicationParameters { get; init; } = [];
+    /// <summary>P2 / P2* / STmin limits from <see cref="CommunicationParameters"/> when their units are declared.</summary>
+    public DiagnosticTimingLimits? Timing { get; init; }
+    /// <summary>Visible reasons for ODX constructs present in the source that are not decoded.</summary>
+    public IReadOnlyList<string> CapabilityNotes { get; init; } = [];
+    /// <summary>Identification conditions (ECU-VARIANT-PATTERN) that select this variant, keyed by variant layer.</summary>
+    public IReadOnlyList<DiagnosticVariantMatch> VariantMatches { get; init; } = [];
     public IReadOnlyList<DiagnosticTroubleCode> DtcDefinitions => TroubleCodes ?? [];
     /// <summary>Pre-conditions (session, security, other states) declared on services. An empty list means none were declared or the format does not carry them; it is never proof that none are required.</summary>
     public IReadOnlyList<DiagnosticServiceCondition> ConditionDefinitions => ServiceConditions ?? [];
