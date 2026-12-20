@@ -11,6 +11,8 @@ public enum ConversationOutcomeKind { Ok, Negative, NoResponse, SuppressedRespon
 /// <summary>One line of the unified diagnostic list, regardless of protocol (UDS, OBD, J1939 DM1/DM2).</summary>
 /// <param name="OutcomeText">"OK", "Negative: &lt;NRC name&gt;", "No response", "Malformed" or an
 /// explicit orphan/suppressed text.</param>
+/// <param name="DtcCount">Number of DTCs actually decoded from the messages (0 for a ReadDTC that
+/// reported none, so <see cref="HasDtc"/> can be true while this is 0).</param>
 /// <param name="NegativeResponseCode">The NRC for negative outcomes, taken from the decoded data
 /// (never parsed back from <paramref name="OutcomeText"/>).</param>
 public sealed record DiagnosticConversation(
@@ -27,7 +29,8 @@ public sealed record DiagnosticConversation(
     ConversationOutcomeKind OutcomeKind = ConversationOutcomeKind.Ok,
     byte? NegativeResponseCode = null,
     string? NegativeResponseName = null,
-    bool HasDtc = false);
+    bool HasDtc = false,
+    int DtcCount = 0);
 
 public static class DiagnosticConversationBuilder
 {
@@ -121,7 +124,8 @@ public static class DiagnosticConversationBuilder
         return new DiagnosticConversation(
             0, t.StartTimestampNanoseconds, recognition.Protocol, t.Endpoint.Ecu, decoded.ServiceName,
             subject, outcome, recognition, t.FrameIndices, t,
-            kind, nrc, nrcName, HasDtc: decoded.ServiceId == 0x19 || decoded.Dtcs.Count > 0);
+            kind, nrc, nrcName, HasDtc: decoded.ServiceId == 0x19 || decoded.Dtcs.Count > 0,
+            DtcCount: decoded.Dtcs.Count);
     }
 
     /// <summary>The NRC of a negative transaction, from the decoder or, failing that, from the
@@ -187,7 +191,8 @@ public static class DiagnosticConversationBuilder
         var hasDtc = t.Mode is 0x03 or 0x07 or 0x0A || t.Responses.Any(r => r.Dtcs.Count > 0);
         return new DiagnosticConversation(
             0, t.StartTimestampNanoseconds, RecognitionProtocol.Obd, ObdEcu(t), ObdPidCatalog.ModeName(t.Mode),
-            subject, outcome, recognition, t.FrameIndices, null, kind, nrc, nrcName, hasDtc);
+            subject, outcome, recognition, t.FrameIndices, null, kind, nrc, nrcName, hasDtc,
+            t.Responses.Where(r => !r.IsPending && !r.IsNegative).Sum(r => r.Dtcs.Count));
     }
 
     private static string ObdEcu(ObdTransaction t)
@@ -337,6 +342,7 @@ public static class DiagnosticConversationBuilder
             subject += " \u00b7 red stop lamp on";
 
         return new DiagnosticConversation(0, timestamp, RecognitionProtocol.J1939Dm, ecu, service, subject,
-            "OK", recognition, frameIndices, null, ConversationOutcomeKind.Ok, HasDtc: message.Dtcs.Count > 0);
+            "OK", recognition, frameIndices, null, ConversationOutcomeKind.Ok, HasDtc: message.Dtcs.Count > 0,
+            DtcCount: message.Dtcs.Count);
     }
 }
