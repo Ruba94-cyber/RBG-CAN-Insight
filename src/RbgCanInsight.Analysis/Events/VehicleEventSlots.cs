@@ -45,6 +45,7 @@ public static class VehicleEventSlots
     // Roadmap 2, vehicle events (batch C1). The slots below are listed with the vehicle events in run order.
     public const string CycleTiming = "T1.cycle-timing";
     public const string SignalPlausibility = "T4.signal-plausibility";
+    public const string E2e = "T2.e2e";
 
     private static readonly VehicleEventCategory[] DtcOnly = [VehicleEventCategory.Dtc];
 
@@ -65,6 +66,7 @@ public static class VehicleEventSlots
         new(CycleTiming, 140, "Cycle-time, timeout and message-loss events", "R2-12", [VehicleEventCategory.BusState]),
         new(SignalPlausibility, 150, "Signal plausibility (stuck, frozen, range, rate of change)", "R2-16",
             [VehicleEventCategory.SignalRule]),
+        new(E2e, 160, "E2E protection failures (CRC, counter, data ID, timeout)", "R2-13", [VehicleEventCategory.Conformance]),
         new(J1939Lifecycle, 200, "J1939 DM lifecycle", "B2 (V5)", DtcOnly),
         new(DtcStory, 210, "DTC story across protocols", "B2 (V6)", DtcOnly),
 

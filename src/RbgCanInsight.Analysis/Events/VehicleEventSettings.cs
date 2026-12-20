@@ -32,6 +32,8 @@ public sealed record VehicleEventSettings
     public IReadOnlyList<SignalSequenceDefinition> SignalSequences { get; init; } = [];
     /// <summary>Cycle-time / timeout detector options (R2-12).</summary>
     public CycleTimingSettings CycleTiming { get; init; } = new();
+    /// <summary>E2E check configuration (R2-13).</summary>
+    public E2eEventSettings E2e { get; init; } = new();
 }
 
 /// <summary>Builds the <see cref="VehicleEventServices"/> bag for a trace session from the user settings and the loaded
@@ -71,6 +73,8 @@ public static class VehicleEventServicesComposer
         }
 
         services = services.With(settings.CycleTiming is { IsValid: true } ? settings.CycleTiming : new CycleTimingSettings());
+
+        services = services.With(settings.E2e is { IsValid: true } ? settings.E2e : new E2eEventSettings());
 
         if (catalogs.Count > 0) services = services.With(new SpecConformanceCatalogs(catalogs));
         return services;

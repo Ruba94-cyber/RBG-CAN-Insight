@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using RbgCanInsight.Analysis.E2E;
 using RbgCanInsight.Analysis.Events;
 
 namespace RbgCanInsight.Analysis.Projects;
@@ -15,6 +16,8 @@ public sealed class ProjectVehicleEventSettings
     public List<ProjectLevelRule> LevelRules { get; set; } = new();
     /// <summary>Cycle-time options (R2-12); absent in older projects, which then get the defaults.</summary>
     public ProjectCycleTimingSettings? CycleTiming { get; set; }
+    /// <summary>E2E check configuration (R2-13); absent in older projects.</summary>
+    public ProjectE2eSettings? E2e { get; set; }
     [JsonExtensionData] public SortedDictionary<string, JsonElement>? ExtensionData { get; set; }
 
     public static ProjectVehicleEventSettings FromSettings(VehicleEventSettings settings)
@@ -50,6 +53,7 @@ public sealed class ProjectVehicleEventSettings
             Hysteresis = r.Hysteresis, MinDurationNanoseconds = r.MinDurationNanoseconds, Severity = r.Severity.ToString()
         }).ToList();
         d.CycleTiming = ProjectCycleTimingSettings.From(settings.CycleTiming);
+        d.E2e = ProjectE2eSettings.From(settings.E2e);
         return d;
     }
 
@@ -110,7 +114,8 @@ public sealed class ProjectVehicleEventSettings
         return new VehicleEventSettings
         {
             NetworkManagement = nm, PowerState = power, PowerStateSignalKeys = keys, SignalRules = rules, LevelRules = levels,
-            CycleTiming = stored.CycleTiming?.ToSettings() ?? new CycleTimingSettings()
+            CycleTiming = stored.CycleTiming?.ToSettings() ?? new CycleTimingSettings(),
+            E2e = stored.E2e?.ToSettings() ?? new E2eEventSettings()
         };
     }
 
@@ -204,4 +209,74 @@ public sealed class ProjectCycleTimingSettings
         };
         return candidate.IsValid ? candidate : new CycleTimingSettings();
     }
+}
+
+/// <summary>Stored E2E event configuration. Entries with an unknown profile or an invalid layout are dropped on load.</summary>
+public sealed class ProjectE2eSettings
+{
+    public bool Enabled { get; set; } = true;
+    public bool AutoDetectFromDbc { get; set; } = true;
+    public int MaxEventsPerStream { get; set; } = 100;
+    public List<ProjectE2eConfig> Configs { get; set; } = new();
+    [JsonExtensionData] public SortedDictionary<string, JsonElement>? ExtensionData { get; set; }
+
+    public static ProjectE2eSettings From(E2eEventSettings s) => new()
+    {
+        Enabled = s.Enabled, AutoDetectFromDbc = s.AutoDetectFromDbc, MaxEventsPerStream = s.MaxEventsPerStream,
+        Configs = s.Configs.Select(c => new ProjectE2eConfig
+        {
+            Channel = c.Channel, Id = c.Id, Extended = c.Extended, Profile = c.Profile.ToString(), DataId = c.DataId,
+            DataId32 = c.DataId32, P1DataIdMode = c.P1DataIdMode.ToString(), P11DataIdMode = c.P11DataIdMode.ToString(),
+            P2DataIdList = c.P2DataIdList?.ToArray(), CrcBitOffset = c.CrcBitOffset, CounterBitOffset = c.CounterBitOffset,
+            PayloadLength = c.PayloadLength, MaxDeltaCounter = c.MaxDeltaCounter, CycleTimeSeconds = c.CycleTimeSeconds,
+            TimeoutFactor = c.TimeoutFactor, HeaderByteOffset = c.HeaderByteOffset
+        }).ToList()
+    };
+
+    public E2eEventSettings ToSettings()
+    {
+        var configs = new List<E2eConfig>();
+        foreach (var c in Configs ?? [])
+        {
+            if (!Enum.TryParse<E2eProfile>(c.Profile, true, out var profile) || !Enum.IsDefined(profile)) continue;
+            var config = new E2eConfig
+            {
+                Channel = c.Channel, Id = c.Id, Extended = c.Extended, Profile = profile, DataId = c.DataId,
+                DataId32 = c.DataId32,
+                P1DataIdMode = Enum.TryParse<E2eP1DataIdMode>(c.P1DataIdMode, true, out var m1) && Enum.IsDefined(m1) ? m1 : E2eP1DataIdMode.Both,
+                P11DataIdMode = Enum.TryParse<E2eP11DataIdMode>(c.P11DataIdMode, true, out var m11) && Enum.IsDefined(m11) ? m11 : E2eP11DataIdMode.Both,
+                P2DataIdList = c.P2DataIdList, CrcBitOffset = c.CrcBitOffset, CounterBitOffset = c.CounterBitOffset,
+                PayloadLength = c.PayloadLength, MaxDeltaCounter = c.MaxDeltaCounter, CycleTimeSeconds = c.CycleTimeSeconds,
+                TimeoutFactor = c.TimeoutFactor, HeaderByteOffset = c.HeaderByteOffset
+            };
+            if (E2eChecker.Validate(config) is null) configs.Add(config);
+        }
+        var defaults = new E2eEventSettings();
+        return new E2eEventSettings
+        {
+            Enabled = Enabled, AutoDetectFromDbc = AutoDetectFromDbc, Configs = configs,
+            MaxEventsPerStream = MaxEventsPerStream >= 1 ? MaxEventsPerStream : defaults.MaxEventsPerStream
+        };
+    }
+}
+
+public sealed class ProjectE2eConfig
+{
+    public int Channel { get; set; }
+    public uint Id { get; set; }
+    public bool Extended { get; set; }
+    public string Profile { get; set; } = nameof(E2eProfile.P01);
+    public ushort DataId { get; set; }
+    public uint? DataId32 { get; set; }
+    public string P1DataIdMode { get; set; } = nameof(E2eP1DataIdMode.Both);
+    public string P11DataIdMode { get; set; } = nameof(E2eP11DataIdMode.Both);
+    public byte[]? P2DataIdList { get; set; }
+    public int CrcBitOffset { get; set; }
+    public int CounterBitOffset { get; set; }
+    public int PayloadLength { get; set; } = 8;
+    public int MaxDeltaCounter { get; set; } = 1;
+    public double? CycleTimeSeconds { get; set; }
+    public double TimeoutFactor { get; set; } = 2.0;
+    public int HeaderByteOffset { get; set; }
+    [JsonExtensionData] public SortedDictionary<string, JsonElement>? ExtensionData { get; set; }
 }

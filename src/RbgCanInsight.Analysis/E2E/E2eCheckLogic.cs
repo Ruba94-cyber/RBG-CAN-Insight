@@ -68,7 +68,7 @@ public static class E2eCheckLogic
             .OrderByDescending(g => g.Count()).ThenByDescending(g => g.Key).First().Key;
 
     public static (int CrcByte, int CounterBit) DefaultLayout(E2eProfile p) =>
-        p == E2eProfile.P05 ? (0, 16) : (0, 8);
+        p == E2eProfile.P05 ? (0, 16) : (0, 8); // P04/P06/P07 use their fixed header layout instead
 
     public static bool TryParseHex(string? text, out ushort value)
     {
@@ -129,9 +129,9 @@ public static class E2eCheckLogic
 
     public static IReadOnlyList<E2eRow> BuildRows(E2eSummary s) => s.Results.Select((r, i) => new E2eRow(
         i + 1, r.TimestampSeconds.ToString("F6", CultureInfo.InvariantCulture), StatusText(r.Status),
-        r.Counter < 0 ? "" : r.Counter.ToString(CultureInfo.InvariantCulture),
-        r.Status == E2eStatus.WrongLength ? "" : "0x" + r.ReceivedCrc.ToString("X2", CultureInfo.InvariantCulture),
-        r.Status == E2eStatus.WrongLength ? "" : "0x" + r.ExpectedCrc.ToString("X2", CultureInfo.InvariantCulture),
+        r.CounterWide < 0 ? "" : r.CounterWide.ToString(CultureInfo.InvariantCulture),
+        r.Status == E2eStatus.WrongLength ? "" : "0x" + r.ReceivedCrcWide.ToString("X2", CultureInfo.InvariantCulture),
+        r.Status == E2eStatus.WrongLength ? "" : "0x" + r.ExpectedCrcWide.ToString("X2", CultureInfo.InvariantCulture),
         r.LostFrames, r.GapSeconds is double g ? (g * 1000).ToString("F1", CultureInfo.InvariantCulture) : "",
         r.Status != E2eStatus.Ok || r.TimeoutBefore)).ToList();
 
@@ -143,6 +143,8 @@ public static class E2eCheckLogic
         E2eStatus.WrongSequence => "Wrong sequence",
         E2eStatus.Repeated => "Repeated counter",
         E2eStatus.WrongLength => "Frame too short",
+        E2eStatus.WrongDataId => "Wrong data ID",
+        E2eStatus.WrongHeaderLength => "Wrong length in header",
         _ => "Invalid counter (15)"
     };
 

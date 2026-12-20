@@ -1,7 +1,7 @@
 namespace RbgCanInsight.Analysis.E2E;
 
 /// <summary>CRC primitives for AUTOSAR E2E (non-reflected, MSB first).</summary>
-public static class E2eCrc
+public static partial class E2eCrc
 {
     public static byte Crc8Update(byte crc, byte poly, ReadOnlySpan<byte> data)
     {
@@ -88,9 +88,9 @@ public static class E2eChecker
         foreach (var cfg in configs)
         {
             var results = new List<E2eFrameResult>();
-            var lastCounter = -1;
+            long lastCounter = -1;
             double? lastTs = null;
-            var wrap = cfg.Profile == E2eProfile.P05 ? 256 : cfg.Profile == E2eProfile.P01 ? 15 : 16;
+            var wrap = CounterWrap(cfg.Profile);
             for (var idx = 0; idx < frames.Count; idx++)
             {
                 var f = frames[idx];
@@ -105,49 +105,114 @@ public static class E2eChecker
                     continue;
                 }
                 var p = f.Data.AsSpan(0, cfg.PayloadLength).ToArray();
-                var counter = ReadCounter(cfg, p);
-                var crcByte = cfg.CrcBitOffset / 8;
-                uint rx, exp;
+                long counter;
+                ulong rx, exp;
+                E2eStatus? headerFault = null; // checked after the CRC (a bad CRC makes the header untrusted)
                 switch (cfg.Profile)
                 {
                     case E2eProfile.P01:
+                    {
+                        counter = ReadCounter(cfg, p);
+                        var crcByte = cfg.CrcBitOffset / 8;
                         rx = p[crcByte];
-                        exp = E2eCrc.Profile1(p, crcByte, cfg.DataId, cfg.P1DataIdMode, counter);
+                        exp = E2eCrc.Profile1(p, crcByte, cfg.DataId, cfg.P1DataIdMode, (int)counter);
                         break;
+                    }
                     case E2eProfile.P02:
+                    {
+                        counter = ReadCounter(cfg, p);
+                        var crcByte = cfg.CrcBitOffset / 8;
                         rx = p[crcByte];
                         exp = E2eCrc.Profile2(p, crcByte, cfg.P2DataIdList != null ? cfg.P2DataIdList[counter] : (byte)(cfg.DataId & 0xFF));
                         break;
+                    }
+                    case E2eProfile.P11:
+                    {
+                        counter = ReadCounter(cfg, p);
+                        var crcByte = cfg.CrcBitOffset / 8;
+                        rx = p[crcByte];
+                        exp = E2eCrc.Profile11(p, crcByte, cfg.DataId, cfg.P11DataIdMode);
+                        if (cfg.P11DataIdMode == E2eP11DataIdMode.Nibble && (p[cfg.CounterBitOffset / 8] >> (cfg.CounterBitOffset % 8 == 0 ? 4 : 0) & 0x0F) != ((cfg.DataId >> 8) & 0x0F))
+                            headerFault = E2eStatus.WrongDataId;
+                        break;
+                    }
+                    case E2eProfile.P04:
+                    case E2eProfile.P06:
+                    case E2eProfile.P07:
+                    {
+                        var layout = E2eWideLayout.Of(cfg.Profile);
+                        var h = cfg.HeaderByteOffset;
+                        counter = (long)E2eWideLayout.ReadBigEndian(p, h + layout.Counter, layout.CounterBytes);
+                        rx = E2eWideLayout.ReadBigEndian(p, h + layout.Crc, layout.CrcBytes);
+                        exp = cfg.Profile switch
+                        {
+                            E2eProfile.P04 => E2eCrc.Profile4(p, h),
+                            E2eProfile.P06 => E2eCrc.Profile6(p, h, cfg.DataId),
+                            _ => E2eCrc.Profile7(p, h)
+                        };
+                        if (E2eWideLayout.ReadBigEndian(p, h + layout.Length, layout.LengthBytes) != (ulong)cfg.PayloadLength)
+                            headerFault = E2eStatus.WrongHeaderLength;
+                        else if (layout.DataIdBytes > 0 &&
+                                 E2eWideLayout.ReadBigEndian(p, h + layout.DataId, layout.DataIdBytes) != cfg.EffectiveDataId)
+                            headerFault = E2eStatus.WrongDataId;
+                        break;
+                    }
                     default:
+                    {
+                        counter = ReadCounter(cfg, p);
+                        var crcByte = cfg.CrcBitOffset / 8;
                         rx = (uint)(p[crcByte] | (p[crcByte + 1] << 8));
                         exp = E2eCrc.Profile5(p, crcByte, cfg.DataId);
                         break;
+                    }
                 }
 
                 E2eStatus st;
                 var lost = 0;
                 if (rx != exp) st = E2eStatus.WrongCrc;
-                else if (cfg.Profile == E2eProfile.P01 && counter == 15) st = E2eStatus.InvalidCounter;
+                else if (headerFault is { } hf) st = hf;
+                else if ((cfg.Profile == E2eProfile.P01 || cfg.Profile == E2eProfile.P11) && counter == 15) st = E2eStatus.InvalidCounter;
                 else if (lastCounter < 0) { st = E2eStatus.Ok; lastCounter = counter; }
                 else
                 {
                     var delta = ((counter - lastCounter) % wrap + wrap) % wrap;
                     if (delta == 0) st = E2eStatus.Repeated;
                     else if (delta == 1) st = E2eStatus.Ok;
-                    else if (delta <= cfg.MaxDeltaCounter) { st = E2eStatus.OkSomeLost; lost = delta - 1; }
+                    else if (delta <= cfg.MaxDeltaCounter) { st = E2eStatus.OkSomeLost; lost = (int)(delta - 1); }
                     else st = E2eStatus.WrongSequence;
                     if (st != E2eStatus.Repeated) lastCounter = counter;
                 }
-                results.Add(new E2eFrameResult(idx, f.TimestampSeconds, st, lost, counter, rx, exp, timeout, gap));
+                results.Add(new E2eFrameResult(idx, f.TimestampSeconds, st, lost, (int)Math.Min(counter, int.MaxValue),
+                    (uint)rx, (uint)exp, timeout, gap)
+                { CounterWide = counter, ReceivedCrcWide = rx, ExpectedCrcWide = exp });
             }
             summaries.Add(Summarize(cfg, results));
         }
         return new E2eReport(summaries, null);
     }
 
+    /// <summary>Counter modulus of a profile (P01 and P11 use 0..14, 15 is invalid).</summary>
+    public static long CounterWrap(E2eProfile profile) => profile switch
+    {
+        E2eProfile.P05 => 256,
+        E2eProfile.P01 or E2eProfile.P11 => 15,
+        E2eProfile.P04 => 65536,
+        E2eProfile.P06 => 256,
+        E2eProfile.P07 => 1L << 32,
+        _ => 16
+    };
+
     public static string? Validate(E2eConfig c)
     {
         if (c.PayloadLength < 1 || c.PayloadLength > 64) return "Payload length must be 1..64.";
+        if (c.IsWideProfile)
+        {
+            var layout = E2eWideLayout.Of(c.Profile);
+            if (c.HeaderByteOffset < 0 || c.HeaderByteOffset + layout.HeaderBytes > c.PayloadLength)
+                return $"The {layout.HeaderBytes}-byte {c.Profile} header does not fit in the payload.";
+            if (c.MaxDeltaCounter < 1) return "MaxDeltaCounter must be >= 1.";
+            return null;
+        }
         if (c.CrcBitOffset < 0 || c.CrcBitOffset % 8 != 0) return "CRC bit offset must be a non-negative multiple of 8.";
         var crcLen = c.Profile == E2eProfile.P05 ? 2 : 1;
         if (c.CrcBitOffset / 8 + crcLen > c.PayloadLength) return "CRC does not fit in the payload.";
@@ -178,7 +243,7 @@ public static class E2eChecker
     private static E2eSummary Summarize(E2eConfig cfg, List<E2eFrameResult> r)
     {
         int Count(E2eStatus s) => r.Count(x => x.Status == s);
-        var other = r.Count(x => x.Status is E2eStatus.WrongLength or E2eStatus.InvalidCounter);
+        var other = r.Count(x => x.Status is E2eStatus.WrongLength or E2eStatus.InvalidCounter or E2eStatus.WrongDataId or E2eStatus.WrongHeaderLength);
         var first = r.FirstOrDefault(x => x.Status != E2eStatus.Ok && x.Status != E2eStatus.OkSomeLost);
         int run = 0, best = 0;
         foreach (var x in r)
