@@ -22,6 +22,11 @@ public sealed record Mdf4ReadOptions
     /// <summary>Optional probe filled during the read (for tests and diagnostics).</summary>
     public Mdf4ReadStats? Stats { get; init; }
 
+    /// <summary>Added to every frame timestamp. An MF4 split restarts its record clock near 0 at its own header start
+    /// time; a session reader passes <c>start_i - start_session</c> here so all splits share one timeline. 0 (the default)
+    /// leaves single-file behaviour unchanged.</summary>
+    public long TimeShiftNanoseconds { get; init; }
+
     public static Mdf4ReadOptions Default { get; } = new();
 }
 
@@ -62,10 +67,13 @@ public static class Mdf4Importer
         await Task.CompletedTask;
         Stream Open() => new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite,
             bufferSize: 64 * 1024, FileOptions.RandomAccess);
-        foreach (var frame in ReadStream(Open, diagnostics, options ?? Mdf4ReadOptions.Default))
+        options ??= Mdf4ReadOptions.Default;
+        foreach (var frame in ReadStream(Open, diagnostics, options))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            yield return frame;
+            yield return options.TimeShiftNanoseconds == 0
+                ? frame
+                : CanFrameTime.Shifted(frame, options.TimeShiftNanoseconds);
         }
     }
 
