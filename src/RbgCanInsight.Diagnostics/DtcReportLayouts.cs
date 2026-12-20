@@ -197,7 +197,8 @@ public sealed record DtcReport(
     byte? FormatIdentifier,
     int? Count,
     IReadOnlyList<DtcReportEntry> Entries,
-    IReadOnlyList<string> Issues)
+    IReadOnlyList<string> Issues,
+    byte? FunctionalGroup = null)
 {
     public DtcFormat? Format => FormatIdentifier is { } id ? DtcFormats.FromIdentifier(id) : null;
     public bool IsClean => Issues.Count == 0;
@@ -274,7 +275,9 @@ public static class DtcReportParser
                 break;
         }
 
-        return new DtcReport(sub, layout.Name, layout.Response, availability, format, count, entries, issues);
+        // ISO 14229-1 sub-functions 0x42 / 0x55 / 0x56 carry the FunctionalGroupIdentifier right after the sub-function.
+        byte? group = sub is 0x42 or 0x55 or 0x56 && data.Length > 2 ? data[2] : null;
+        return new DtcReport(sub, layout.Name, layout.Response, availability, format, count, entries, issues, group);
     }
 
     private static void ParseStatusList(ReadOnlySpan<byte> data, DtcReportLayout layout,

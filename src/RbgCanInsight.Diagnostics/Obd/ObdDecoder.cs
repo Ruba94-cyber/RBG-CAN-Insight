@@ -270,6 +270,32 @@ public static class ObdDecoder
         return Make(mode, false, null, false, freezeFrame, values, dtcs, vin, cal, issue);
     }
 
+    /// <summary>Decodes one PID value (mode 01 / 02) from its data bytes alone, for callers that already
+    /// know the PID, such as WWH-OBD data identifiers 0xF4xx. Unknown PIDs stay raw.</summary>
+    public static ObdValue DecodePid(byte mode, byte pid, byte[] data)
+    {
+        if (!ObdPidCatalog.TryGet(mode, pid, out var def))
+            return new ObdValue(pid, $"PID 0x{pid:X2}", false, null, "", Hex(data), data, "Unknown PID: bytes kept raw.");
+        if (data.Length < def.Length)
+            return new ObdValue(pid, def.Name, true, null, "", Hex(data), data,
+                $"Truncated: expected {def.Length} byte(s), got {data.Length}.");
+        var value = DecodeKnown(def, data[..def.Length]);
+        return data.Length > def.Length
+            ? value with { Issue = $"{data.Length - def.Length} byte(s) beyond the {def.Length}-byte PID.", Raw = data }
+            : value;
+    }
+
+    /// <summary>Decodes a mode 09 info type from its data bytes alone (WWH-OBD data identifiers 0xF8xx).</summary>
+    public static ObdValue DecodeInfoType(byte infoType, byte[] data)
+    {
+        var values = new List<ObdValue>();
+        string? vin = null;
+        var issue = DecodeVehicleInfo([0x49, infoType, .. data], values, ref vin, []);
+        var value = values.Count > 0 ? values[0]
+            : new ObdValue(infoType, $"Mode 09 PID 0x{infoType:X2}", false, null, "", Hex(data), data, issue);
+        return value;
+    }
+
     private static string DecodeData(byte mode, byte[] p, List<ObdValue> values, List<ObdDtc> dtcs,
         out byte? freezeFrame)
     {
