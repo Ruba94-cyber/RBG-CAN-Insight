@@ -1,0 +1,36 @@
+VERSION "demo"
+
+NS_ :
+
+BS_:
+
+BU_: ECM BCM
+
+BO_ 256 EngineData: 8 ECM
+ SG_ EngineSpeed : 0|16@1+ (0.25,0) [0|16383.75] "rpm" Vector__XXX
+ SG_ Throttle : 16|8@1+ (0.4,0) [0|100] "%" Vector__XXX
+ SG_ EngineState : 24|2@1+ (1,0) [0|3] "" Vector__XXX
+
+BO_ 512 VehicleData: 8 BCM
+ SG_ VehicleSpeed : 0|16@1+ (0.01,0) [0|250] "km/h" Vector__XXX
+ SG_ Gear : 16|4@1+ (1,0) [0|15] "" Vector__XXX
+
+BO_ 768 BodyStatus: 8 BCM
+ SG_ CoolantTemp : 0|8@1+ (1,-40) [-40|215] "degC" Vector__XXX
+ SG_ FuelLevel : 8|8@1+ (0.4,0) [0|100] "%" Vector__XXX
+ SG_ DoorOpen : 16|1@1+ (1,0) [0|1] "" Vector__XXX
+
+CM_ BO_ 256 "Engine control data, 10 ms cycle (synthetic demo)";
+CM_ SG_ 256 EngineSpeed "Crankshaft speed";
+CM_ SG_ 256 EngineState "Engine state machine";
+CM_ SG_ 512 Gear "Selected gear";
+CM_ SG_ 768 CoolantTemp "Engine coolant temperature";
+
+BA_DEF_ BO_ "GenMsgCycleTime" INT 0 65535;
+BA_ "GenMsgCycleTime" BO_ 256 10;
+BA_ "GenMsgCycleTime" BO_ 512 20;
+BA_ "GenMsgCycleTime" BO_ 768 100;
+
+VAL_ 256 EngineState 0 "Off" 1 "Cranking" 2 "Running" ;
+VAL_ 512 Gear 0 "Neutral" 1 "First" 2 "Second" 3 "Third" 4 "Fourth" 15 "Reverse" ;
+VAL_ 768 DoorOpen 0 "Closed" 1 "Open" ;

@@ -14,6 +14,7 @@ using RbgCanInsight.DiagData;
 using RbgCanInsight.Diagnostics;
 using RbgCanInsight.Domain;
 using RbgCanInsight.TraceIO;
+using RbgCanInsight.TraceIO.Demo;
 using RbgCanInsight.TraceIO.Sessions;
 
 namespace RbgCanInsight.App.ViewModels;
@@ -607,6 +608,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private RelayCommand<string>? _filterTraceByIdentifierCommand;
 
     private AsyncCommand? _openTraceCommand;
+    private AsyncCommand? _openDemoCommand;
     private AsyncCommand? _loadDbcCommand;
     private AsyncCommand? _exportDecodedSignalsCommand;
     private AsyncCommand? _exportDbcDefinitionsCommand;
@@ -2441,6 +2443,25 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         BusyText = "Looking for log sessions…";
         try { return await Task.Run(() => LogSessionDiscovery.DiscoverAsync(folder)); }
         finally { IsBusy = false; }
+    }
+
+    /// <summary>Opens the synthetic demo capture and its DBC that ship next to the application.</summary>
+    public AsyncCommand OpenDemoCommand => _openDemoCommand ??= new AsyncCommand(OpenDemoAsync);
+
+    public async Task OpenDemoAsync()
+    {
+        ClearStaleStatus();
+        var demo = DemoLocator.Find();
+        if (demo is null)
+        {
+            Notice.Show(DemoLocator.MissingMessage);
+            return;
+        }
+
+        await LoadTraceAsync(demo.TracePath);
+        if (_loadedFrames is null || !string.Equals(_tracePath, demo.TracePath, StringComparison.OrdinalIgnoreCase)) return;
+        await LoadDbcAsync([demo.DbcPath]);
+        SelectedNavIndex = NavigationProfile.TraceIndex;
     }
 
     public AsyncCommand OpenTraceCommand => _openTraceCommand ??= new AsyncCommand(async () =>
