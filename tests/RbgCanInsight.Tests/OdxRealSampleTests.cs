@@ -3,23 +3,17 @@ using Xunit;
 
 namespace RbgCanInsight.Tests;
 
-/// <summary>Exact regression numbers from the odxtools <c>somersault.pdx</c> sample (optional, git-ignored).</summary>
+/// <summary>Exact regression numbers from the public odxtools <c>somersault.pdx</c> example package. The package is
+/// never committed: the tests read it only from the folder named by the <c>RBG_ODX_REAL_DIR</c> environment variable
+/// and pass immediately when the variable is unset or the file is missing.</summary>
 public sealed class OdxRealSampleTests
 {
     private static string? FindSomersault()
     {
-        var overridden = Environment.GetEnvironmentVariable("RBG_ODX_REAL_DIR");
-        if (!string.IsNullOrWhiteSpace(overridden))
-        {
-            var p = Path.Combine(overridden, "somersault.pdx");
-            if (File.Exists(p)) return p;
-        }
-        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
-        {
-            var candidate = Path.Combine(dir.FullName, "artifacts", "online-samples", "odx", "somersault.pdx");
-            if (File.Exists(candidate)) return candidate;
-        }
-        return null;
+        var folder = Environment.GetEnvironmentVariable("RBG_ODX_REAL_DIR");
+        if (string.IsNullOrWhiteSpace(folder)) return null;
+        var path = Path.Combine(folder, "somersault.pdx");
+        return File.Exists(path) ? path : null;
     }
 
     [Fact]
