@@ -36,9 +36,9 @@ public sealed class GuiSourceListTests
         using var ui = new GuiSession();
         LoadFiles(ui, 2);
         ui.Navigate("nav.dashboard");
-        ui.VisibleAfterScroll("dashboard.sourcesCard");
+        ui.VisibleAfterScroll("dashboard.sources");
         // Measured relative to the card, never in absolute screen coordinates: the page may be scrolled.
-        double Offset() => ui.Visible("dashboard.removeAll").BoundingRectangle.Top - ui.Visible("dashboard.sourcesCard").BoundingRectangle.Top;
+        double Offset() => ui.Visible("dashboard.removeAll").BoundingRectangle.Top - ui.Visible("dashboard.sources").BoundingRectangle.Top;
         var before = Offset();
         ui.Click("dashboard.removeAll");
         ui.AwaitStatus("Removed 2 files");
