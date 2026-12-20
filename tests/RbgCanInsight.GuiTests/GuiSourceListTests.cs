@@ -43,7 +43,9 @@ public sealed class GuiSourceListTests
         ui.Click("dashboard.removeAll");
         ui.AwaitStatus("Removed 2 files");
         ui.Until(() => SourceRows(ui).Length == 0 ? "empty" : null, "list emptied");
-        Assert.Equal(before, Offset());
+        // Two UIA rectangles are rounded independently to device pixels, so allow a 1-2 px rounding difference;
+        // a real layout shift (the card collapsing or the list moving) would be tens of pixels.
+        Assert.InRange(Offset(), before - 2, before + 2);
         Assert.False(ui.Visible("dashboard.removeAll").IsEnabled);
 
         ui.Click("notice.action");
