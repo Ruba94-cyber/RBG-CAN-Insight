@@ -113,10 +113,10 @@
           <TextBlock x:Name="NavTagline" Text="Offline CAN analysis studio" Style="{StaticResource MutedText}" FontSize="11" Margin="0,6,0,0" />
           <Button Content="🔍 Search everywhere" Click="OnGlobalSearchClick" HorizontalAlignment="Stretch" Margin="0,12,0,0"
                   AutomationProperties.AutomationId="globalSearch.open" ToolTip="Find any recorded signal, source CAN channel, DBC message, frame identifier or DID (Ctrl+K)" />
-          <Button x:Name="NavHelpButton" Content="Help &amp; quick tour  ·  F1" Click="OnQuickTourClick" Margin="0,6,0,0"
+          <Button x:Name="NavHelpButton" Content="Welcome &amp; help  ·  F1" Click="OnQuickTourClick" Margin="0,6,0,0"
                   Style="{StaticResource SubtleButton}" HorizontalAlignment="Stretch"
                   AutomationProperties.AutomationId="onboarding.quickHelp"
-                  ToolTip="Open the interactive workspace guide. Press F1 at any time." />
+                  ToolTip="Show the welcome window (open the demo or your own file). Press F1 at any time." />
           <DockPanel Margin="0,8,0,0" LastChildFill="True">
             <TextBlock DockPanel.Dock="Left" Text="Theme" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="0,0,8,0" />
             <ComboBox ItemsSource="{Binding ThemeChoices}" SelectedIndex="{Binding ThemeIndex}"
@@ -224,9 +224,9 @@
           <Button Content="Reset window position" AutomationProperties.AutomationId="utilities.resetWindow" Style="{StaticResource SubtleButton}" HorizontalAlignment="Left"
                   Click="OnResetWindowPositionClick" Margin="0,0,0,8"
                   ToolTip="Move this window back onto the primary monitor at its default size — use this if the window ever opens off-screen or on a disconnected monitor" />
-          <Button Content="Quick tour" AutomationProperties.AutomationId="onboarding.open" Style="{StaticResource SubtleButton}" HorizontalAlignment="Left"
+          <Button Content="Welcome" AutomationProperties.AutomationId="onboarding.open" Style="{StaticResource SubtleButton}" HorizontalAlignment="Left"
                   Click="OnQuickTourClick" Margin="0,0,0,4"
-                  ToolTip="Replay the interactive first-launch tour of every workspace" />
+                  ToolTip="Show the welcome window again (Open demo, Open my file)" />
           <Button Content="About" AutomationProperties.AutomationId="utilities.about" Style="{StaticResource SubtleButton}" HorizontalAlignment="Left"
                   Command="{Binding AboutCommand}" ToolTip="Version and credits" />
           <Button Content="License and commercial use" AutomationProperties.AutomationId="utilities.license" Style="{StaticResource SubtleButton}" HorizontalAlignment="Left"

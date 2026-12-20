@@ -259,21 +259,21 @@ public sealed class GuiSurfaceCoverageTests
     }
 
     [Fact]
-    public void Tour_CanBeReopenedAfterSkippingAndDismissedAgain()
+    public void Welcome_CanBeReopenedAfterSkippingAndDismissedAgain()
     {
         using var ui = new GuiSession(runOnboarding: true);
-        var tour = ui.WindowWithTitle("Quick tour");
-        tour.FindFirstDescendant(cf => cf.ByAutomationId("onboarding.skip"))!
+        var welcome = ui.WindowWithTitle("Welcome");
+        welcome.FindFirstDescendant(cf => cf.ByAutomationId("welcome.skip"))!
             .AsButton().Invoke();
-        ui.Until(() => !ui.IsWindowOpen("Quick tour") ? "closed" : null,
-            "first tour dismissed");
+        ui.Until(() => !ui.IsWindowOpen("Welcome") ? "closed" : null,
+            "first welcome dismissed");
         ui.Visible("utilities.panel").Patterns.ExpandCollapse.Pattern.Expand();
         ui.Click("onboarding.open");
-        var reopened = ui.WindowWithTitle("Quick tour");
-        reopened.FindFirstDescendant(cf => cf.ByAutomationId("onboarding.skip"))!
+        var reopened = ui.WindowWithTitle("Welcome");
+        reopened.FindFirstDescendant(cf => cf.ByAutomationId("welcome.skip"))!
             .AsButton().Invoke();
-        ui.Until(() => !ui.IsWindowOpen("Quick tour") ? "closed" : null,
-            "reopened tour dismissed");
+        ui.Until(() => !ui.IsWindowOpen("Welcome") ? "closed" : null,
+            "reopened welcome dismissed");
     }
 
     [Fact]

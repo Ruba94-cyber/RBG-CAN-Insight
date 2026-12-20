@@ -27,7 +27,7 @@ localized picker templates; UIA IDs take precedence.
 ## Covered external-user workflows
 
 - All 10 workspace navigation choices and their primary controls.
-- Search-everywhere UI, query-builder add/reset/close, first-run tour, high
+- Search-everywhere UI, query-builder add/reset/close, first-run welcome and demo, high
   contrast theme and direct UDS investigation navigation.
 - Real file-picker import of synthetic ASC and DBC, Trace filter/reset.
 - DBC definition XLSX export, including Bit Positions, Bit Layout Issues
@@ -99,7 +99,7 @@ declares 182 unique explicit Automation IDs (no duplicates found in source).
 
 | Area | Real UI actions exercised |
 | --- | --- |
-| Navigation and accessibility | All 10 workspaces; all 12 UDS views; quick-view navigation; Dark/Light/High Contrast; 1280x720 window; reopened tour and global search |
+| Navigation and accessibility | All 10 workspaces; all 12 UDS views; quick-view navigation; Dark/Light/High Contrast; 1280x720 window; reopened welcome and global search |
 | Search and filters | Trace, DBC, Signals, Change Matrix, Byte Matrix, Statistics, Mapping, UDS transactions and diagnostic-definition search; clear/reset |
 | Trace and UDS | Synthetic ASC import, recorded rows, UDS transactions, transport head/tail/step, go-to-time, marker navigation, trace export and health dialog |
 | DBC | Source import, signal inspector, bit-layout tab, stage/discard/save-copy workflow, catalog search, read-only file version comparison, comparison export, XLSX content including Motorola bits, unsigned raw limits and value meanings |

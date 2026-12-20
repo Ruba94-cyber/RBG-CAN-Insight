@@ -76,35 +76,20 @@ internal static class Program
 
         var model = (MainViewModel)window.DataContext;
 
-        // First launch: the interactive tour must open on its own, be steppable (switching the
-        // main window to the workspace each step describes), and persist "shown" once closed.
+        // First launch: the short welcome must open on its own, offer the three choices and persist
+        // "shown" once closed.
         var tour = window.OwnedWindows.OfType<OnboardingWindow>().FirstOrDefault();
         var onboardingOpened = tour is not null;
-        var onboardingNavigated = false;
-        var onboardingExplainsOfflineUds = false;
         if (tour is not null)
         {
             tour.Left = -32000;
             tour.Top = -32000;
-            ClickButton(tour, "Next ▶");
             DrainUi();
-            ClickButton(tour, "Next ▶");
-            DrainUi();
-            Capture(tour, Path.Combine(artifacts, "onboarding-tour.png"));
-            // Step 3 ("STEP 2 · TRACE") drives the main window to the Trace workspace.
-            onboardingNavigated = model.SelectedNavIndex == 1;
-            ClickButton(tour, "Next ▶");
-            DrainUi();
-            ClickButton(tour, "Next ▶");
-            DrainUi();
-            var tourBody = (TextBlock)tour.FindName("StepBody");
-            var tourTip = (TextBlock)tour.FindName("TipBody");
-            onboardingExplainsOfflineUds = model.SelectedNavIndex == 8 &&
-                                           model.Uds.SelectedViewIndex == 1 &&
-                                           tourBody.Text.Contains("read-only", StringComparison.OrdinalIgnoreCase) &&
-                                           tourTip.Text.Contains("No Send", StringComparison.OrdinalIgnoreCase);
-            Capture(tour, Path.Combine(artifacts, "onboarding-uds-analysis.png"));
-            tour.Close();
+            onboardingOpened = tour.FindName("OpenDemoButton") is not null &&
+                               tour.FindName("OpenFileButton") is not null &&
+                               tour.FindName("SkipButton") is not null;
+            Capture(tour, Path.Combine(artifacts, "onboarding-welcome.png"));
+            ClickButton(tour, "Skip");
             DrainUi();
         }
 
@@ -1411,8 +1396,6 @@ internal static class Program
             PresetLibraryRenameWorks = presetLibraryRenamed,
             PresetLibraryRemoveWorks = presetLibraryRemoved,
             OnboardingOpenedOnFirstLaunch = onboardingOpened,
-            OnboardingNavigatesWorkspaces = onboardingNavigated,
-            OnboardingExplainsOfflineUds = onboardingExplainsOfflineUds,
             OnboardingFlagSaved = onboardingFlagSaved,
             UdsRequestAndResponseDecoded = udsDecoded,
             DbcBitInspectorWorks = dbcInspectorWorks,
@@ -1509,8 +1492,6 @@ internal static class Program
                presetLibraryRenamed &&
                presetLibraryRemoved &&
                onboardingOpened &&
-               onboardingNavigated &&
-               onboardingExplainsOfflineUds &&
                onboardingFlagSaved &&
                udsDecoded &&
                dbcInspectorWorks &&

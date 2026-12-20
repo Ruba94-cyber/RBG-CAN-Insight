@@ -29,7 +29,7 @@ public partial class MainWindow : Window
     private bool _exportingCorrelationEvidence;
     private readonly HashSet<SignalDetailWindow> _openQuickPlots = [];
     private readonly HashSet<Controls.SignalPlotControl> _investigationCharts = [];
-    private OnboardingWindow? _openTour;
+    private OnboardingWindow? _openWelcome;
     private readonly bool _announceEssentialUpgrade;
 
     private const double DefaultWidth = 1480;
@@ -107,7 +107,7 @@ public partial class MainWindow : Window
                 LoadGridLayouts();
                 LogStartupDiagnostics();
             });
-            if (!AppSettingsStore.LoadOnboardingShown())
+            if (WelcomePolicy.ShouldShowOnStartup(AppSettingsStore.LoadOnboardingShown()))
             {
                 OpenOnboardingTour();
             }
@@ -641,21 +641,30 @@ public partial class MainWindow : Window
     private void OnLicenseClick(object sender, RoutedEventArgs e) =>
         new LicenseWindow { Owner = this }.ShowDialog();
 
-    /// <summary>One non-modal guide at a time; repeatedly pressing F1
-    /// brings the existing tour forward instead of spawning duplicates.</summary>
+    /// <summary>One welcome window at a time; repeatedly pressing F1
+    /// brings the existing window forward instead of spawning duplicates.</summary>
     private void OpenOnboardingTour()
     {
-        if (_openTour is { IsVisible: true })
+        if (_openWelcome is { IsVisible: true })
         {
-            _openTour.Activate();
+            _openWelcome.Activate();
             return;
         }
-        var window = new OnboardingWindow(_viewModel) { Owner = this };
-        _openTour = window;
+        var window = new OnboardingWindow { Owner = this };
+        _openWelcome = window;
         window.Closed += (_, _) =>
         {
-            if (ReferenceEquals(_openTour, window))
-                _openTour = null;
+            if (ReferenceEquals(_openWelcome, window))
+                _openWelcome = null;
+            switch (window.Choice)
+            {
+                case WelcomeChoice.OpenDemo:
+                    _ = _viewModel.OpenDemoAsync();
+                    break;
+                case WelcomeChoice.OpenFile:
+                    _viewModel.OpenTraceCommand.Execute(null);
+                    break;
+            }
         };
         window.Show();
     }
