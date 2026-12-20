@@ -195,13 +195,14 @@ public sealed class CddRecordModelTests
     }
 
     [Fact]
-    public void FloatAndBcdEncodings_AreNotPhysicallyConverted()
+    public void FloatAndBcdEncodings_KeepOffsetsAndAreConvertedByTheConversionLayer()
     {
+        // R2-08: float (32/64 bit) and 4/8-bit BCD are converted now; see R2/B/CddConversionTests.
         var catalog = Catalog(b => b.DidRecord(0xF125, "Enc",
             new CddField { Name = "F", Bits = 32, Encoding = "flt", Endian = "big" },
             new CddField { Name = "D", Bits = 8, Encoding = "bcd" }));
         var fields = Assert.Single(catalog.Parameters).Fields;
-        Assert.All(fields, f => Assert.False(f.SupportsPhysicalConversion));
+        Assert.All(fields, f => Assert.True(f.SupportsPhysicalConversion));
         Assert.Equal([0, 32], fields.Select(f => f.BitOffset));
     }
 

@@ -68,8 +68,13 @@ internal static class CddModelReader
         return routines;
     }
 
+    private static readonly string[] SnapshotNames = ["SNAPSHOT", "SNAPSHOTREC", "FREEZEFRAME"];
+    private static readonly string[] ExtendedNames = ["EXTDATA", "EXTENDEDDATA", "EXTDATAREC"];
+    private static readonly string[] RecordNumberAttributes = ["rn", "recno", "recnum", "recordnumber", "number", "no"];
+
     /// <summary>Snapshot and extended-data record layouts of one DTC element. Record contents are laid out
-    /// from bit 0 of the record body; only the first record of each kind is kept.</summary>
+    /// from bit 0 of the record body; the tuple keeps the first record of each kind (older callers), see
+    /// <see cref="ReadAllDtcRecords"/> for every record.</summary>
     public static (IReadOnlyList<DiagnosticFieldDefinition> Snapshot, IReadOnlyList<DiagnosticFieldDefinition> Extended)
         ReadDtcRecords(XElement dtc, IReadOnlyDictionary<string, XElement> byId)
     {
@@ -78,7 +83,50 @@ internal static class CddModelReader
             var record = dtc.Elements().FirstOrDefault(e => names.Contains(e.Name.LocalName));
             return record is null ? [] : CddRecordReader.Read([record], byId, 0).Fields;
         }
-        return (Read("SNAPSHOT", "SNAPSHOTREC", "FREEZEFRAME"), Read("EXTDATA", "EXTENDEDDATA", "EXTDATAREC"));
+        return (Read(SnapshotNames), Read(ExtendedNames));
+    }
+
+    /// <summary>All snapshot and extended-data records of one DTC, in document order, each with its record
+    /// number (declared, else the ordinal per kind). A repeated record number keeps the first and reports
+    /// the duplicate.</summary>
+    public static (IReadOnlyList<DiagnosticDtcRecord> Records, IReadOnlyList<string> Issues)
+        ReadAllDtcRecords(XElement dtc, IReadOnlyDictionary<string, XElement> byId)
+    {
+        var records = new List<DiagnosticDtcRecord>();
+        var issues = new List<string>();
+        void Collect(DtcLayoutKind kind, string[] names)
+        {
+            var ordinal = 0;
+            foreach (var element in dtc.Elements().Where(e => names.Contains(e.Name.LocalName)))
+            {
+                ordinal++;
+                var layout = CddRecordReader.Read([element], byId, 0);
+                issues.AddRange(layout.Issues);
+                if (layout.IsEmpty) continue;
+                var declared = DeclaredRecordNumber(element);
+                var number = declared ?? ordinal;
+                if (records.Any(r => r.Kind == kind && r.RecordNumber == number))
+                {
+                    issues.Add($"Duplicate {kind.ToString().ToLowerInvariant()} record number 0x{number:X2}; the first layout is kept.");
+                    continue;
+                }
+                records.Add(new DiagnosticDtcRecord(kind, number, declared is not null, layout.Fields));
+            }
+        }
+        Collect(DtcLayoutKind.Snapshot, SnapshotNames);
+        Collect(DtcLayoutKind.Extended, ExtendedNames);
+        return (records, issues.Distinct(StringComparer.Ordinal).ToArray());
+    }
+
+    private static int? DeclaredRecordNumber(XElement element)
+    {
+        foreach (var attribute in element.Attributes())
+        {
+            if (!RecordNumberAttributes.Contains(attribute.Name.LocalName, StringComparer.OrdinalIgnoreCase)) continue;
+            var number = CddTemplateResolver.ParseNumber((string?)attribute);
+            if (number is >= 0 and <= 0xFF) return (int)number.Value;
+        }
+        return null;
     }
 
     public static (string Severity, int? StatusMask) ReadDtcAttributes(XElement dtc)

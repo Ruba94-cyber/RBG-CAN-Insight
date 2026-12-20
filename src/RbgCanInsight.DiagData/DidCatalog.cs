@@ -76,6 +76,13 @@ public sealed record DidParameter(
     public IReadOnlyList<DiagnosticFieldDefinition> Fields => FieldDefinitions ?? [];
 }
 
+public enum DtcLayoutKind { Snapshot, Extended }
+
+/// <summary>One snapshot or extended-data record layout of a DTC, keyed by its record number. When the source
+/// does not state a number, <see cref="NumberDeclared"/> is false and the number is the 1-based ordinal.</summary>
+public sealed record DiagnosticDtcRecord(
+    DtcLayoutKind Kind, int RecordNumber, bool NumberDeclared, IReadOnlyList<DiagnosticFieldDefinition> Fields);
+
 /// <summary>One OEM DTC definition recovered from CDD/ODX.</summary>
 public sealed record DiagnosticTroubleCode(
     int Code,
@@ -93,6 +100,14 @@ public sealed record DiagnosticTroubleCode(
     public IReadOnlyList<string> DefinitionFiles => SourceFilesOverride ?? [SourceFile];
     /// <summary>Original Excel worksheet containing an imported DTC, when available.</summary>
     public string SourceSheet { get; init; } = string.Empty;
+    /// <summary>Every snapshot and extended-data record layout the source declares (record number to layout).
+    /// <see cref="SnapshotDefinitions"/>/<see cref="ExtendedDataDefinitions"/> keep the first record of each kind.</summary>
+    public IReadOnlyList<DiagnosticDtcRecord> Records { get; init; } = [];
+    /// <summary>Reasons a record layout (or part of one) of this DTC stayed raw-only.</summary>
+    public IReadOnlyList<string> RecordIssues { get; init; } = [];
+    /// <summary>The layout declared for a record number of the given kind, or null.</summary>
+    public DiagnosticDtcRecord? FindRecord(DtcLayoutKind kind, int recordNumber) =>
+        Records.FirstOrDefault(r => r.Kind == kind && r.RecordNumber == recordNumber);
     /// <summary>Severity text declared for the DTC by the description file (empty when absent).</summary>
     public string Severity { get; init; } = string.Empty;
     /// <summary>Status-availability mask declared by the description file, when stated.</summary>
