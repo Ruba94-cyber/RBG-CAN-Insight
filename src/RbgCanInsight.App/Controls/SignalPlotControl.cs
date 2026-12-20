@@ -1330,60 +1330,28 @@ public sealed class SignalPlotControl : FrameworkElement
         dc.DrawLine(_hoverPen, new Point(x, 0),
             new Point(x, ActualHeight - TimeAxisLabelHeight));
 
-        var unit = string.IsNullOrWhiteSpace(row.Unit) ? "" : " " + row.Unit;
-        var canFormat = row.Timeline.SourceIsExtended ? "29-bit extended" : "11-bit standard";
-        var lines = new List<string>
-        {
-            $"{row.MessageName}.{row.SignalName}",
-            $"{row.ChannelText} · {canFormat} · observed ID 0x{row.IdentifierHex}",
-            row.RecordingText
-        };
-        if (readout.LastObserved is not { } last)
-        {
-            lines.Add($"t={readout.CursorTimeText} · NO recorded value yet");
-        }
-        else
-        {
-            var ageNs = readout.ObservationAgeNanoseconds ?? 0;
-            var age = ageNs == 0 ? "actual frame time" :
-                ageNs < 1_000_000 ? $"held {ageNs / 1_000d:F0} µs" :
-                ageNs < 1_000_000_000L ? $"held {ageNs / 1e6:F1} ms" :
-                $"held {ageNs / 1e9:F2} s";
-            var raw = readout.RawValue is { } rawValue
-                ? $" · raw {rawValue.ToString("0", CultureInfo.InvariantCulture)}" : " · raw unavailable";
-            var state = readout.DbcState is { } dbcState
-                ? $" · DBC: {dbcState}" : string.Empty;
-            var fullScale = row.IsFullScale(last.Value) ? " · ○RAW" : string.Empty;
-            lines.Add($"At {readout.CursorTimeText}: {last.Value:G8}{unit}");
-            lines.Add($"{raw.TrimStart(' ', '·')}{state}{fullScale}");
-            lines.Add($"Source {readout.LastObservedTimeText} · {readout.FrameText} · {age}");
-        }
-
-        if (readout.ChangeBefore is { } previous &&
-            readout.ChangeAfter is { } changed)
-        {
-            var delta = changed.Value - previous.Value;
-            var orientation = readout.CandidateChangeIsAfterCursor
-                ? "NEXT observed change" : "OBSERVED change";
-            lines.Add($"{orientation} {previous.Value:G7} → {changed.Value:G7}{unit}  Δ {delta:+0.#######;-0.#######;0}");
-            lines.Add($"Frames #{previous.FrameIndex + 1:N0} at {readout.ChangeBeforeTimeText} → #{changed.FrameIndex + 1:N0} at {readout.ChangeAfterTimeText} · Ctrl+click: Trace");
-        }
-        else
-        {
-            lines.Add("No changed source-frame pair near pointer; zoom in to inspect");
-            lines.Add(readout.LastObserved is not null
-                ? $"Last sample · Ctrl+click: Trace"
-                : "No original CAN observation at or before this time");
-        }
+        var rows = PlotHoverText.Build(
+            new PlotHoverHeader(row.MessageName, row.SignalName, row.Unit, row.ChannelText,
+                row.Timeline.SourceIsExtended, row.IdentifierHex, row.Timeline.OriginalSourcePath,
+                readout.LastObserved is { } shown && row.IsFullScale(shown.Value)),
+            readout);
+        var lines = rows.Select(item => $"{item.Label}: {item.Value}").ToList();
 
         // Small popover follows the pointer but stays inside the available
         // chart. Long OEM-defined names are shortened visually, never in the
         // source data. The time axis and X1/X2 cursor labels remain available.
         var maxWidth = Math.Min(450d, ActualWidth - 18);
-        var format = lines.Select(line =>
+        var labels = rows.Select(item =>
         {
-            var text = SmallText(line);
-            text.MaxTextWidth = Math.Max(100, maxWidth - 16);
+            var text = SmallText(item.Label);
+            text.SetFontWeight(FontWeights.SemiBold);
+            return text;
+        }).ToArray();
+        var labelColumn = labels.Max(item => item.WidthIncludingTrailingWhitespace) + 8;
+        var format = rows.Select(item =>
+        {
+            var text = SmallText(item.Value);
+            text.MaxTextWidth = Math.Max(60, maxWidth - 16 - labelColumn);
             text.Trimming = TextTrimming.CharacterEllipsis;
             return text;
         }).ToArray();
@@ -1401,10 +1369,11 @@ public sealed class SignalPlotControl : FrameworkElement
             {
                 fontSize -= 1;
                 foreach (var item in format) item.SetFontSize(fontSize, 0, item.Text.Length);
+                foreach (var item in labels) item.SetFontSize(fontSize, 0, item.Text.Length);
             }
         }
         var boxHeight = Math.Min(availableHeight, format.Sum(item => item.Height + 2) + 10);
-        var boxWidth = Math.Min(maxWidth, format.Max(item => item.Width) + 18);
+        var boxWidth = Math.Min(maxWidth, format.Max(item => item.Width) + labelColumn + 18);
         var boxX = pointer.X + 15;
         if (boxX + boxWidth > ActualWidth - 4) boxX = pointer.X - boxWidth - 15;
         boxX = Math.Clamp(boxX, 4, Math.Max(4, ActualWidth - boxWidth - 4));
@@ -1414,10 +1383,12 @@ public sealed class SignalPlotControl : FrameworkElement
         dc.DrawRoundedRectangle(_labelBackgroundBrush, _gridPen,
             new Rect(boxX, boxY, boxWidth, boxHeight), 5, 5);
         var textY = boxY + 5;
-        foreach (var formatted in format)
+        for (var i = 0; i < format.Length; i++)
         {
+            var formatted = format[i];
             if (textY + formatted.Height > boxY + boxHeight - 4) break;
-            dc.DrawText(formatted, new Point(boxX + 8, textY));
+            dc.DrawText(labels[i], new Point(boxX + 8, textY));
+            dc.DrawText(formatted, new Point(boxX + 8 + labelColumn, textY));
             textY += formatted.Height + 2;
         }
     }
