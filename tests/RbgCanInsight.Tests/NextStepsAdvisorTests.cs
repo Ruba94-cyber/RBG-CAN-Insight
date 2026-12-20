@@ -190,4 +190,48 @@ public sealed class NextStepsAdvisorTests
         state.OnTraceClosed();
         Assert.False(state.IsVisible);
     }
+
+    // ---- diagnostic insight suggestions
+
+    [Fact]
+    public void ConformanceFindings_AreSuggestedAndPluralised()
+    {
+        var one = Assert.Single(NextStepsAdvisor.Suggest(new NextStepsContext(0, true, 0, 0, 0, ConformanceFindingCount: 1)),
+            s => s.ActionId == NextStepActions.OpenConformance);
+        Assert.Equal("Review 1 conformance finding", one.Text);
+        var many = Assert.Single(NextStepsAdvisor.Suggest(new NextStepsContext(0, true, 0, 0, 0, ConformanceFindingCount: 1500)),
+            s => s.ActionId == NextStepActions.OpenConformance);
+        Assert.Equal("Review 1,500 conformance findings", many.Text);
+    }
+
+    [Fact]
+    public void DtcStoriesAndEvents_AreSuggested()
+    {
+        var steps = NextStepsAdvisor.Suggest(new NextStepsContext(0, true, 0, 0, 0, DtcStoryCount: 2, VehicleEventCount: 40));
+        Assert.Equal("Follow 2 DTC stories", steps.Single(s => s.ActionId == NextStepActions.OpenDtcStories).Text);
+        Assert.Equal("Browse 40 vehicle events", steps.Single(s => s.ActionId == NextStepActions.OpenEvents).Text);
+        Assert.Equal("Follow 1 DTC story",
+            NextStepsAdvisor.Suggest(new NextStepsContext(0, true, 0, 0, 0, DtcStoryCount: 1)).Single(s => s.ActionId == NextStepActions.OpenDtcStories).Text);
+    }
+
+    [Fact]
+    public void InsightSteps_NeverPushOutTheOriginalSuggestionsOrExportForAi()
+    {
+        var context = new NextStepsContext(5, false, 3, 2, 0, ConformanceFindingCount: 9, DtcStoryCount: 4, VehicleEventCount: 80);
+        var steps = NextStepsAdvisor.Suggest(context);
+        Assert.Equal(NextStepsAdvisor.MaxSteps, steps.Count);
+        Assert.Equal(NextStepActions.ExportForAi, steps[^1].ActionId);
+        foreach (var kept in new[] { NextStepActions.LoadDbc, NextStepActions.Plot, NextStepActions.OpenUds, NextStepActions.OpenErrors })
+            Assert.Contains(kept, steps.Select(s => s.ActionId));
+        Assert.DoesNotContain(NextStepActions.OpenConformance, steps.Select(s => s.ActionId)); // no room left
+    }
+
+    [Fact]
+    public void Insight_FillsOnlyTheRoomLeft()
+    {
+        // No DBC, diagnostics and error frames (like the demo): 3 original steps + 1 insight step + export.
+        var steps = NextStepsAdvisor.Suggest(new NextStepsContext(0, false, 3, 2, 0, ConformanceFindingCount: 9, DtcStoryCount: 4));
+        Assert.Equal([NextStepActions.LoadDbc, NextStepActions.OpenUds, NextStepActions.OpenErrors, NextStepActions.OpenConformance,
+            NextStepActions.ExportForAi], steps.Select(s => s.ActionId));
+    }
 }

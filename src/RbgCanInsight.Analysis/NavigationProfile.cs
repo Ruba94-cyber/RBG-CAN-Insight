@@ -17,6 +17,8 @@ public static class NavigationProfile
     /// <summary>CAN Explorer (the "Investigation" workspace).</summary>
     public const int InvestigationNavIndex = 9;
     public const int DataStudioNavIndex = 10;
+    /// <summary>Events &amp; Diagnostics: vehicle events, DTC stories, ECU identity, flash/security/state and conformance.</summary>
+    public const int EventsNavIndex = 11;
 
     /// <summary>Version stamped once the Essential profile has been applied to a settings file.</summary>
     public const int CurrentProfileVersion = 1;
@@ -41,7 +43,7 @@ public static class NavigationProfile
     /// <summary>A remembered start view that is hidden falls back to CAN Explorer.</summary>
     public static int CoerceStartIndex(int storedIndex, bool showAdvanced)
     {
-        var index = storedIndex is >= DashboardIndex and <= DataStudioNavIndex ? storedIndex : InvestigationNavIndex;
+        var index = storedIndex is >= DashboardIndex and <= EventsNavIndex ? storedIndex : InvestigationNavIndex;
         return IsHidden(index, showAdvanced) ? InvestigationNavIndex : index;
     }
 
@@ -58,6 +60,7 @@ public static class NavigationProfile
         UdsIndex => "UDS Analysis",
         InvestigationNavIndex => "CAN Explorer",
         DataStudioNavIndex => "Data Studio",
+        EventsNavIndex => "Events & Diagnostics",
         _ => "View"
     };
 }

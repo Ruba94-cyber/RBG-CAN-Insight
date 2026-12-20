@@ -1,0 +1,224 @@
+using System.Globalization;
+using System.Text;
+using RbgCanInsight.Analysis.Events;
+using RbgCanInsight.Diagnostics;
+
+namespace RbgCanInsight.Analysis.Insight;
+
+internal static class InsightText
+{
+    public static string Seconds(long nanoseconds) =>
+        (nanoseconds / 1_000_000_000d).ToString("F6", CultureInfo.InvariantCulture);
+
+    public static string Duration(long nanoseconds)
+    {
+        var seconds = nanoseconds / 1_000_000_000d;
+        return seconds < 1 ? (seconds * 1000).ToString("F1", CultureInfo.InvariantCulture) + " ms"
+            : seconds.ToString("F3", CultureInfo.InvariantCulture) + " s";
+    }
+
+    public static string FrameNumbers(IEnumerable<int> indices, int max = 8)
+    {
+        var list = indices.Where(i => i >= 0).Distinct().Take(max + 1).ToArray();
+        if (list.Length == 0) return "none recorded";
+        return string.Join(", ", list.Take(max).Select(i => (i + 1).ToString("N0", CultureInfo.InvariantCulture))) +
+               (list.Length > max ? ", \u2026" : "");
+    }
+}
+
+/// <summary>One DTC lifecycle in the DTC stories list.</summary>
+public sealed record DtcStoryRow(DtcStory Story)
+{
+    public string Protocol => Story.Protocol switch { DtcProtocol.Uds => "UDS", DtcProtocol.Obd => "OBD-II", _ => "J1939" };
+    public string Ecu => Story.Ecu;
+    public string Code => Story.CodeText;
+    public string FirstSeenText => InsightText.Seconds(Story.FirstSeenNanoseconds);
+    public string LastSeenText => InsightText.Seconds(Story.LastSeenNanoseconds);
+
+    /// <summary>Steps in which the code was actually reported by the ECU (clears and unconfirmed clears are not occurrences).</summary>
+    public int Occurrences => Story.Steps.Count(s => s.Kind is not (DtcStoryStepKind.Cleared or DtcStoryStepKind.ClearUnconfirmed));
+
+    /// <summary>Status changes, activations, deactivations, clears and reappearances.</summary>
+    public int Transitions => Story.Steps.Count(s => s.Kind is DtcStoryStepKind.StatusChanged or DtcStoryStepKind.Active
+        or DtcStoryStepKind.Deactivated or DtcStoryStepKind.Cleared or DtcStoryStepKind.ClearUnconfirmed or DtcStoryStepKind.Reappeared);
+
+    public int Clears => Story.ClearCount;
+    public int Reappearances => Story.ReappearCount;
+    public string LastStatusText => Story.LastStatus is { } s ? "0x" + s.ToString("X2", CultureInfo.InvariantCulture) : "n/a";
+    public int FirstFrameIndex => Story.Steps.SelectMany(s => s.FrameIndices).Where(i => i >= 0).DefaultIfEmpty(-1).Min();
+    public string Summary => Story.Summary;
+
+    /// <summary>The lifecycle step by step: time, what happened and the frames that prove it.</summary>
+    public string DetailText
+    {
+        get
+        {
+            var sb = new StringBuilder(Story.Summary).Append('\n');
+            foreach (var step in Story.Steps)
+                sb.Append(InsightText.Seconds(step.TimestampNanoseconds)).Append(" s \u00B7 ").Append(step.Kind).Append(" \u00B7 ")
+                    .Append(step.Text).Append(" (frames ").Append(InsightText.FrameNumbers(step.FrameIndices, 4)).Append(")\n");
+            return sb.ToString().TrimEnd();
+        }
+    }
+
+    public static IReadOnlyList<DtcStoryRow> Build(IEnumerable<DtcStory> stories) =>
+        stories.Select(s => new DtcStoryRow(s)).OrderBy(r => r.Story.FirstSeenNanoseconds).ThenBy(r => r.Ecu, StringComparer.Ordinal)
+            .ThenBy(r => r.Code, StringComparer.Ordinal).ToArray();
+
+    public static string SummaryText(IReadOnlyList<DtcStoryRow> rows) => rows.Count == 0
+        ? "No DTC reports were found in this trace."
+        : string.Create(CultureInfo.InvariantCulture,
+            $"{rows.Count:N0} DTC stor{(rows.Count == 1 ? "y" : "ies")} \u00B7 {rows.Count(r => r.Clears > 0):N0} cleared \u00B7 {rows.Count(r => r.Reappearances > 0):N0} reappeared after a clear");
+}
+
+/// <summary>One printable line of an ECU identity card.</summary>
+public sealed record EcuIdentityLine(string Did, string Name, string Value, string Note, int ReadCount);
+
+/// <summary>One card per ECU: its identification DIDs (VIN, software/hardware numbers, serial, dates).</summary>
+public sealed record EcuIdentityCard(string Title, string Headline, IReadOnlyList<EcuIdentityLine> Lines)
+{
+    public static IReadOnlyList<EcuIdentityCard> Build(IReadOnlyList<EcuIdentity> identities, bool maskSensitive)
+    {
+        var rows = EcuIdentityBuilder.ToRows(identities, maskSensitive);
+        var cards = new List<EcuIdentityCard>();
+        foreach (var group in rows.GroupBy(r => r.Ecu))
+        {
+            var lines = group.Select(r => new EcuIdentityLine(r.Did, r.Name, r.Value, r.Note, r.ReadCount)).ToArray();
+            var vin = lines.FirstOrDefault(l => l.Did.Equals("0xF190", StringComparison.OrdinalIgnoreCase));
+            var headline = vin is null ? $"{lines.Length} identification value(s)" : "VIN " + vin.Value;
+            cards.Add(new EcuIdentityCard(group.Key, headline, lines));
+        }
+        return cards;
+    }
+
+    public static string SummaryText(IReadOnlyList<EcuIdentityCard> cards) => cards.Count == 0
+        ? "No ECU identification (service 0x22 with identification DIDs) was found in this trace."
+        : string.Create(CultureInfo.InvariantCulture, $"{cards.Count:N0} ECU identity card(s)");
+}
+
+/// <summary>A flash / download session (RequestDownload to TransferExit) of the trace.</summary>
+public sealed record TransferSessionRow(UdsTransferSession Session)
+{
+    public string Ecu => Session.Ecu;
+    public string Direction => Session.Direction == UdsTransferDirection.Download ? "Download" : "Upload";
+    public string StartText => InsightText.Seconds(Session.StartTimestampNanoseconds);
+    public string DurationText => InsightText.Duration(Math.Max(0, Session.EndTimestampNanoseconds - Session.StartTimestampNanoseconds));
+    public string AddressText => Session.MemoryAddress is { } a ? "0x" + a.ToString("X", CultureInfo.InvariantCulture) : "n/a";
+    public string SizeText => Session.MemorySize is { } s ? s.ToString("N0", CultureInfo.InvariantCulture) + " bytes" : "n/a";
+    public int Blocks => Session.AcceptedBlocks;
+    public int Retries => Session.Retries;
+    public string BytesText => Session.BytesTransferred.ToString("N0", CultureInfo.InvariantCulture);
+
+    public string ThroughputText => Session.ThroughputBytesPerSecond is { } t && t > 0
+        ? (t / 1024d).ToString("F1", CultureInfo.InvariantCulture) + " KiB/s" : "n/a";
+
+    public string OutcomeText => Session.Outcome.ToString();
+    public string ReasonText => Session.OutcomeReason;
+    public bool IsProblem => Session.Outcome != UdsTransferOutcome.Completed;
+    public int FirstFrameIndex => Session.FrameIndices.Where(i => i >= 0).DefaultIfEmpty(-1).Min();
+
+    public string DetailText
+    {
+        get
+        {
+            var sb = new StringBuilder($"{Direction} on {Ecu} \u00B7 {OutcomeText}");
+            if (ReasonText.Length > 0) sb.Append(" \u00B7 ").Append(ReasonText);
+            sb.Append('\n');
+            foreach (var step in Session.Steps)
+                sb.Append(InsightText.Seconds(step.TimestampNanoseconds)).Append(" s \u00B7 ").Append(step.Kind).Append(" \u00B7 ")
+                    .Append(step.Description).Append(step.Positive ? "" : " (not confirmed)").Append('\n');
+            return sb.ToString().TrimEnd();
+        }
+    }
+
+    public static IReadOnlyList<TransferSessionRow> Build(UdsTransferReport report) =>
+        report.Sessions.Select(s => new TransferSessionRow(s)).OrderBy(r => r.Session.StartTimestampNanoseconds).ToArray();
+
+    public static string SummaryText(IReadOnlyList<TransferSessionRow> rows) => rows.Count == 0
+        ? "No flash or data-transfer sessions (RequestDownload / TransferData) were found."
+        : string.Create(CultureInfo.InvariantCulture,
+            $"{rows.Count:N0} transfer session(s) \u00B7 {rows.Count(r => r.Session.Outcome == UdsTransferOutcome.Completed):N0} completed \u00B7 {rows.Count(r => r.IsProblem):N0} aborted or incomplete");
+}
+
+/// <summary>A rule finding of the flash or security analyser.</summary>
+public sealed record InsightFindingRow(
+    string RuleId, string Title, VehicleEventSeverity Severity, string Ecu, string Message, long TimestampNanoseconds,
+    IReadOnlyList<int> FrameIndices)
+{
+    public string SeverityText => Severity.ToString();
+    public string TimeText => InsightText.Seconds(TimestampNanoseconds);
+    public int FirstFrameIndex => FrameIndices.Where(i => i >= 0).DefaultIfEmpty(-1).Min();
+
+    public static IReadOnlyList<InsightFindingRow> FromTransfer(UdsTransferReport report) =>
+        report.Findings.Select(f => new InsightFindingRow(f.RuleId, f.Rule.Title, ConformanceRows.Map(f.Severity), f.Ecu, f.Message,
+            f.TimestampNanoseconds, f.FrameIndices)).OrderBy(r => r.TimestampNanoseconds).ToArray();
+
+    public static IReadOnlyList<InsightFindingRow> FromSecurity(SecurityAccessReport report) =>
+        report.Findings.Select(f => new InsightFindingRow(f.RuleId, f.Rule.Title, ConformanceRows.Map(f.Severity), f.Ecu, f.Message,
+            f.TimestampNanoseconds, f.FrameIndices)).OrderBy(r => r.TimestampNanoseconds).ToArray();
+}
+
+/// <summary>One SecurityAccess seed/key attempt. Only the length of seed and key is shown, never their values.</summary>
+public sealed record SecurityAttemptRow(SecurityAttempt Attempt)
+{
+    public const string NoSecretsText = "Seed and key values are never shown; only their lengths and the outcome are listed.";
+
+    public string Ecu => Attempt.Ecu;
+    public string LevelText => "0x" + Attempt.Level.ToString("X2", CultureInfo.InvariantCulture);
+    public string SeedTimeText => InsightText.Seconds(Attempt.SeedTimestampNanoseconds);
+    public string SeedLengthText => Attempt.SeedLength.ToString(CultureInfo.InvariantCulture) + " bytes" + (Attempt.SeedAllZero ? " (all zero)" : "");
+    public string KeyLengthText => Attempt.KeyLength is { } k ? k.ToString(CultureInfo.InvariantCulture) + " bytes" : "no key sent";
+    public string OutcomeText => Attempt.Outcome.ToString();
+    public string NrcText => Attempt.Nrc is { } n ? "0x" + n.ToString("X2", CultureInfo.InvariantCulture) : "";
+
+    public string SeedToKeyText => Attempt.SeedToKeyMilliseconds is { } v
+        ? v.ToString("F1", CultureInfo.InvariantCulture) + " ms" : "";
+
+    public int Failures => Attempt.ConsecutiveFailures;
+    public bool IsProblem => Attempt.Outcome is not (SecurityAttemptOutcome.Unlocked or SecurityAttemptOutcome.SeedOnly);
+    public int FirstFrameIndex => Attempt.FrameIndices.Where(i => i >= 0).DefaultIfEmpty(-1).Min();
+
+    public static IReadOnlyList<SecurityAttemptRow> Build(SecurityAccessReport report) =>
+        report.Attempts.Select(a => new SecurityAttemptRow(a)).OrderBy(r => r.Attempt.SeedTimestampNanoseconds).ToArray();
+
+    public static string SummaryText(SecurityAccessReport report)
+    {
+        if (report.Attempts.Count == 0) return "No SecurityAccess (service 0x27) attempts were found.";
+        var unlocks = report.Attempts.Count(a => a.Outcome == SecurityAttemptOutcome.Unlocked);
+        var bad = report.Attempts.Count(a => a.Outcome is SecurityAttemptOutcome.InvalidKey or SecurityAttemptOutcome.ExceededAttempts
+            or SecurityAttemptOutcome.DelayNotExpired);
+        return string.Create(CultureInfo.InvariantCulture,
+            $"{report.Attempts.Count:N0} SecurityAccess attempt(s) \u00B7 {unlocks:N0} unlocked \u00B7 {bad:N0} rejected");
+    }
+}
+
+/// <summary>One stretch of a state lane (session, security, communication, DTC setting) of an ECU.</summary>
+public sealed record StateLaneRow(EcuStateSegment Segment, long TraceEndNanoseconds)
+{
+    public string Ecu => Segment.Ecu;
+
+    public string Lane => Segment.Lane switch
+    {
+        EcuStateLaneKind.Session => "Session",
+        EcuStateLaneKind.Security => "Security",
+        EcuStateLaneKind.Communication => "Communication",
+        _ => "DTC setting"
+    };
+
+    public string State => Segment.State;
+    public string StartText => InsightText.Seconds(Segment.StartNanoseconds);
+    public string EndText => Segment.EndNanoseconds is { } e ? InsightText.Seconds(e) : "end of trace";
+
+    public string DurationText => InsightText.Duration(Math.Max(0, (Segment.EndNanoseconds ?? Math.Max(TraceEndNanoseconds, Segment.StartNanoseconds)) - Segment.StartNanoseconds));
+
+    public string BasisText => Segment.Inferred ? "Inferred (assumed S3 expiry)" : "Confirmed by a response";
+    public int FirstFrameIndex => Segment.FrameIndices.Where(i => i >= 0).DefaultIfEmpty(-1).Min();
+
+    public static IReadOnlyList<StateLaneRow> Build(IReadOnlyList<EcuStateSegment> segments, long traceEndNanoseconds) =>
+        segments.Select(s => new StateLaneRow(s, traceEndNanoseconds)).ToArray();
+
+    public static string SummaryText(IReadOnlyList<StateLaneRow> rows) => rows.Count == 0
+        ? "No ECU session, security or communication state changes were confirmed in this trace."
+        : string.Create(CultureInfo.InvariantCulture,
+            $"{rows.Select(r => r.Ecu).Distinct(StringComparer.Ordinal).Count():N0} ECU(s) \u00B7 {rows.Count:N0} state segment(s)");
+}

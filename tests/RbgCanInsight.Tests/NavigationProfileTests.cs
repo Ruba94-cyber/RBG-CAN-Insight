@@ -14,7 +14,7 @@ public sealed class NavigationProfileTests
     }
 
     [Theory]
-    [InlineData(4)] [InlineData(5)] [InlineData(6)] [InlineData(7)] [InlineData(8)] [InlineData(10)]
+    [InlineData(4)] [InlineData(5)] [InlineData(6)] [InlineData(7)] [InlineData(8)] [InlineData(10)] [InlineData(11)]
     public void AdvancedViewsAreHiddenOnlyWhileTheToggleIsOff(int index)
     {
         Assert.False(NavigationProfile.IsEssential(index));
@@ -44,12 +44,15 @@ public sealed class NavigationProfileTests
     [InlineData(1, false, 1)]
     [InlineData(-3, true, 9)]
     [InlineData(99, true, 9)]
+    [InlineData(11, true, 11)]
+    [InlineData(11, false, 9)]
+    [InlineData(12, true, 9)]
     public void StartIndexFallsBackToCanExplorerWhenHidden(int stored, bool showAdvanced, int expected) =>
         Assert.Equal(expected, NavigationProfile.CoerceStartIndex(stored, showAdvanced));
 
     [Fact]
     public void EveryWorkspaceHasAName()
     {
-        for (var i = 0; i <= 10; i++) Assert.NotEqual("View", NavigationProfile.ViewName(i));
+        for (var i = 0; i <= 11; i++) Assert.NotEqual("View", NavigationProfile.ViewName(i));
     }
 }

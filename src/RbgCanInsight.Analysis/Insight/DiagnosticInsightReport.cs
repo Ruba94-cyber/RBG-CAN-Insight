@@ -1,0 +1,77 @@
+using RbgCanInsight.Analysis.Events;
+using RbgCanInsight.DiagData;
+using RbgCanInsight.Diagnostics;
+using RbgCanInsight.Diagnostics.Obd;
+using RbgCanInsight.Domain;
+
+namespace RbgCanInsight.Analysis.Insight;
+
+/// <summary>Everything the diagnostic insight views show, computed once per analysis off the UI thread. Rows are built from
+/// it by the pure row classes; nothing here depends on WPF.</summary>
+public sealed record DiagnosticInsightReport(
+    IReadOnlyList<VehicleEvent> Events,
+    IReadOnlyList<DtcStory> DtcStories,
+    IReadOnlyList<EcuIdentity> Identities,
+    UdsTransferReport Transfers,
+    SecurityAccessReport Security,
+    IReadOnlyList<EcuStateSegment> StateSegments,
+    IReadOnlyList<ConformanceRow> StructuralConformance,
+    IReadOnlyList<DiagnosticTransaction> Transactions,
+    long TraceEndNanoseconds)
+{
+    public static DiagnosticInsightReport Empty { get; } = new([], [], [], new UdsTransferReport([], []),
+        new SecurityAccessReport([], [], []), [], [], [], 0);
+
+    /// <summary>Findings that do not depend on a loaded specification: UDS rules and ISO-TP rules.</summary>
+    public int StructuralFindingCount => StructuralConformance.Count;
+}
+
+public static class DiagnosticInsightBuilder
+{
+    /// <summary>Runs the vehicle-event pipeline and the diagnostic analysers on a decoded trace.</summary>
+    /// <param name="transactions">The UDS transactions of the same frame list (indices refer to <paramref name="frames"/>).</param>
+    /// <param name="services">Detector inputs from <see cref="VehicleEventServicesComposer"/>.</param>
+    public static DiagnosticInsightReport Build(
+        IReadOnlyList<CanFrame> frames,
+        IReadOnlyList<DiagnosticConversation> conversations,
+        IReadOnlyList<DiagnosticTransaction> transactions,
+        VehicleEventServices? services,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(frames);
+        ArgumentNullException.ThrowIfNull(conversations);
+        ArgumentNullException.ThrowIfNull(transactions);
+        if (frames.Count == 0) return DiagnosticInsightReport.Empty;
+
+        var context = new VehicleEventContext(frames, conversations, null, VehicleEventContext.DefaultGapThresholdNanoseconds,
+            services ?? VehicleEventServices.Empty);
+        var events = VehicleEventPipeline.Default.Run(context, cancellationToken);
+
+        var observations = new List<DtcObservation>(DtcObservationSources.FromUds(transactions));
+        observations.AddRange(DtcObservationSources.FromObd(ObdDecoder.Decode(frames, cancellationToken: cancellationToken)));
+        var stories = DtcLifecycleBuilder.Build(observations, cancellationToken).Stories;
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var identities = EcuIdentityBuilder.Build(IsoTpReassembler.Reassemble(frames, cancellationToken));
+        var transfers = UdsTransferAnalyzer.Analyze(transactions, cancellationToken);
+        var security = SecurityAccessAnalyzer.Analyze(transactions, cancellationToken);
+        var traceEnd = frames[^1].TimestampNanoseconds;
+        var tracker = DiagnosticSessionStateTracker.Reconstruct(transactions,
+            new DiagnosticStateOptions { InferS3Expiry = true, TraceEndNanoseconds = traceEnd });
+        var lanes = EcuStateLanes.Build(tracker.Changes);
+
+        var conformance = new List<ConformanceRow>();
+        conformance.AddRange(ConformanceRows.FromUds(UdsConformanceChecker.Check(transactions, cancellationToken)));
+        var isoTp = IsoTpConformanceAnalyzer.Analyze(frames, new IsoTpConformanceOptions(), cancellationToken);
+        conformance.AddRange(ConformanceRows.FromIsoTp(isoTp.Findings));
+
+        return new DiagnosticInsightReport(events, stories, identities, transfers, security, lanes, conformance, transactions, traceEnd);
+    }
+
+    /// <summary>The specification findings of the loaded catalogs (all of them or one chosen), as grid rows.</summary>
+    public static IReadOnlyList<ConformanceRow> SpecRows(
+        IReadOnlyList<DiagnosticTransaction> transactions, IReadOnlyList<DidCatalog> catalogs, CancellationToken cancellationToken = default) =>
+        catalogs.Count == 0 || transactions.Count == 0
+            ? []
+            : ConformanceRows.FromSpec(SpecConformanceChecker.Check(transactions, catalogs, cancellationToken));
+}

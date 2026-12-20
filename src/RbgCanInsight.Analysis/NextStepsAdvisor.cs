@@ -13,6 +13,9 @@ public static class NextStepActions
     public const string OpenErrors = "open-errors";
     public const string ExploreTrace = "explore-trace";
     public const string ExportForAi = "export-ai";
+    public const string OpenConformance = "open-conformance";
+    public const string OpenDtcStories = "open-dtc-stories";
+    public const string OpenEvents = "open-events";
 }
 
 /// <summary>What the advisor knows about the open trace. Counts only, no frame data.</summary>
@@ -21,7 +24,10 @@ public sealed record NextStepsContext(
     bool HasDbc,
     int DiagnosticConversationCount,
     int ErrorFrameCount,
-    int PlottedSignalCount);
+    int PlottedSignalCount,
+    int ConformanceFindingCount = 0,
+    int DtcStoryCount = 0,
+    int VehicleEventCount = 0);
 
 /// <summary>Pure rules that turn the content of the opened file into at most <see cref="MaxSteps"/> next steps.
 /// The list is never empty: a trace always offers "Explore the Trace view" and "Export for AI".</summary>
@@ -46,16 +52,36 @@ public static class NextStepsAdvisor
             steps.Add(new NextStep(
                 Format("Check {0} bus error frame{1}", context.ErrorFrameCount),
                 NextStepActions.OpenErrors));
+        // Findings of the diagnostic insight views only fill the room left: the original suggestions keep their place
+        // and "Export for AI" is always the last step.
+        var extras = new List<NextStep>();
+        if (context.ConformanceFindingCount > 0)
+            extras.Add(new NextStep(
+                Format("Review {0} conformance finding{1}", context.ConformanceFindingCount), NextStepActions.OpenConformance));
+        if (context.DtcStoryCount > 0)
+            extras.Add(new NextStep(
+                Format("Follow {0} DTC {1}", context.DtcStoryCount, "story", "stories"), NextStepActions.OpenDtcStories));
+        if (context.VehicleEventCount > 0)
+            extras.Add(new NextStep(
+                Format("Browse {0} vehicle event{1}", context.VehicleEventCount), NextStepActions.OpenEvents));
+        foreach (var extra in extras)
+            if (steps.Count < MaxSteps - 1) steps.Add(extra);
+
         if (steps.Count < 2)
             steps.Add(new NextStep("Explore the Trace view", NextStepActions.ExploreTrace));
+        steps = steps.Take(MaxSteps - 1).ToList();
         steps.Add(new NextStep("Export for AI to ask questions about this trace", NextStepActions.ExportForAi));
 
-        return steps.Take(MaxSteps).ToArray();
+        return steps.ToArray();
     }
 
     private static string Format(string template, int count) =>
         string.Format(CultureInfo.InvariantCulture, template, count.ToString("N0", CultureInfo.InvariantCulture),
             count == 1 ? "" : "s");
+
+    private static string Format(string template, int count, string singular, string plural) =>
+        string.Format(CultureInfo.InvariantCulture, template, count.ToString("N0", CultureInfo.InvariantCulture),
+            count == 1 ? singular : plural);
 }
 
 /// <summary>Where the "don't show again" choice lives (the app settings file; an in-memory fake in tests).</summary>
