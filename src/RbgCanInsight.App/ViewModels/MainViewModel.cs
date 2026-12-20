@@ -915,6 +915,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     public ObservableCollection<RecentFile> RecentFiles { get; } = [];
     public ObservableCollection<TraceWorkspaceEntry> TraceWorkspaceEntries { get; } = [];
+
+    /// <summary>The loaded sources as listed on the Dashboard (one row per file or session, no aggregate row).</summary>
+    public ObservableCollection<TraceSourceListItem> DashboardSources { get; } = [];
+    public bool HasDashboardSources => DashboardSources.Count > 0;
     /// <summary>Notebook-like named Trace query tabs. Other analysis views
     /// continue using the combined source until explicitly scoped.</summary>
     public TraceNotebookWorkspace Notebook { get; }
@@ -2533,6 +2537,36 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             await RemoveTraceSourcesAsync([entry.Path]);
         });
 
+    /// <summary>Removes the source with this workspace path (Dashboard list, context menus).</summary>
+    public RelayCommand<string> RemoveTraceSourcePathCommand =>
+        _removeTraceSourcePathCommand ??= new RelayCommand<string>(async path =>
+        {
+            if (TraceSourceListing.ResolveSource(_traceWorkspacePaths, path) is { } source)
+                await RemoveTraceSourcesAsync([source]);
+        });
+
+    /// <summary>Removes every loaded source (undoable like any removal).</summary>
+    public AsyncCommand RemoveAllTraceSourcesCommand =>
+        _removeAllTraceSourcesCommand ??= new AsyncCommand(async () => { await ClearTraceWorkspaceAsync(); },
+            () => HasTraceWorkspace && !_traceImportRunning);
+
+    /// <summary>Trace rows of this source only (same behaviour as the Focus button of the source panel).</summary>
+    public RelayCommand<string> FocusTraceSourcePathCommand =>
+        _focusTraceSourcePathCommand ??= new RelayCommand<string>(path =>
+        {
+            if (TraceSourceListing.ResolveSource(_traceWorkspacePaths, path) is not { } source) return;
+            FocusTraceSourceCommand.Execute(new TraceWorkspaceEntry(source,
+                _traceSourceLabels.GetValueOrDefault(source) ?? Path.GetFileName(source), false, true));
+        });
+
+    /// <summary>Workspace source a Trace row (by its combined frame index) was recorded in; null when unknown.</summary>
+    public string? SourcePathOfFrame(int frameIndex) =>
+        TraceSourceListing.ResolveSource(_traceWorkspacePaths, FramePathAt(frameIndex));
+
+    /// <summary>Workspace source a decoded signal was recorded in; null for derived or unknown signals.</summary>
+    public string? SourcePathOfSignal(SignalTimeline timeline) =>
+        TraceSourceListing.ResolveSource(_traceWorkspacePaths, Signals.SourceRefOf(timeline).SourcePath);
+
     /// <summary>Everything needed to take a source removal back while its notice is visible: the previous frame
     /// storage (kept in memory, no re-import) and the view state that depends on the removed files.</summary>
     private sealed class SourceRemovalUndo
@@ -2588,6 +2622,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         RaiseUndoStateChanged();
         if (dismissNotice && undo.NoticeShown) Notice.Dismiss();
     }
+
+    private RelayCommand<string>? _removeTraceSourcePathCommand;
+    private AsyncCommand? _removeAllTraceSourcesCommand;
+    private RelayCommand<string>? _focusTraceSourcePathCommand;
 
     private string? FramePathAt(int frameIndex) =>
         _traceSourceIndex?.TryLocate(frameIndex, out var location) == true ? location.Path : CurrentTracePhysicalPath;
@@ -2869,6 +2907,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private void RefreshTraceWorkspaceEntries()
     {
         TraceWorkspaceEntries.Clear();
+        DashboardSources.Clear();
         _traceSourceLabels.Clear();
         if (_traceWorkspacePaths.Count > 1)
             TraceWorkspaceEntries.Add(new TraceWorkspaceEntry(null,
@@ -2895,12 +2934,16 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 (summary.RequiresReview ? " · review import warnings" : "");
             TraceWorkspaceEntries.Add(new TraceWorkspaceEntry(path, displayName, isCurrent,
                 true, details));
+            DashboardSources.Add(TraceSourceListing.Format(path, displayName, summary?.Format, summary?.Frames,
+                summary?.DurationSeconds, summary?.Channels));
         }
+        OnPropertyChanged(nameof(HasDashboardSources));
         OnPropertyChanged(nameof(HasMultipleTraceSources));
         OnPropertyChanged(nameof(CanCompareTraceSources));
         OnPropertyChanged(nameof(CanFocusTraceSource));
         OnPropertyChanged(nameof(CanOpenOriginalSource));
         OnPropertyChanged(nameof(HasTraceWorkspace));
+        _removeAllTraceSourcesCommand?.RaiseCanExecuteChanged();
         OnPropertyChanged(nameof(TraceWorkspaceSummary));
         OnPropertyChanged(nameof(TraceWorkspacePaths));
         OnPropertyChanged(nameof(TraceWorkspaceMergeMode));

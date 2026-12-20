@@ -1,0 +1,75 @@
+using FlaUI.Core.AutomationElements;
+using FlaUI.Core.Definitions;
+using Xunit;
+
+namespace RbgCanInsight.GuiTests;
+
+/// <summary>The Dashboard list of loaded files with per-file Remove and Remove all, and the right-click source
+/// menus. Runs only on an interactive Windows desktop.</summary>
+[Trait("Category", "WindowsFlaUI")]
+public sealed class GuiSourceListTests
+{
+    [Fact]
+    public void DashboardListsEveryFileAndRemovesOneWithUndo()
+    {
+        using var ui = new GuiSession();
+        LoadFiles(ui, 3);
+        ui.Navigate("nav.dashboard");
+        Assert.Equal(3, SourceRows(ui).Length);
+
+        var remove = ui.Main.FindAllDescendants(cf => cf.ByAutomationId("dashboard.removeSource"))
+            .Where(button => button.IsEnabled && !button.IsOffscreen).ToArray();
+        Assert.Equal(3, remove.Length);
+        remove[1].Press();
+        ui.AwaitStatus("Removed 1 file");
+        ui.Until(() => SourceRows(ui).Length == 2 ? "two left" : null, "list shrinks to two files");
+        Assert.Contains("Removed 1 file", ui.Visible("notice.text").Name, StringComparison.Ordinal);
+
+        ui.Click("notice.action");
+        ui.AwaitStatus("Restored 1 removed file");
+        ui.Until(() => SourceRows(ui).Length == 3 ? "three" : null, "Undo restores the list");
+    }
+
+    [Fact]
+    public void RemoveAllEmptiesTheListAndKeepsTheLayoutStable()
+    {
+        using var ui = new GuiSession();
+        LoadFiles(ui, 2);
+        ui.Navigate("nav.dashboard");
+        var before = ui.Visible("dashboard.removeAll").BoundingRectangle.Top;
+        ui.Click("dashboard.removeAll");
+        ui.AwaitStatus("Removed 2 files");
+        ui.Until(() => SourceRows(ui).Length == 0 ? "empty" : null, "list emptied");
+        Assert.Equal(before, ui.Visible("dashboard.removeAll").BoundingRectangle.Top);
+        Assert.False(ui.Visible("dashboard.removeAll").IsEnabled);
+
+        ui.Click("notice.action");
+        ui.AwaitStatus("Restored 2 removed files");
+        ui.Until(() => SourceRows(ui).Length == 2 ? "two" : null, "Undo restores both files");
+    }
+
+    private static AutomationElement[] SourceRows(GuiSession ui) =>
+        ui.Visible("dashboard.sources").FindAllDescendants(cf => cf.ByAutomationId("dashboard.sourceRow"));
+
+    private static void LoadFiles(GuiSession ui, int count)
+    {
+        ui.Navigate("nav.dbc");
+        ui.Click("dbc.load");
+        ui.ChooseFile(ui.DbcPath);
+        ui.AwaitStatus("1 DBC");
+        var paths = new List<string>();
+        for (var i = 0; i < count; i++)
+        {
+            var path = Path.Combine(ui.Root, $"sourcelist-{i}.asc");
+            File.Copy(ui.TracePath, path);
+            paths.Add(path);
+        }
+
+        ui.Navigate("nav.trace");
+        ui.Click("trace.open");
+        ui.ChooseFiles(paths.ToArray());
+        ui.WindowWithTitle("Merge mode").FindFirstDescendant(cf => cf.ByAutomationId("merge.ok"))!
+            .Patterns.Invoke.Pattern.Invoke();
+        ui.AwaitStatus("Trace loaded:");
+    }
+}

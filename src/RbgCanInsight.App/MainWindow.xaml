@@ -5,6 +5,7 @@
         xmlns:controls="clr-namespace:RbgCanInsight.App.Controls"
         xmlns:views="clr-namespace:RbgCanInsight.App.Views"
         xmlns:vm="clr-namespace:RbgCanInsight.App.ViewModels"
+        xmlns:analysis="clr-namespace:RbgCanInsight.Analysis;assembly=RbgCanInsight.Analysis"
         Title="RBG CAN Insight — Offline CAN Trace Analysis Studio"
         Width="1480" Height="900"
         MinWidth="1024" MinHeight="640"
@@ -292,6 +293,48 @@
               </StackPanel>
             </Border>
           </UniformGrid>
+
+          <Border Style="{StaticResource Card}" Margin="0,0,0,16" Padding="14,12"
+                  AutomationProperties.AutomationId="dashboard.sourcesCard">
+            <StackPanel>
+              <DockPanel Margin="0,0,0,8">
+                <Button DockPanel.Dock="Right" Content="Remove all" Padding="8,3"
+                        Command="{Binding RemoveAllTraceSourcesCommand}"
+                        AutomationProperties.AutomationId="dashboard.removeAll"
+                        ToolTip="Close every loaded file. Dependent plots and markers are dropped; Undo is offered." />
+                <TextBlock Text="LOADED FILES" FontSize="12" FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
+              </DockPanel>
+              <Grid Height="132">
+                <TextBlock Text="No files loaded. Use Open trace… to add one." Style="{StaticResource MutedText}"
+                           VerticalAlignment="Center" HorizontalAlignment="Center"
+                           Visibility="{Binding HasDashboardSources, Converter={StaticResource VisibleWhenFalse}}" />
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                  <ItemsControl ItemsSource="{Binding DashboardSources}" AutomationProperties.AutomationId="dashboard.sources">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate DataType="{x:Type analysis:TraceSourceListItem}">
+                        <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="4,3"
+                                Background="Transparent"
+                                Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=Window}}"
+                                AutomationProperties.AutomationId="dashboard.sourceRow"
+                                AutomationProperties.Name="{Binding Description}">
+                          <DockPanel LastChildFill="True">
+                            <Button DockPanel.Dock="Right" Content="Remove" Padding="8,2" Margin="8,0,0,0"
+                                    Command="{Binding Tag.RemoveTraceSourcePathCommand, RelativeSource={RelativeSource AncestorType=Border}}"
+                                    CommandParameter="{Binding Path}"
+                                    AutomationProperties.AutomationId="dashboard.removeSource"
+                                    AutomationProperties.Name="{Binding FileName, StringFormat='Remove {0}'}" />
+                            <TextBlock Text="{Binding Description}" ToolTip="{Binding Path}" VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis" />
+                          </DockPanel>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </ScrollViewer>
+              </Grid>
+            </StackPanel>
+          </Border>
 
           <Border Style="{StaticResource Card}" Margin="0,0,0,16" Padding="14,12">
             <StackPanel>
@@ -632,7 +675,9 @@
                               AutomationProperties.AutomationId="trace.workspaceEntries">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate DataType="{x:Type vm:TraceWorkspaceEntry}">
-                      <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="5">
+                      <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="5"
+                              Background="Transparent"
+                              Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=Window}}">
                         <DockPanel LastChildFill="True">
                           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                             <Button Content="{Binding FocusLabel}"
