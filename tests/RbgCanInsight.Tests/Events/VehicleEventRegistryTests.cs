@@ -89,6 +89,7 @@ public sealed class VehicleEventRegistryTests
     [InlineData("U3")]
     [InlineData("U4")]
     [InlineData("U8")]
+    [InlineData("U5")]
     [InlineData("C4")]
     public void RoadmapItems_HaveASlot(string item) =>
         Assert.Contains(VehicleEventSlots.All, s => s.Id.StartsWith(item + ".", StringComparison.Ordinal));

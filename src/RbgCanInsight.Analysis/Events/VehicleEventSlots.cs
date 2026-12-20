@@ -36,6 +36,9 @@ public static class VehicleEventSlots
     public const string SecurityAccess = "U4.security-access";
     public const string EcuState = "U8.ecu-state";
 
+    // ISO-TP transport.
+    public const string IsoTpConformance = "U5.isotp-conformance";
+
     // CDD / ODX.
     public const string SpecConformance = "C4.spec-conformance";
 
@@ -62,6 +65,8 @@ public static class VehicleEventSlots
         new(UdsTransfer, 310, "Flash / download sequence", "B3 (U3)", [VehicleEventCategory.Transfer]),
         new(SecurityAccess, 320, "SecurityAccess analytics", "B3 (U4)", [VehicleEventCategory.DiagnosticState]),
         new(EcuState, 330, "ECU state lanes", "B3 (U8)", [VehicleEventCategory.DiagnosticState]),
+
+        new(IsoTpConformance, 340, "ISO-TP transport conformance findings", "B7 (U5)", [VehicleEventCategory.Conformance]),
 
         new(SpecConformance, 400, "Specification conformance", "B6 (C4)", [VehicleEventCategory.Conformance]),
     ];
