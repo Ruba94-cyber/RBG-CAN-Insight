@@ -48,10 +48,20 @@ public static partial class CliCommands
           report faults <trace> <out.csv>             per-ECU fault memory table with status bits and decoded snapshot / extended data
           report html|pdf <trace> <out> [--dbc a.dbc ...] [--catalog c.odx ...] [--project p.rbgproj] [--redact] [--stamp <text>] [--max-rows <n>] [--title <text>]
                                                      self-contained diagnostic report (summary, ECU identity, conversations, DTC stories, events, conformance, transfers, security, annotations); --redact masks VIN, serial numbers, paths and authors; no timestamp unless --stamp is given, so repeated runs are byte-identical
+          conversations|events|dtc-story|conformance|identity <trace> <out|-> [--dbc a.dbc ...] [--catalog c.odx ...] [--project p.rbgproj] [--assert "<expr>" ...]
+                                                     decoded diagnostic tables; "-" writes the table to stdout (the summary line then goes to stderr); dtc-story takes --steps,
+                                                     conformance takes --fail-on error|warning|review, identity takes --redact;
+                                                     --assert is a pass/fail check such as "events.count(BusState) == 0 && conversations.problems <= 2" (exit 1 when false)
+          batch <script.rbgbatch.json> [--var name=value ...] [--summary <out.json|->] [--continue-on-error]
+                                                     run the steps of a JSON script ({"vars":{..},"steps":[{"command":"report","args":["busload","${trace}","out.csv","--kbps","500"]}]});
+                                                     ${name} substitution, stop on the first failing step unless continueOnError, "parallel":true steps run together up to --threads
+        Global options (any position): --format csv|json|jsonl   table files and "-" output (json: {"schema","headers","rows"}; jsonl: one object per row) and the result envelope of summary lines
+                                       --quiet   suppress summary lines on stdout (errors stay on stderr)
+                                       --threads <n>   concurrent steps for batch (default 1)
         Exit codes: 0 ok, 1 findings or errors, 2 usage. Report commands print a single summary line on stdout.
         """;
 
-    public static async Task<int> RunAsync(string[] args, TextWriter stdout, TextWriter stderr, CancellationToken ct = default)
+    private static async Task<int> RunCoreAsync(string[] args, TextWriter stdout, TextWriter stderr, CancellationToken ct)
     {
         try
         {
@@ -82,6 +92,12 @@ public static partial class CliCommands
                 case "compare": code = await CompareAsync(rest, stdout, ct); break;
                 case "export-odx": code = await ExportOdxAsync(rest, stdout, ct); break;
                 case "import-vector": code = await ImportVectorAsync(rest, stdout, ct); break;
+                case "conversations":
+                case "events":
+                case "dtc-story":
+                case "conformance":
+                case "identity": code = await WorkflowAsync(args[0], rest, stdout, ct); break;
+                case "batch": code = await BatchAsync(rest, stdout, ct); break;
                 default: throw new UsageException($"Unknown command '{args[0]}'.");
             }
             return code;
@@ -428,13 +444,16 @@ public static partial class CliCommands
 
     private static async Task WriteTableAsync(string path, ReportTable table, CancellationToken ct)
     {
-        await using var w = new StreamWriter(path, false, new UTF8Encoding(false));
-        await w.WriteLineAsync(string.Join(",", table.Headers.Select(Csv)));
-        foreach (var row in table.Rows)
+        var ctx = CliContext.Current;
+        var format = ctx?.Format ?? CliFormat.Csv;
+        if (path == "-" && ctx is not null)
         {
-            ct.ThrowIfCancellationRequested();
-            await w.WriteLineAsync(string.Join(",", row.Select(Csv)));
+            ctx.TableToStdout = true;
+            await ctx.RawOut.WriteAsync(CliTableFormatter.Format(table, format, ct));
+            await ctx.RawOut.FlushAsync(ct);
+            return;
         }
+        await File.WriteAllTextAsync(path, CliTableFormatter.Format(table, format, ct), new UTF8Encoding(false), ct);
     }
 
     private static double ParsePositive(string text, string name)

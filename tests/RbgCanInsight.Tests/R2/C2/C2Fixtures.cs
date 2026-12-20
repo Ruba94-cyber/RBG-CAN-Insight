@@ -28,6 +28,7 @@ internal static class C2Fixtures
         b.UdsExchange(Req, Res, [0x34, 0x00, 0x44, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x01, 0x00], [0x74, 0x20, 0x01, 0x00]).Advance(5);
         b.UdsExchange(Req, Res, [0x36, 0x01, 1, 2, 3, 4], [0x76, 0x01]).Advance(5);
         b.UdsExchange(Req, Res, [0x37], [0x77]).Advance(20);
+        b.UdsNegative(Req, Res, ReadDid(0xF192), 0x24).Advance(20);
         b.UdsExchange(Req2, Res2, ReadDid(0xF189), DidResponse(0xF189, Encoding.ASCII.GetBytes("SW-1.2.3"))).Advance(20);
         return b.ToFrames();
     }
