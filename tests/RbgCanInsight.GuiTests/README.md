@@ -3,7 +3,7 @@
 This is an **opt-in, real-process, UI Automation 3 suite** using FlaUI 5,
 .NET 10 and xUnit. It is separate from the headless unit tests, so normal
 dotnet test on RbgCanInsight.sln does **not** launch a graphical process.
-There is **no GitHub Actions workflow**. Use an interactive, **unlocked**
+CI runs this suite on GitHub-hosted Windows runners (.github/workflows/ci.yml). Locally, use an interactive, **unlocked**
 Windows desktop session, with .NET 10 Desktop SDK and a working display.
 
 Run from the repository root on the Windows development PC:

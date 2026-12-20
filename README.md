@@ -20,6 +20,10 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/Ruba94-cyber/RBG-CAN-Insight/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Ruba94-cyber/RBG-CAN-Insight/actions/workflows/ci.yml/badge.svg" /></a>
+</p>
+
+<p align="center">
   <img alt="Windows desktop" src="https://img.shields.io/badge/Windows-desktop-263238?logo=windows&logoColor=white" />
   <img alt=".NET 10" src="https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white" />
   <img alt="Offline analysis" src="https://img.shields.io/badge/Analysis-offline%20only-24786E" />
