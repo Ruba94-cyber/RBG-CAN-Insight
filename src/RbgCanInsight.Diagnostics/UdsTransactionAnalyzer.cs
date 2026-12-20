@@ -718,7 +718,7 @@ public static class UdsTransactionAnalyzer
             ? DiagnosticIdClassifier.IsFunctional29Bit(request.Identifier)
             : request.Identifier == 0x7DF;
 
-    private static bool EndpointsCompatible(
+    internal static bool EndpointsCompatible(
         IsoTpMessage request,
         IsoTpMessage response,
         IReadOnlyList<DidCatalog> catalogs)

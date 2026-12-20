@@ -43,3 +43,9 @@ Usability, diagnostics and logger-integration release. Draft: the version number
 - All fixtures, including the demo files, are synthetic.
 
 Retain the licensing terms of the previous releases: the GitHub build is free for personal, non-commercial use; business and professional use requires a separate commercial license.
+
+## Diagnostics accuracy fixes
+
+- Dynamic DID tracking pairs requests and responses per ECU address pair, so concurrent requests to different ECUs on the same channel are no longer mixed up.
+- NRC 0x26 (failurePreventsExecutionOfRequestedAction) is accepted for every service, which removes false conformance findings.
+- ClearDiagnosticInformation (0x14) understands functional and high-byte DTC groups. Where group membership cannot be proven from a trace, the DTC story says the clear "possibly" covers it instead of counting a confirmed clear.

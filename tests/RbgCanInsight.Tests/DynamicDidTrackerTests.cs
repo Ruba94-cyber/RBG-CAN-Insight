@@ -526,4 +526,20 @@ public sealed class DynamicDidTrackerTests
         Assert.Empty(IsoTpDidExtractor.ExtractDynamic(frames, [Scalar(0xF405, "A_UINT8", 8)], i => i < 4 ? 0 : 1));
         Assert.Empty(IsoTpDidExtractor.ExtractDynamic(frames, []));
     }
+
+    [Fact]
+    public void ConcurrentRequestsToTwoEcus_AreNotCrossPaired()
+    {
+        // Requests to 0x7E0 and 0x7E1 are both open when 0x7E8 answers the first one: it must not
+        // be paired with the later request to the other ECU.
+        var t = new TraceBuilder().At(1);
+        t.Frame(0x7E0, [0x04, 0x2C, 0x03, 0xF3, 0x00, 0, 0, 0]).Advance(1);
+        t.Frame(0x7E1, [0x04, 0x2C, 0x03, 0xF3, 0x01, 0, 0, 0]).Advance(1);
+        t.Frame(0x7E8, [0x04, 0x6C, 0x03, 0xF3, 0x00, 0, 0, 0]).Advance(1);
+        t.Frame(0x7E9, [0x04, 0x6C, 0x03, 0xF3, 0x01, 0, 0, 0]).Advance(1);
+        var analysis = Analyze(t);
+        Assert.Equal(2, analysis.Events.Count);
+        Assert.Contains(analysis.Events, e => e.Ecu.ResponseIdentifier == 0x7E8 && e.Did == 0xF300);
+        Assert.Contains(analysis.Events, e => e.Ecu.ResponseIdentifier == 0x7E9 && e.Did == 0xF301);
+    }
 }

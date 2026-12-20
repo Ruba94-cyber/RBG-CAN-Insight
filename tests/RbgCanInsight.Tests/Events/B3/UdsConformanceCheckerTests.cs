@@ -35,6 +35,14 @@ public sealed class UdsConformanceCheckerTests
         Assert.Equal(UdsNrcVerdict.Allowed, UdsNrcRules.Judge((byte)sid, (byte)nrc));
 
     [Theory]
+    [InlineData(0x3E)]
+    [InlineData(0x22)]
+    [InlineData(0x14)]
+    [InlineData(0x2E)]
+    public void FailurePreventsExecution_0x26_IsAllowedForAnyService(int sid) =>
+        Assert.Equal(UdsNrcVerdict.Allowed, UdsNrcRules.Judge((byte)sid, 0x26));
+
+    [Theory]
     [InlineData(0x3E, 0x31)]
     [InlineData(0x3E, 0x22)]
     [InlineData(0x22, 0x35)]

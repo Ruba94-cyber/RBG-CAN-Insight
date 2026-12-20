@@ -19,7 +19,7 @@ public enum UdsNrcVerdict
 public static class UdsNrcRules
 {
     // Allowed for every service.
-    private static readonly HashSet<byte> Universal = [0x10, 0x11, 0x21, 0x78, 0x7F];
+    private static readonly HashSet<byte> Universal = [0x10, 0x11, 0x21, 0x26, 0x78, 0x7F];
 
     // 0x81..0x94 specialise conditionsNotCorrect (rpm, temperature, speed, voltage ...).
     private const byte ConditionRangeStart = 0x81;

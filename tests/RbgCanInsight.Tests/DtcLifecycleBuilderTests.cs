@@ -491,6 +491,49 @@ public sealed class DtcLifecycleBuilderTests
         var frames = b.ToFrames();
         Assert.Equal(Detect(frames), Detect(frames));
     }
+
+    [Fact]
+    public void FunctionalGroupClear_IsPossiblyCovering_NotACertainClear()
+    {
+        var report = DtcLifecycleBuilder.Build(
+        [
+            Obs(1, DtcObservationKind.Reported, code: 0x012345, status: 0x09),
+            Obs(2, DtcObservationKind.ClearAcknowledged, code: 0xFFFF33)
+        ]);
+        var story = Assert.Single(report.Stories);
+        Assert.Equal(0, story.ClearCount);
+        Assert.True(story.ClearResultUnknown);
+        Assert.Contains(story.Steps, st => st.Kind == DtcStoryStepKind.ClearUnconfirmed &&
+                                           st.Text.Contains("possibly", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void SafetyGroupClear_IsPossiblyCovering()
+    {
+        var report = DtcLifecycleBuilder.Build(
+        [
+            Obs(1, DtcObservationKind.Reported, code: 0x012345, status: 0x09),
+            Obs(2, DtcObservationKind.ClearAcknowledged, code: 0xFFFFD0)
+        ]);
+        Assert.Equal(0, Assert.Single(report.Stories).ClearCount);
+        Assert.Empty(report.UnmatchedClears);
+    }
+
+    [Fact]
+    public void HighByteGroupClear_CoversOnlyDtcsWithSameHighByte()
+    {
+        var report = DtcLifecycleBuilder.Build(
+        [
+            Obs(1, DtcObservationKind.Reported, code: 0x012345, status: 0x09),
+            Obs(1, DtcObservationKind.Reported, code: 0x022345, status: 0x09),
+            Obs(2, DtcObservationKind.ClearAcknowledged, code: 0x010000)
+        ]);
+        var same = report.Stories.Single(st => st.Code == 0x012345);
+        var other = report.Stories.Single(st => st.Code == 0x022345);
+        Assert.True(same.ClearResultUnknown);
+        Assert.False(other.ClearResultUnknown);
+        Assert.Equal(0, other.ClearCount);
+    }
 }
 
 public sealed class DiagnosticInsightDtcStoryTests
@@ -510,4 +553,5 @@ public sealed class DiagnosticInsightDtcStoryTests
     [Fact]
     public void EmptySnapshot_HasNoStories() =>
         Assert.Empty(DiagnosticInsightSnapshot.Empty.DtcStories.Stories);
+
 }

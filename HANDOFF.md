@@ -168,3 +168,12 @@ A library-only mapper converts a separately supplied, normalized metadata snapsh
     - `GuiAnalysisToolsContentTests.J1939MultiLoggerReportShowsSeparateLoggerColumnInRealGui` — **PASSED** (verifies `Logger 1` and `Logger 2` rows and separated `SPN 100 FMI 3` / `SPN 110 FMI 5` in real GUI + exported CSV).
     - `GuiVectorImportTests`: `VectorConfigurationImportDialogInspectsSyntheticCfgNonDestructively` passed in the 4-test batch (3/4 passed; `VectorConfigurationImportDialogLoadsSyntheticSnapshotIntoWorkspace` hit a 26 s UIA startup timeout in batch and **PASSED 1/1** in isolated re-run).
   - Local Vector `.cfg` folder checks (outside public repo): `PanelTest.cfg` (`Imported=3, Partial=0, Unsupported=3, Missing=0`), `Empty.cfg` (`Imported=1, Partial=0, Unsupported=3, Missing=0`), `RBG_ECU_Compile_Verified.cfg` (`Imported=10, Partial=1, Unsupported=3, Missing=0`).
+
+## Diagnostics roadmap B0-B8 and review fixes
+
+- **B0-B8**: synthetic trace builder, UDS conformance checker (NRC rules), ISO-TP conformance events, DTC lifecycle stories, ECU identity, flash/transfer and security-access analysis, ECU state lanes, dynamic DID tracking, trace-to-trace diagnostic diff, AI export v2 with redaction, `diag-check` CLI and the Events & Diagnostics workspace with FlaUI coverage.
+- **Review fixes**
+  - `DynamicDidTracker` now pairs a response with its request by ECU addressing (request target to response source, reusing `UdsTransactionAnalyzer.EndpointsCompatible`, plus routes learned from earlier pairs), so concurrent requests to two ECUs on one channel no longer cross-pair.
+  - `UdsNrcRules`: NRC 0x26 (failurePreventsExecutionOfRequestedAction) is in the universal set, removing CNF-001 false positives.
+  - `DtcLifecycleBuilder`: UDS 0x14 groups. Exact code and 0xFFFFFF stay certain. The functional groups 0xFFFF33 (emissions) and 0xFFFFD0 (safety), and group values with 0x0000 low bytes matched on the DTC high byte, are "possibly covers": the story gets a ClearUnconfirmed step and "clear result unknown", but no confirmed clear is counted, because group membership is not visible in a trace.
+- Tests: all unit tests pass; new tests cover each fix.

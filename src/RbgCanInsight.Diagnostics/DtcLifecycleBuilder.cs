@@ -255,31 +255,48 @@ public static class DtcLifecycleBuilder
         b.ClearedSinceLastReport = false;
     }
 
-    private static bool Matches(Builder b, DtcObservation clear)
+    private enum ClearCoverage { None, Certain, Possible }
+
+    /// <summary>Whether a clear command covers a story. Exact code, -1 and 0xFFFFFF (all groups) are certain. UDS
+    /// ISO 14229-1 Annex D.1 functional groups (0xFFFF33 emissions-related, 0xFFFFD0 safety-related) and group
+    /// values with 0x0000 low bytes (matched against the DTC high byte) are only "possible": membership depends on
+    /// the ECU's DTC-to-group assignment, which a trace does not show, so they never count as a confirmed clear.</summary>
+    private static ClearCoverage Coverage(Builder b, DtcObservation clear)
     {
-        if (clear.Protocol != b.Protocol) return false;
+        if (clear.Protocol != b.Protocol) return ClearCoverage.None;
         // A mode 04 clear never touches permanent DTCs (SAE J1979).
-        if (b.Protocol == DtcProtocol.Obd && b.LastMemory.Contains("permanent", StringComparison.Ordinal)) return false;
+        if (b.Protocol == DtcProtocol.Obd && b.LastMemory.Contains("permanent", StringComparison.Ordinal)) return ClearCoverage.None;
         var broadcast = clear.Ecu.Length == 0 || string.Equals(clear.Ecu, BroadcastEcu, StringComparison.Ordinal);
-        if (!broadcast && !string.Equals(clear.Ecu, b.Ecu, StringComparison.OrdinalIgnoreCase)) return false;
-        // -1: the command clears everything the protocol/ECU stores; UDS groups: all or exactly this DTC.
-        return clear.Code is -1 or 0xFFFFFF || clear.Code == b.Code;
+        if (!broadcast && !string.Equals(clear.Ecu, b.Ecu, StringComparison.OrdinalIgnoreCase)) return ClearCoverage.None;
+        if (clear.Code is -1 or 0xFFFFFF || clear.Code == b.Code) return ClearCoverage.Certain;
+        if (b.Protocol != DtcProtocol.Uds) return ClearCoverage.None;
+        if (clear.Code is 0xFFFF33 or 0xFFFFD0) return ClearCoverage.Possible;
+        if (clear.Code > 0 && (clear.Code & 0xFFFF) == 0 && (clear.Code >> 16) == (b.Code >> 16))
+            return ClearCoverage.Possible;
+        return ClearCoverage.None;
     }
 
     private static void ApplyClear(Dictionary<(DtcProtocol, string, int), Builder> stories, DtcObservation o,
         List<DtcObservation> unmatched)
     {
-        var targets = stories.Values.Where(b => b.Seen && Matches(b, o)).ToArray();
+        var targets = stories.Values.Select(b => (Story: b, Coverage: b.Seen ? Coverage(b, o) : ClearCoverage.None))
+            .Where(x => x.Coverage != ClearCoverage.None).ToArray();
         if (targets.Length == 0)
         {
             unmatched.Add(o);
             return;
         }
-        foreach (var b in targets)
+        foreach (var (b, coverage) in targets)
         {
             b.Touch(o.TimestampNanoseconds);
             switch (o.Kind)
             {
+                case DtcObservationKind.ClearAcknowledged when coverage == ClearCoverage.Possible:
+                    b.ClearUnknown = true;
+                    b.Steps.Add(new DtcStoryStep(o.TimestampNanoseconds, DtcStoryStepKind.ClearUnconfirmed, b.LastStatus,
+                        "Clear acknowledged for a DTC group; this DTC possibly is covered (group membership is not visible in the trace). " + o.Detail,
+                        o.FrameIndices));
+                    break;
                 case DtcObservationKind.ClearAcknowledged:
                     b.Clears++;
                     b.ClearedSinceLastReport = true;

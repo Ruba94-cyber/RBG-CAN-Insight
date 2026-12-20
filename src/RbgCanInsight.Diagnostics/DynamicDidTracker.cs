@@ -100,7 +100,10 @@ public static class DynamicDidTracker
         var periodic = new List<PeriodicDidEvent>();
         var issues = new List<string>();
         var definitions = new Dictionary<(DiagnosticEcuKey, int), List<DynamicDidSource>>();
-        var pending = new Dictionary<(int Channel, byte Sid), IsoTpMessage>();
+        // Open requests per (channel, SID); a response is paired by ECU addressing (request target <-> response
+        // source) as UdsTransactionAnalyzer does, so concurrent requests to two ECUs cannot be crossed.
+        var pending = new Dictionary<(int Channel, byte Sid), List<IsoTpMessage>>();
+        var learnedRoutes = new Dictionary<(int Channel, uint ResponseId, bool Ext), uint>();
 
         foreach (var message in messages.Where(m => m.IsComplete && m.Payload.Length >= 1)
                      .OrderBy(m => m.StartTimestampNanoseconds))
@@ -109,7 +112,11 @@ public static class DynamicDidTracker
             var sid = payload[0];
             if (sid is 0x2C or 0x22 or 0x2A)
             {
-                pending[(message.Channel, sid)] = message;
+                if (!pending.TryGetValue((message.Channel, sid), out var open))
+                    pending[(message.Channel, sid)] = open = [];
+                // A repeated request on the same identifier supersedes the earlier unanswered one.
+                open.RemoveAll(r => r.Identifier == message.Identifier && r.IsExtended == message.IsExtended);
+                open.Add(message);
                 continue;
             }
             byte requestSid;
@@ -118,13 +125,14 @@ public static class DynamicDidTracker
             else if (sid == 0x7F && payload.Length >= 3 && payload[1] is 0x2C or 0x22 or 0x2A)
             {
                 // NRC 0x78 (responsePending) is not final: the positive response still answers the request.
-                if (payload[2] != 0x78) pending.Remove((message.Channel, payload[1]));
+                if (payload[2] != 0x78) TakeRequest(pending, learnedRoutes, message, payload[1], remember: false);
                 continue;
             }
             else
                 continue;
 
-            if (!pending.Remove((message.Channel, requestSid), out var request) ||
+            var request = TakeRequest(pending, learnedRoutes, message, requestSid, remember: true);
+            if (request is null ||
                 request.Identifier == message.Identifier && request.IsExtended == message.IsExtended ||
                 message.StartTimestampNanoseconds < request.EndTimestampNanoseconds ||
                 message.StartTimestampNanoseconds - request.EndTimestampNanoseconds > MaxRequestAgeNanoseconds)
@@ -146,6 +154,38 @@ public static class DynamicDidTracker
             }
         }
         return new DynamicDidAnalysis(events, reads, periodic, issues);
+    }
+
+    /// <summary>Removes and returns the open request this response answers: addressing-compatible (request target
+    /// matches response source), within the age window, preferring a route already learned for this responder and
+    /// otherwise the most recent candidate.</summary>
+    private static IsoTpMessage? TakeRequest(Dictionary<(int Channel, byte Sid), List<IsoTpMessage>> pending,
+        Dictionary<(int Channel, uint ResponseId, bool Ext), uint> learnedRoutes, IsoTpMessage response, byte sid,
+        bool remember)
+    {
+        if (!pending.TryGetValue((response.Channel, sid), out var open) || open.Count == 0) return null;
+        var routeKey = (response.Channel, response.Identifier, response.IsExtended);
+        var hasLearned = learnedRoutes.TryGetValue(routeKey, out var learnedRequestId);
+        var candidates = open.Where(r =>
+            r.Identifier != response.Identifier &&
+            UdsTransactionAnalyzer.EndpointsCompatible(r, response, []) &&
+            response.StartTimestampNanoseconds >= r.EndTimestampNanoseconds &&
+            response.StartTimestampNanoseconds - r.EndTimestampNanoseconds <= MaxRequestAgeNanoseconds).ToList();
+        if (hasLearned && candidates.Any(r => r.Identifier == learnedRequestId))
+            candidates = candidates.Where(r => r.Identifier == learnedRequestId).ToList();
+        else
+        {
+            // Prefer requests whose identifier is not already known to be answered by a different responder.
+            var unclaimed = candidates.Where(r => !learnedRoutes.Any(l =>
+                l.Key.Channel == r.Channel && l.Value == r.Identifier && l.Key.Ext == r.IsExtended &&
+                l.Key.ResponseId != response.Identifier)).ToList();
+            if (unclaimed.Count > 0) candidates = unclaimed;
+        }
+        if (candidates.Count == 0) return null;
+        var chosen = candidates.OrderByDescending(r => r.EndTimestampNanoseconds).First();
+        open.Remove(chosen);
+        if (remember) learnedRoutes[routeKey] = chosen.Identifier;
+        return chosen;
     }
 
     // ------------------------------------------------------------------------------------------ 0x2C
