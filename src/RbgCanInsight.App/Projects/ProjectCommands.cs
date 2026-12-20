@@ -48,7 +48,7 @@ public static class ProjectCommands
                 vm.DbcDatabases.Select(d => new ProjectDbcSource(
                     d.Path, d.ChannelIndex > 0 ? d.ChannelIndex - 1 : null, d.MatchByPgn)),
                 vm.Mapping.CatalogPaths,
-                CaptureMarkers(vm), vm.TraceWorkspaceMergeMode.ToString());
+                CaptureMarkers(vm), vm.TraceWorkspaceMergeMode.ToString(), vm.ResolveProjectSession);
             ProjectStore.Save(dialog.FileName, capture.Project);
             ProjectSession.Set(capture.Project, dialog.FileName);
 
@@ -57,7 +57,8 @@ public static class ProjectCommands
                        $"{capture.Project.Markers.Count} marker(s) and {capture.Project.Annotations.Count} note(s). " +
                        "The files themselves are not copied or modified.";
             if (capture.SkippedFiles.Count > 0)
-                text += "\n\nNot recorded because they no longer exist:\n" + string.Join("\n", capture.SkippedFiles);
+                text += "\n\nNot recorded because they no longer exist:\n" +
+                        string.Join("\n", capture.SkippedFiles.Select(RbgCanInsight.Analysis.SourceDisplayName.Location));
             MessageBox.Show(owner, text, "Project saved", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

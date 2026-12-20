@@ -305,7 +305,7 @@ public sealed class DataStudioViewModel : ObservableObject
             (_host.IsTraceLoaded ? new[] { _host.CurrentTracePhysicalPath } : []);
         _diagnosticSourceChoices = ["All recordings",
             .. paths.Select((path, index) =>
-                $"Logger {index + 1} · {System.IO.Path.GetFileName(path)}")];
+                $"Logger {index + 1} · {RbgCanInsight.Analysis.SourceDisplayName.Label(path)}")];
         _diagnosticSourceIndex = 0;
         _allDtcRows = _host.Uds.FaultRows
             .Select(row => new DataStudioFaultRow(row, paths)).ToArray();
@@ -544,6 +544,11 @@ public sealed class DataStudioViewModel : ObservableObject
         {
             var name = string.IsNullOrWhiteSpace(SavedName) ? $"Analysis {DateTime.Now:yyyy-MM-dd HH:mm}" : SavedName;
             var paths = _host.StudioSourcePaths();
+            if (RbgCanInsight.Analysis.SessionPersistenceMessages.ContainsSession(paths.Select(p => (string?)p.Path)))
+            {
+                SavedStatus = RbgCanInsight.Analysis.SessionPersistenceMessages.SavedStudioAnalysis;
+                return;
+            }
             SavedStatus = "Fingerprinting the source files…";
             var sources = await Task.Run(() => paths
                 .Select(p => StudioSavedAnalysisStore.DescribeSource(p.Kind, p.Path)).ToList());
