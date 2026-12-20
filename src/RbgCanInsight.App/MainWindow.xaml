@@ -3794,7 +3794,11 @@
           <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Disabled"
                         >
             <WrapPanel Orientation="Horizontal">
-              <TextBlock Text="INVESTIGATE" Style="{StaticResource MutedText}" FontWeight="SemiBold"
+              <Button Content="Conversations" Style="{StaticResource AccentButton}" Margin="0,0,12,0"
+                      Tag="0" Click="OnUdsQuickViewClick" AutomationProperties.Name="Show diagnostic conversations in plain language"
+                      AutomationProperties.AutomationId="uds.viewConversations"
+                      ToolTip="Request and response pairs in plain language, with a certainty level for each" />
+              <TextBlock Text="ADVANCED VIEWS" Style="{StaticResource MutedText}" FontWeight="SemiBold"
                          FontSize="10" VerticalAlignment="Center" Margin="0,0,10,0"/>
               <Button Content="Overview" Style="{StaticResource ToolButton}" Margin="0,0,5,0"
                       Tag="1" Click="OnUdsQuickViewClick" AutomationProperties.Name="Show diagnostic overview" />
@@ -3969,6 +3973,94 @@
             </Grid>
           </Grid>
         </Border>
+
+        <!-- Conversations (default UDS view): plain-language request -> response list. The detail strip has a
+             fixed height, so selecting a row never changes the grid size or scroll position. -->
+        <Grid Grid.Row="1" Grid.RowSpan="3"
+              Visibility="{Binding Uds.SelectedViewIndex, Converter={StaticResource NavVisibility}, ConverterParameter=0}">
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="58" />
+          </Grid.RowDefinitions>
+          <DockPanel Grid.Row="0" Margin="0,0,0,8">
+            <ComboBox DockPanel.Dock="Left" Width="120" ItemsSource="{Binding Uds.ConversationFilterChoices}"
+                      SelectedIndex="{Binding Uds.SelectedConversationFilterIndex}" Margin="0,0,8,0"
+                      AutomationProperties.Name="Conversation filter" AutomationProperties.AutomationId="uds.conversationFilter" />
+            <ComboBox DockPanel.Dock="Left" Width="130" ItemsSource="{Binding Uds.ConversationProtocolChoices}"
+                      SelectedIndex="{Binding Uds.SelectedConversationProtocolIndex}" Margin="0,0,8,0"
+                      AutomationProperties.Name="Conversation protocol" AutomationProperties.AutomationId="uds.conversationProtocol" />
+            <ComboBox DockPanel.Dock="Left" Width="150" ItemsSource="{Binding Uds.ConversationCertaintyChoices}"
+                      SelectedIndex="{Binding Uds.SelectedConversationCertaintyIndex}" Margin="0,0,8,0"
+                      AutomationProperties.Name="Conversation certainty" AutomationProperties.AutomationId="uds.conversationCertainty" />
+            <Button DockPanel.Dock="Right" Content="Open raw frames" Command="{Binding Uds.OpenConversationFrameCommand}"
+                    Margin="8,0,0,0" ToolTip="Jump to the first raw CAN frame of the selected conversation"
+                    AutomationProperties.AutomationId="uds.conversationOpenFrame" />
+            <TextBlock DockPanel.Dock="Right" Text="{Binding Uds.ConversationSummaryText}" Style="{StaticResource MutedText}"
+                       VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.AutomationId="uds.conversationSummary" />
+            <TextBox Text="{Binding Uds.ConversationSearchText, UpdateSourceTrigger=PropertyChanged}"
+                     common:PlaceholderService.Text="🔍 Filter ECU, service, DID, DTC or outcome…"
+                     AutomationProperties.Name="Filter conversations" AutomationProperties.AutomationId="uds.conversationSearch" />
+          </DockPanel>
+          <DataGrid Grid.Row="1" x:Name="UdsConversationsGrid" AutomationProperties.AutomationId="uds.conversationsGrid"
+                    AutomationProperties.Name="Diagnostic conversations"
+                    MouseDoubleClick="OnUdsConversationDoubleClick"
+                    ToolTip="Double-click a conversation to open its first raw frame in the Trace"
+                    ItemsSource="{Binding Uds.VisibleConversationRows}" SelectedItem="{Binding Uds.SelectedConversationRow}"
+                    AutoGenerateColumns="False" IsReadOnly="True" CanUserSortColumns="True" SelectionMode="Single"
+                    EnableRowVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                    FontSize="12.5" RowHeight="30">
+            <DataGrid.RowStyle>
+              <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding IsProblem}" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource ChangedRowHighlightBrush}" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </DataGrid.RowStyle>
+            <DataGrid.Columns>
+              <DataGridTextColumn Header="Time [s]" Binding="{Binding TimeText}" SortMemberPath="Row.TimestampNanoseconds" Width="95" MinWidth="95" FontFamily="Consolas" />
+              <DataGridTextColumn Header="Protocol" Binding="{Binding ProtocolText}" Width="85" MinWidth="75" />
+              <DataGridTextColumn Header="ECU" Binding="{Binding Ecu}" Width="110" MinWidth="80" />
+              <DataGridTextColumn Header="Service" Binding="{Binding Service}" Width="170" MinWidth="120" />
+              <DataGridTextColumn Header="Subject" Binding="{Binding Subject}" Width="*" MinWidth="160">
+                <DataGridTextColumn.ElementStyle>
+                  <Style TargetType="TextBlock">
+                    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                    <Setter Property="ToolTip" Value="{Binding DetailText}" />
+                  </Style>
+                </DataGridTextColumn.ElementStyle>
+              </DataGridTextColumn>
+              <DataGridTextColumn Header="Outcome" Binding="{Binding OutcomeText}" Width="200" MinWidth="120">
+                <DataGridTextColumn.ElementStyle>
+                  <Style TargetType="TextBlock">
+                    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                    <Setter Property="ToolTip" Value="{Binding OutcomeText}" />
+                  </Style>
+                </DataGridTextColumn.ElementStyle>
+              </DataGridTextColumn>
+              <DataGridTextColumn Header="Certainty" Binding="{Binding BadgeText}" SortMemberPath="Row.Confidence" Width="120" MinWidth="110">
+                <DataGridTextColumn.ElementStyle>
+                  <Style TargetType="TextBlock">
+                    <Setter Property="ToolTip" Value="{Binding CertaintyTooltip}" />
+                  </Style>
+                </DataGridTextColumn.ElementStyle>
+              </DataGridTextColumn>
+            </DataGrid.Columns>
+          </DataGrid>
+          <TextBlock Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="460"
+                     TextAlignment="Center" IsHitTestVisible="False" Style="{StaticResource MutedText}"
+                     AutomationProperties.AutomationId="uds.conversationsEmpty"
+                     Text="No diagnostic conversations found. Open a trace that contains UDS, OBD-II or J1939 diagnostic messages, or use the Advanced views to inspect transport details."
+                     Visibility="{Binding Uds.HasNoConversations, Converter={StaticResource VisibleWhenTrue}}" />
+          <Border Grid.Row="2" Style="{StaticResource Card}" Padding="10,6" Margin="0,8,0,0"
+                  AutomationProperties.AutomationId="uds.conversationDetail">
+            <TextBlock Text="{Binding Uds.SelectedConversationRow.DetailText, Mode=OneWay}" TextWrapping="Wrap"
+                       TextTrimming="CharacterEllipsis" FontFamily="Consolas" FontSize="12"
+                       ToolTip="{Binding Uds.SelectedConversationRow.CertaintyTooltip}" />
+          </Border>
+        </Grid>
 
         <!-- Read-only overview: no diagnostic transmission controls exist anywhere in this workspace. -->
         <Grid Grid.Row="1" Grid.RowSpan="3"

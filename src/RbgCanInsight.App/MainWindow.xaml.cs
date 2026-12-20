@@ -1680,6 +1680,14 @@ public partial class MainWindow : Window
 
     /// <summary>Opens the selected UDS transaction's transport, payload and decoded
     /// values in a window (double-click on a transaction row).</summary>
+    private void OnUdsConversationDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (FindAncestorSafe<DataGridRow>(e.OriginalSource) is null)
+            return;
+        if (_viewModel.Uds.OpenConversationFrameCommand.CanExecute(null))
+            _viewModel.Uds.OpenConversationFrameCommand.Execute(null);
+    }
+
     private void OnUdsTransactionDoubleClick(object sender, MouseButtonEventArgs e)
     {
         if (FindAncestorSafe<DataGridRow>(e.OriginalSource) is null)
