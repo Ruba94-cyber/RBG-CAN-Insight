@@ -512,6 +512,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     // Owns the frame storage of the loaded trace (a memory-mapped spill file for very large ones).
     private CanFrameCollection? _loadedFrames;
     private readonly List<DbcDatabase> _databases = [];
+    // User configuration of the vehicle-event detectors (NM mapping, power-state options, signal rules). Restored from the
+    // project; the defaults apply when nothing is configured.
+    public RbgCanInsight.Analysis.Events.VehicleEventSettings VehicleEventSettings { get; set; } = new();
     private readonly Dictionary<string, string> _databasePaths = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, DbcOptionsState> _dbcOptions = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _autoResolvedDbcFixKeys = new(StringComparer.OrdinalIgnoreCase);
@@ -5379,6 +5382,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             (string.IsNullOrWhiteSpace(singleSourcePath) ? [] : [singleSourcePath]);
         var databases = _databases.ToArray();
         var diagnosticCatalogs = Mapping.Catalogs;
+        var vehicleEventSettings = VehicleEventSettings;
 
         _analysisCancellation?.Cancel();
         _analysisCancellation?.Dispose();
@@ -5458,7 +5462,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                     ? DiagnosticConversationBuilder.Build(frames, builtUdsTransactions, physicalSourceAt, token)
                     : [];
                 builtPlotEvents = frames.Count > 0
-                    ? PlotEventBuilder.BuildAll(frames, builtConversations, cancellationToken: token)
+                    ? PlotEventBuilder.BuildAll(frames, builtConversations,
+                        services: RbgCanInsight.Analysis.Events.VehicleEventServicesComposer.Compose(
+                            vehicleEventSettings, databases, diagnosticCatalogs, builtTimelines),
+                        cancellationToken: token)
                     : [];
                 var builtUdsCorrelations = BuildUdsCanCorrelations(
                     builtUdsInsight, diagnosticCatalogs, databases, builtTimelines,

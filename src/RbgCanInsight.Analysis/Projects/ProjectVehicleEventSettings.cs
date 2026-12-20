@@ -1,0 +1,166 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using RbgCanInsight.Analysis.Events;
+
+namespace RbgCanInsight.Analysis.Projects;
+
+/// <summary>Persisted vehicle-event configuration of a project (<see cref="AnalysisProject.VehicleEvents"/>). Absent in
+/// old project files; every field has a default, unknown properties are preserved, and invalid stored values fall back
+/// to the defaults instead of failing the load.</summary>
+public sealed class ProjectVehicleEventSettings
+{
+    public ProjectNmSettings? NetworkManagement { get; set; }
+    public ProjectPowerStateSettings? PowerState { get; set; }
+    public List<ProjectSignalRule> SignalRules { get; set; } = new();
+    public List<ProjectLevelRule> LevelRules { get; set; } = new();
+    [JsonExtensionData] public SortedDictionary<string, JsonElement>? ExtensionData { get; set; }
+
+    public static ProjectVehicleEventSettings FromSettings(VehicleEventSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        var d = new ProjectVehicleEventSettings();
+        if (settings.NetworkManagement is { } nm)
+            d.NetworkManagement = new ProjectNmSettings
+            {
+                Flavor = nm.Flavor.ToString(), BaseId = nm.BaseId, NodeCount = nm.NodeCount, IsExtended = nm.IsExtended,
+                Channel = nm.Channel, NodeByteIndex = nm.NodeByteIndex, ControlByteIndex = nm.ControlByteIndex,
+                RepeatMessageRequestMask = nm.RepeatMessageRequestMask,
+                CoordinatorSleepReadyMask = nm.CoordinatorSleepReadyMask, ActiveWakeupMask = nm.ActiveWakeupMask,
+                PartialNetworkMask = nm.PartialNetworkMask, NodeTimeoutNanoseconds = nm.NodeTimeoutNanoseconds,
+                BusSleepSilenceNanoseconds = nm.BusSleepSilenceNanoseconds
+            };
+        d.PowerState = new ProjectPowerStateSettings
+        {
+            BusSilenceNanoseconds = settings.PowerState.BusSilenceNanoseconds,
+            IncludeDiagnosticPowerEvents = settings.PowerState.IncludeDiagnosticPowerEvents,
+            MaxChangesPerSignal = settings.PowerState.MaxChangesPerSignal,
+            StateSignalKeys = settings.PowerStateSignalKeys.ToList()
+        };
+        d.SignalRules = settings.SignalRules.Select(r => new ProjectSignalRule
+        {
+            Name = r.Name, SignalKey = r.Rule.SignalKey, Mode = r.Rule.Mode.ToString(), Threshold = r.Rule.Threshold,
+            NamedState = r.Rule.NamedState, ChangeTolerance = r.Rule.ChangeTolerance,
+            MinimumEventSeparationNanoseconds = r.Rule.MinimumEventSeparationNanoseconds, Severity = r.Severity.ToString()
+        }).ToList();
+        d.LevelRules = settings.LevelRules.Select(r => new ProjectLevelRule
+        {
+            Name = r.Name, SignalKey = r.SignalKey, Threshold = r.Threshold, Direction = r.Direction.ToString(),
+            Hysteresis = r.Hysteresis, MinDurationNanoseconds = r.MinDurationNanoseconds, Severity = r.Severity.ToString()
+        }).ToList();
+        return d;
+    }
+
+    /// <summary>The runtime settings; null input (an old project) gives the defaults.</summary>
+    public static VehicleEventSettings ToSettings(ProjectVehicleEventSettings? stored)
+    {
+        if (stored is null) return new VehicleEventSettings();
+        NmConfiguration? nm = null;
+        if (stored.NetworkManagement is { } n)
+        {
+            var candidate = new NmConfiguration
+            {
+                Flavor = Enum.TryParse<NmFlavor>(n.Flavor, true, out var flavor) ? flavor : NmFlavor.AutosarCan,
+                BaseId = n.BaseId, NodeCount = n.NodeCount, IsExtended = n.IsExtended, Channel = n.Channel,
+                NodeByteIndex = n.NodeByteIndex, ControlByteIndex = n.ControlByteIndex,
+                RepeatMessageRequestMask = n.RepeatMessageRequestMask,
+                CoordinatorSleepReadyMask = n.CoordinatorSleepReadyMask, ActiveWakeupMask = n.ActiveWakeupMask,
+                PartialNetworkMask = n.PartialNetworkMask, NodeTimeoutNanoseconds = n.NodeTimeoutNanoseconds,
+                BusSleepSilenceNanoseconds = n.BusSleepSilenceNanoseconds
+            };
+            if (candidate.IsValid) nm = candidate;
+        }
+
+        var power = new PowerStateSettings();
+        var keys = new List<string>();
+        if (stored.PowerState is { } p)
+        {
+            power = new PowerStateSettings
+            {
+                BusSilenceNanoseconds = p.BusSilenceNanoseconds,
+                IncludeDiagnosticPowerEvents = p.IncludeDiagnosticPowerEvents,
+                MaxChangesPerSignal = p.MaxChangesPerSignal > 0 ? p.MaxChangesPerSignal : new PowerStateSettings().MaxChangesPerSignal
+            };
+            keys = (p.StateSignalKeys ?? []).Where(k => !string.IsNullOrWhiteSpace(k)).ToList();
+        }
+
+        var rules = new List<SignalRuleDefinition>();
+        foreach (var r in stored.SignalRules ?? [])
+        {
+            if (string.IsNullOrWhiteSpace(r.Name) || string.IsNullOrWhiteSpace(r.SignalKey) ||
+                !Enum.TryParse<SignalTriggerMode>(r.Mode, true, out var mode) || !double.IsFinite(r.Threshold)) continue;
+            rules.Add(new SignalRuleDefinition(r.Name,
+                new SignalTriggerRule(r.SignalKey, mode, r.Threshold, r.NamedState, r.ChangeTolerance,
+                    r.MinimumEventSeparationNanoseconds),
+                ParseSeverity(r.Severity)));
+        }
+
+        var levels = new List<SignalLevelRule>();
+        foreach (var r in stored.LevelRules ?? [])
+        {
+            var level = new SignalLevelRule(r.Name ?? "", r.SignalKey ?? "", r.Threshold,
+                Enum.TryParse<SignalLevelDirection>(r.Direction, true, out var dir) ? dir : SignalLevelDirection.Above,
+                r.Hysteresis, r.MinDurationNanoseconds, ParseSeverity(r.Severity));
+            if (level.IsValid) levels.Add(level);
+        }
+
+        return new VehicleEventSettings
+        {
+            NetworkManagement = nm, PowerState = power, PowerStateSignalKeys = keys, SignalRules = rules, LevelRules = levels
+        };
+    }
+
+    private static VehicleEventSeverity ParseSeverity(string? text) =>
+        Enum.TryParse<VehicleEventSeverity>(text, true, out var s) && Enum.IsDefined(s) ? s : VehicleEventSeverity.Warning;
+}
+
+public sealed class ProjectNmSettings
+{
+    public string Flavor { get; set; } = nameof(NmFlavor.AutosarCan);
+    public uint BaseId { get; set; } = 0x400;
+    public int NodeCount { get; set; } = 0x100;
+    public bool IsExtended { get; set; }
+    public int? Channel { get; set; }
+    public int? NodeByteIndex { get; set; }
+    public int ControlByteIndex { get; set; } = 1;
+    public byte RepeatMessageRequestMask { get; set; } = 0x01;
+    public byte CoordinatorSleepReadyMask { get; set; } = 0x08;
+    public byte ActiveWakeupMask { get; set; } = 0x10;
+    public byte PartialNetworkMask { get; set; } = 0x40;
+    public long NodeTimeoutNanoseconds { get; set; } = 1_500_000_000L;
+    public long BusSleepSilenceNanoseconds { get; set; } = 3_000_000_000L;
+    [JsonExtensionData] public SortedDictionary<string, JsonElement>? ExtensionData { get; set; }
+}
+
+public sealed class ProjectPowerStateSettings
+{
+    public long BusSilenceNanoseconds { get; set; } = 5_000_000_000L;
+    public bool IncludeDiagnosticPowerEvents { get; set; } = true;
+    public int MaxChangesPerSignal { get; set; } = 2000;
+    public List<string> StateSignalKeys { get; set; } = new();
+    [JsonExtensionData] public SortedDictionary<string, JsonElement>? ExtensionData { get; set; }
+}
+
+public sealed class ProjectSignalRule
+{
+    public string Name { get; set; } = "";
+    public string SignalKey { get; set; } = "";
+    public string Mode { get; set; } = nameof(SignalTriggerMode.CrossesAbove);
+    public double Threshold { get; set; }
+    public string? NamedState { get; set; }
+    public double ChangeTolerance { get; set; }
+    public long MinimumEventSeparationNanoseconds { get; set; }
+    public string Severity { get; set; } = nameof(VehicleEventSeverity.Warning);
+    [JsonExtensionData] public SortedDictionary<string, JsonElement>? ExtensionData { get; set; }
+}
+
+public sealed class ProjectLevelRule
+{
+    public string Name { get; set; } = "";
+    public string SignalKey { get; set; } = "";
+    public double Threshold { get; set; }
+    public string Direction { get; set; } = nameof(SignalLevelDirection.Above);
+    public double Hysteresis { get; set; }
+    public long MinDurationNanoseconds { get; set; }
+    public string Severity { get; set; } = nameof(VehicleEventSeverity.Warning);
+    [JsonExtensionData] public SortedDictionary<string, JsonElement>? ExtensionData { get; set; }
+}

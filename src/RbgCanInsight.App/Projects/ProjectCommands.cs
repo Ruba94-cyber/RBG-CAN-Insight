@@ -41,6 +41,7 @@ public static class ProjectCommands
 
         try
         {
+            ProjectSession.Current.VehicleEvents = ProjectVehicleEventSettings.FromSettings(vm.VehicleEventSettings);
             var capture = ProjectAssembler.Capture(
                 dialog.FileName,
                 ProjectSession.Current,
@@ -99,6 +100,8 @@ public static class ProjectCommands
         }
 
         var plan = ProjectAssembler.Plan(path, loaded, openChanged);
+        // Before the trace loads, so its first analysis already uses the project's detector configuration.
+        vm.VehicleEventSettings = ProjectVehicleEventSettings.ToSettings(loaded.Project.VehicleEvents);
         try
         {
             if (plan.TracePaths.Count > 0)

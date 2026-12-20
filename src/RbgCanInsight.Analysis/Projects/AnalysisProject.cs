@@ -26,6 +26,8 @@ public sealed class AnalysisProject
     [JsonPropertyOrder(11)] public string? TraceColumnLayout { get; set; }
     // Explicitly persist how multiple traces were aligned. Old projects default to ByTime.
     [JsonPropertyOrder(12)] public string TraceMergeMode { get; set; } = "ByTime";
+    // Vehicle-event detector configuration (NM mapping, power-state options, signal rules). Absent in old projects.
+    [JsonPropertyOrder(13)] public ProjectVehicleEventSettings? VehicleEvents { get; set; }
 
     [JsonExtensionData] public SortedDictionary<string, JsonElement>? ExtensionData { get; set; }
 
