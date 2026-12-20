@@ -132,6 +132,73 @@ public static class UdsFrameInterpreter
     }
 
     /// <summary>
+    /// Grades how certain a single frame is to be diagnostic traffic, with a one-line reason.
+    /// Standard identifier or catalog DID hit: Confirmed. Identifier learned from other
+    /// diagnostic frames: Probable. Payload shape only on any other identifier: Hypothetical.
+    /// Anything that is not even shaped like ISO-TP/UDS: null.
+    /// </summary>
+    public static RbgCanInsight.Diagnostics.DiagnosticRecognition? Recognize(
+        ReadOnlySpan<byte> payload,
+        uint identifier,
+        bool isExtended,
+        bool learnedDiagnosticId,
+        Func<int, string?>? didNameResolver = null)
+    {
+        if (payload.Length == 0)
+        {
+            return null;
+        }
+
+        var standard = RbgCanInsight.Diagnostics.DiagnosticIdClassifier.ClassifyId(identifier, isExtended);
+        var addressing = standard ?? RbgCanInsight.Diagnostics.RecognitionAddressing.Normal;
+        const RbgCanInsight.Diagnostics.RecognitionProtocol protocol = RbgCanInsight.Diagnostics.RecognitionProtocol.Uds;
+
+        if (standard is not null)
+        {
+            return Describe(payload, identifier, isExtended, didNameResolver) is null
+                ? null
+                : new(RbgCanInsight.Diagnostics.RecognitionConfidence.Confirmed, protocol, addressing,
+                    RbgCanInsight.Diagnostics.RecognitionReasons.StandardIdentifier);
+        }
+
+        if (didNameResolver is not null && HasCatalogDid(payload, didNameResolver))
+        {
+            return new(RbgCanInsight.Diagnostics.RecognitionConfidence.Confirmed, protocol, addressing,
+                RbgCanInsight.Diagnostics.RecognitionReasons.CatalogDid);
+        }
+
+        if (learnedDiagnosticId)
+        {
+            return Describe(payload, identifier, isExtended, didNameResolver, assumeDiagnostic: true) is null
+                ? null
+                : new(RbgCanInsight.Diagnostics.RecognitionConfidence.Probable, protocol, addressing,
+                    RbgCanInsight.Diagnostics.RecognitionReasons.LearnedIdentifier);
+        }
+
+        return Describe(payload, identifier, isExtended, didNameResolver) is null
+            ? null
+            : new(RbgCanInsight.Diagnostics.RecognitionConfidence.Hypothetical, protocol, addressing,
+                RbgCanInsight.Diagnostics.RecognitionReasons.PayloadShapeOnly);
+    }
+
+    private static bool HasCatalogDid(ReadOnlySpan<byte> payload, Func<int, string?> didNameResolver)
+    {
+        if (payload.Length < 2)
+        {
+            return false;
+        }
+
+        var uds = (payload[0] >> 4) switch
+        {
+            0x0 => payload[1..],
+            0x1 when payload.Length > 2 => payload[2..],
+            _ => ReadOnlySpan<byte>.Empty
+        };
+        return uds.Length >= 3 && uds[0] is 0x22 or 0x62 or 0x2E or 0x6E &&
+               !string.IsNullOrWhiteSpace(didNameResolver((uds[1] << 8) | uds[2]));
+    }
+
+    /// <summary>
     /// Describes a frame as ISO-TP/UDS if it plausibly is one; null otherwise. Frames on
     /// diagnostic identifiers (numeric range, or <paramref name="assumeDiagnostic"/> learned
     /// from the trace) are always interpreted; on any other identifier the payload must be a

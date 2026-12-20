@@ -44,3 +44,19 @@ public static class DiagnosticIdClassifier
     /// <summary>True for a 29-bit functional request (PF 0xDB), any priority.</summary>
     public static bool IsFunctional29Bit(uint identifier) => (identifier & 0x00FF0000u) == 0x00DB0000u;
 }
+
+/// <summary>Single source for the one-line reasons shown next to a certainty level, so the
+/// frame-level and transaction-level recognisers cannot drift apart.</summary>
+public static class RecognitionReasons
+{
+    public const string StandardIdentifier = "Standard diagnostic identifier";
+    public const string CatalogDid = "DID found in loaded catalog";
+    public const string LearnedIdentifier = "Identifier learned from other diagnostic frames on this trace";
+    public const string PayloadShapeOnly = "Payload looks like UDS but identifier is not a diagnostic one";
+    public const string J1939Dm1 = "PGN 0xFECA is J1939 DM1";
+    public const string J1939Dm2 = "PGN 0xFECB is J1939 DM2";
+    public const string ObdIdentifier = "Standard OBD-II identifier and service";
+
+    public static string RequestResponsePair(byte requestService, byte responseByte) =>
+        $"Request and response pair (service 0x{requestService:X2} \u2192 0x{responseByte:X2})";
+}

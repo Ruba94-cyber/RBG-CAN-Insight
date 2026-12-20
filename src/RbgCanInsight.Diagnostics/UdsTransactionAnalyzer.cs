@@ -287,10 +287,76 @@ public static class UdsTransactionAnalyzer
             transactions.Add(orphanTransaction);
         }
 
-        return transactions
+        var ordered = transactions
             .OrderBy(transaction => transaction.StartTimestampNanoseconds)
             .Select((transaction, index) => transaction with { Sequence = index + 1 })
             .ToArray();
+        return GradeRecognition(ordered, catalogs, prefixes, kwp);
+    }
+
+    /// <summary>Attaches a certainty level and one-line reason to every transaction. Paired
+    /// request/response on an OEM identifier is Confirmed by the pairing itself; an unpaired one is
+    /// at most Probable (identifier already proven by another pair) or Hypothetical.</summary>
+    private static DiagnosticTransaction[] GradeRecognition(
+        DiagnosticTransaction[] transactions,
+        IReadOnlyList<DidCatalog> catalogs,
+        IReadOnlyDictionary<(int Channel, uint Identifier, bool Extended), int> prefixes,
+        bool kwp)
+    {
+        static bool IsPaired(DiagnosticTransaction t) =>
+            t.Request is not null && t.Responses.Count > 0 &&
+            t.Outcome is DiagnosticOutcome.Positive or DiagnosticOutcome.Negative;
+
+        var learned = new HashSet<(uint, bool)>();
+        foreach (var t in transactions.Where(IsPaired))
+        {
+            learned.Add((t.Request!.Identifier, t.Request.IsExtended));
+            foreach (var response in t.Responses)
+                learned.Add((response.Identifier, response.IsExtended));
+        }
+
+        var protocol = kwp ? RecognitionProtocol.Kwp : RecognitionProtocol.Uds;
+        var result = new DiagnosticTransaction[transactions.Length];
+        for (var i = 0; i < transactions.Length; i++)
+        {
+            var t = transactions[i];
+            var anchor = t.Request ?? t.Responses[0];
+            var standard = DiagnosticIdClassifier.ClassifyId(anchor.Identifier, anchor.IsExtended);
+            var usesPrefix = PrefixOf(prefixes, t.Request) == 1 || t.Responses.Any(m => PrefixOf(prefixes, m) == 1);
+            var addressing = usesPrefix
+                ? RecognitionAddressing.Extended
+                : standard ?? RecognitionAddressing.Normal;
+
+            DiagnosticRecognition recognition;
+            if (standard is not null)
+            {
+                recognition = new(RecognitionConfidence.Confirmed, protocol, addressing,
+                    RecognitionReasons.StandardIdentifier);
+            }
+            else if (IsPaired(t))
+            {
+                var response = t.Responses[^1].Payload;
+                recognition = new(RecognitionConfidence.Confirmed, protocol, addressing,
+                    RecognitionReasons.RequestResponsePair(t.Request!.Payload[0], response.Length > 0 ? response[0] : (byte)0));
+            }
+            else if (t.Request is not null && HasCatalogEvidence(t.Request, catalogs))
+            {
+                recognition = new(RecognitionConfidence.Confirmed, protocol, addressing,
+                    RecognitionReasons.CatalogDid);
+            }
+            else if (learned.Contains((anchor.Identifier, anchor.IsExtended)))
+            {
+                recognition = new(RecognitionConfidence.Probable, protocol, addressing,
+                    RecognitionReasons.LearnedIdentifier);
+            }
+            else
+            {
+                recognition = new(RecognitionConfidence.Hypothetical, protocol, addressing,
+                    RecognitionReasons.PayloadShapeOnly);
+            }
+            result[i] = t with { Recognition = recognition };
+        }
+        return result;
     }
 
     /// <summary>Per-channel, timestamp-sorted flow-control frame indices, built once per analysis
