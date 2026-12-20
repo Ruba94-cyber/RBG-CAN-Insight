@@ -11,12 +11,12 @@ namespace RbgCanInsight.GuiTests;
 /// No ViewModel shortcuts, no real user preferences and no external ECU access.</summary>
 internal sealed class GuiSession : IDisposable
 {
-    private readonly FlaUI.Core.Application _app;
-    private readonly UIA3Automation _automation;
+    private FlaUI.Core.Application _app = null!;
+    private UIA3Automation _automation = null!;
     private readonly string _root;
     private readonly FileStream _desktopLock;
 
-    public FlaUI.Core.AutomationElements.Window Main { get; }
+    public FlaUI.Core.AutomationElements.Window Main { get; private set; } = null!;
     public string Root => _root;
     public string TracePath { get; }
     public string DbcPath { get; }
@@ -51,6 +51,19 @@ internal sealed class GuiSession : IDisposable
         File.WriteAllText(CddPath, Fixtures.Cdd);
         File.WriteAllText(TracePath, Fixtures.Trace);
 
+        Launch();
+        Visible("nav.dashboard");
+        }
+        catch
+        {
+            _desktopLock.Dispose(); // a failed launch must not block every later scenario
+            throw;
+        }
+    }
+
+    /// <summary>Starts the app process on this session's settings directory and waits for the main window.</summary>
+    private void Launch()
+    {
         var executable = FindExecutable();
         var start = new ProcessStartInfo(executable)
         {
@@ -63,12 +76,30 @@ internal sealed class GuiSession : IDisposable
         Main = _app.GetMainWindow(_automation, TimeSpan.FromSeconds(30)) ??
             throw new InvalidOperationException("RBG CAN Insight main WPF window was not created.");
         Main.SetForeground();
+    }
+
+    /// <summary>Closes the app and starts it again on the same settings directory (a restart as the user
+    /// would do it). Files in <see cref="Root"/> and the saved settings are kept.</summary>
+    public void Reopen()
+    {
+        StopApp();
+        Launch();
         Visible("nav.dashboard");
-        }
-        catch
+    }
+
+    private void StopApp()
+    {
+        try
         {
-            _desktopLock.Dispose(); // a failed launch must not block every later scenario
-            throw;
+            var process = Process.GetProcessById(_app.ProcessId);
+            if (!process.HasExited) process.Kill(entireProcessTree: true);
+            process.WaitForExit(5000);
+        }
+        catch (Exception) { /* already exited or disposed */ }
+        finally
+        {
+            _automation.Dispose();
+            _app.Dispose();
         }
     }
 
@@ -371,18 +402,9 @@ internal sealed class GuiSession : IDisposable
 
     public void Dispose()
     {
-        try
-        {
-            var process = Process.GetProcessById(_app.ProcessId);
-            if (!process.HasExited) process.Kill(entireProcessTree: true);
-            process.WaitForExit(5000);
-        }
-        catch (ArgumentException) { }
-        catch (InvalidOperationException) { }
+        try { StopApp(); }
         finally
         {
-            _automation.Dispose();
-            _app.Dispose();
             try { Directory.Delete(_root, recursive: true); }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }

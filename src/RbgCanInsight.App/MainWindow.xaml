@@ -1493,7 +1493,7 @@
                   AutomationProperties.Name="Export filtered DBC definitions to Excel" AutomationProperties.AutomationId="dbc.exportDefinitions" />
           <Button DockPanel.Dock="Left" Content="Load DBC…" AutomationProperties.AutomationId="dbc.load" Style="{StaticResource AccentButton}" Command="{Binding LoadDbcCommand}" Margin="0,0,8,0"
                   ToolTip="Load one or more DBC (or best-effort ARXML) CAN database files" />
-          <Button DockPanel.Dock="Left" Content="Unload all DBCs" Command="{Binding ClearDbcCommand}" Margin="0,0,12,0"
+          <Button DockPanel.Dock="Left" Content="Unload all DBCs" AutomationProperties.AutomationId="dbc.unloadAll" Command="{Binding ClearDbcCommand}" Margin="0,0,12,0"
                   ToolTip="Unload the database files from this analysis (original files remain untouched; staged DBC edits require confirmation)" />
           <TextBox DockPanel.Dock="Left" x:Name="DbcSearchBox" AutomationProperties.AutomationId="dbc.search" Width="340" Text="{Binding DbcCatalogSearchText, UpdateSourceTrigger=PropertyChanged}"
                    common:PlaceholderService.Text="🔍 Search databases, messages, signals, IDs…"

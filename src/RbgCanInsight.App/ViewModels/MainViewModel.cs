@@ -2381,7 +2381,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 return;
             }
 
-            await LoadTraceAsync(dialog.FileName);
+            await LoadTraceWithRememberedDbcAsync(dialog.FileName);
         }
     });
 
@@ -4381,6 +4381,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             _dbcOptions.Remove(row.Name);
             await RebuildAnalysisAsync();
             StatusText = $"{row.FileName} removed. {DbcSummary}";
+            RecordDbcMemory();
         });
 
     public RelayCommand ClearDbcCommand => _clearDbcCommand ??= new RelayCommand(async () =>
@@ -4395,6 +4396,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         _dbcOptions.Clear();
         await RebuildAnalysisAsync();
         StatusText = "All DBC databases removed.";
+        RecordDbcMemory();
     });
 
     public RelayCommand<RecentFile> OpenRecentCommand => _openRecentCommand ??= new RelayCommand<RecentFile>(
@@ -4419,7 +4421,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             }
             else
             {
-                await LoadTraceAsync(recent.Path);
+                await LoadTraceWithRememberedDbcAsync(recent.Path);
             }
         });
 
@@ -4927,11 +4929,85 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
             await RebuildAnalysisAsync();
             StatusText = $"{DbcSummary} · {DecodeCoverageSummary}";
+            RecordDbcMemory();
         }
         finally
         {
             IsBusy = false;
         }
+    }
+
+    private DbcFolderMemory? _dbcMemory;
+    private DbcFolderMemory DbcMemory => _dbcMemory ??= AppSettingsStore.LoadDbcFolderMemory();
+
+    /// <summary>Folder of the opened trace, the key of the per-folder DBC memory (empty when no trace is open).</summary>
+    private string DbcMemoryFolder
+    {
+        get
+        {
+            var path = _traceWorkspacePaths.Count > 0 ? _traceWorkspacePaths[0] : _tracePath;
+            if (string.IsNullOrWhiteSpace(path)) return string.Empty;
+            try { return Path.GetDirectoryName(Path.GetFullPath(path)) ?? string.Empty; }
+            catch (Exception) { return string.Empty; }
+        }
+    }
+
+    /// <summary>Remembers the current DBC assignment (files and per-DBC options) for the opened trace's folder.
+    /// Called after every assign, remove and option change; paths stay in the local settings only.</summary>
+    private void RecordDbcMemory()
+    {
+        var folder = DbcMemoryFolder;
+        if (folder.Length == 0 || _disposed) return;
+        var assigned = _databases
+            .Where(database => _databasePaths.ContainsKey(database.Name))
+            .Select(database =>
+            {
+                var options = _dbcOptions.GetValueOrDefault(database.Name, new DbcOptionsState(false, 0));
+                return new RememberedDbc(_databasePaths[database.Name], options.ChannelIndex, options.MatchByPgn);
+            });
+        DbcMemory.Record(folder, assigned);
+        AppSettingsStore.SaveDbcFolderMemory(DbcMemory);
+    }
+
+    /// <summary>User-initiated trace open (file dialog, recent files, drag and drop): loads the trace and, when
+    /// no DBC is loaded yet, restores the DBCs last used with this folder. Projects, saved sessions and saved
+    /// configurations load through other paths and keep their own DBC references.</summary>
+    public async Task LoadTraceWithRememberedDbcAsync(string path)
+    {
+        await LoadTraceAsync(path);
+        if (_loadedFrames is null || !string.Equals(_tracePath, path, StringComparison.OrdinalIgnoreCase)) return;
+        if (_databases.Count > 0)
+        {
+            RecordDbcMemory(); // the DBCs in use now belong to this folder from here on
+            return;
+        }
+
+        var folder = DbcMemoryFolder;
+        var resolution = DbcMemory.Resolve(folder, File.Exists);
+        if (resolution.Existing.Count == 0 && resolution.Missing.Count == 0) return;
+        if (resolution.Existing.Count > 0)
+        {
+            await LoadDbcAsync(resolution.Existing.Select(d => d.Path).ToArray());
+            foreach (var remembered in resolution.Existing)
+            {
+                var row = DbcDatabases.FirstOrDefault(r =>
+                    string.Equals(r.Path, remembered.Path, StringComparison.OrdinalIgnoreCase));
+                if (row is null) continue;
+                if (remembered.ChannelIndex > 0 && remembered.ChannelIndex < row.ChannelChoices.Count)
+                    row.ChannelIndex = remembered.ChannelIndex;
+                if (remembered.MatchByPgn) row.MatchByPgn = true;
+            }
+        }
+
+        var applied = DbcDatabases
+            .Where(row => resolution.Existing.Any(d => string.Equals(d.Path, row.Path, StringComparison.OrdinalIgnoreCase)))
+            .Select(row => row.FileName).ToArray();
+        var text = applied.Length > 0
+            ? "Applied remembered DBC for this folder: " + string.Join(", ", applied) + "."
+            : "Remembered DBC for this folder was not found.";
+        if (resolution.Missing.Count > 0)
+            text += " Skipped missing: " + string.Join(", ", resolution.Missing.Select(Path.GetFileName)) + ".";
+        Notice.Show(text, "Change…", () => SelectedNavIndex = NavigationProfile.DbcManagerIndex);
     }
 
     /// <summary>Per-database matching options as chosen in the DBC Manager.</summary>
@@ -5589,6 +5665,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
             _dbcOptions[row.Name] = new DbcOptionsState(row.MatchByPgn, row.ChannelIndex);
             await RebuildAnalysisAsync();
+            RecordDbcMemory();
         };
     }
 
@@ -7188,7 +7265,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         }
         else if (traces.Length == 1)
         {
-            await LoadTraceAsync(traces[0]);
+            await LoadTraceWithRememberedDbcAsync(traces[0]);
         }
     }
 }

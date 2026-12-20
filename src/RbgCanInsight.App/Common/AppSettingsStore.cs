@@ -27,7 +27,8 @@ public static class AppSettingsStore
         bool SignalsCumulativeReveal = false,
         int SettingsVersion = 0,
         bool ShowAdvancedViews = false,
-        int NavProfileVersion = 0);
+        int NavProfileVersion = 0,
+        string? DbcFolderMemoryJson = null);
 
     /// <summary>Bumped when a stored value needs a one-time migration. Files written before 5.0.3 have no marker (0).</summary>
     private const int CurrentSettingsVersion = 1;
@@ -107,6 +108,11 @@ public static class AppSettingsStore
 
     public static void SaveShowAdvancedViews(bool show) =>
         Save(Load() with { ShowAdvancedViews = show, NavProfileVersion = NavigationProfile.CurrentProfileVersion });
+
+    /// <summary>Per-folder DBC memory (file paths, local to this user only). Corrupt or missing data gives an empty memory.</summary>
+    public static DbcFolderMemory LoadDbcFolderMemory() => DbcFolderMemory.FromJson(Load().DbcFolderMemoryJson);
+    public static void SaveDbcFolderMemory(DbcFolderMemory memory) =>
+        Save(Load() with { DbcFolderMemoryJson = memory.ToJson() });
 
     /// <summary>Whether the Quick Plot window's details panel (DBC description, scaling, value
     /// table, observed statistics) was left open, remembered across every Quick Plot window since

@@ -33,10 +33,11 @@ public sealed class GuiNavProfileTests
         Assert.NotNull(ui.Visible("nav.dataStudio"));
         Assert.True(ui.Visible("nav.showAdvanced").AsCheckBox().IsChecked);
 
-        // TODO(restart leg): once GuiSession can relaunch on the same settings, verify that after a restart
-        // the notice does not appear again and the toggle keeps the value chosen here. Until then the
-        // once-only rule is covered by NavigationProfileTests (ShouldAnnounceEssentialUpgrade /
-        // ResolveShowAdvanced) and by the settings stamp written in AppSettingsStore.LoadNavProfile.
+        // After a restart on the same settings the one-time notice is gone and the choice is kept.
+        ui.Reopen();
+        Assert.Null(ui.Find("notice.banner"));
+        Assert.NotNull(ui.Visible("nav.dataStudio"));
+        Assert.True(ui.Visible("nav.showAdvanced").AsCheckBox().IsChecked);
     }
 
     [Fact]
