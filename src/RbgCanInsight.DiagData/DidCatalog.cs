@@ -93,6 +93,10 @@ public sealed record DiagnosticTroubleCode(
     public IReadOnlyList<string> DefinitionFiles => SourceFilesOverride ?? [SourceFile];
     /// <summary>Original Excel worksheet containing an imported DTC, when available.</summary>
     public string SourceSheet { get; init; } = string.Empty;
+    /// <summary>Severity text declared for the DTC by the description file (empty when absent).</summary>
+    public string Severity { get; init; } = string.Empty;
+    /// <summary>Status-availability mask declared by the description file, when stated.</summary>
+    public int? StatusMask { get; init; }
     /// <summary>Uninterpreted, source-declared OEM DTC-table columns such as severity,
     /// condition or service action. These are reference text, never observed ECU evidence.</summary>
     public IReadOnlyDictionary<string, string>? TableAttributesOverride { get; init; }
@@ -147,6 +151,21 @@ public enum DiagnosticServiceIdSource
     NameHeuristic
 }
 
+/// <summary>A diagnostic session (0x10 sub-function) declared by a description file.</summary>
+public sealed record DiagnosticSessionDefinition(byte Id, string Name, string Ecu, string SourceFile)
+{
+    public string IdHex => $"0x{Id:X2}";
+}
+
+/// <summary>A security level declared by a description file: the request-seed sub-function of 0x27
+/// (odd value) and, when declared, the matching send-key sub-function (next even value).</summary>
+public sealed record DiagnosticSecurityLevelDefinition(
+    byte RequestSeedSubFunction, byte? SendKeySubFunction, string Name, string Ecu, string SourceFile)
+{
+    /// <summary>ISO 14229 level number: (requestSeed + 1) / 2.</summary>
+    public int Level => (RequestSeedSubFunction + 1) / 2;
+}
+
 public enum DiagnosticConditionKind { Session, Security, Other }
 
 /// <summary>A pre-condition state a diagnostic service declares (ISO 22901 PRE-CONDITION-STATE-REF):
@@ -171,8 +190,13 @@ public sealed record DidCatalog(
     IReadOnlyList<DiagnosticServiceDefinition>? Services = null,
     IReadOnlyList<DiagnosticConnection>? Connections = null,
     IReadOnlyList<DiagnosticVariant>? Variants = null,
-    IReadOnlyList<DiagnosticServiceCondition>? ServiceConditions = null)
+    IReadOnlyList<DiagnosticServiceCondition>? ServiceConditions = null,
+    IReadOnlyList<DiagnosticSessionDefinition>? Sessions = null,
+    IReadOnlyList<DiagnosticSecurityLevelDefinition>? SecurityLevels = null)
 {
+    public IReadOnlyList<DiagnosticSessionDefinition> SessionDefinitions => Sessions ?? [];
+    public IReadOnlyList<DiagnosticSecurityLevelDefinition> SecurityLevelDefinitions => SecurityLevels ?? [];
+
     public IReadOnlyList<DiagnosticTroubleCode> DtcDefinitions => TroubleCodes ?? [];
     /// <summary>Pre-conditions (session, security, other states) declared on services. An empty list means none were declared or the format does not carry them; it is never proof that none are required.</summary>
     public IReadOnlyList<DiagnosticServiceCondition> ConditionDefinitions => ServiceConditions ?? [];
