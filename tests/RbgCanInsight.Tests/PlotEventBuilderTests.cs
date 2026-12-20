@@ -443,7 +443,7 @@ public sealed class PlotEventBuilderTests
     [Fact]
     public void LegendAndEventStyle_StayInSync()
     {
-        foreach (var kind in Enum.GetValues<PlotEventKind>())
+        foreach (var kind in PlotEventStyle.ActiveKinds)
         {
             var entry = Assert.Single(PlotLegendEntries.All, e => e.Title == PlotEventStyle.Name(kind));
             Assert.Equal(PlotEventStyle.Glyph(kind), entry.Symbol);

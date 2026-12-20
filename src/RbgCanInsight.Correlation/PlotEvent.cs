@@ -9,7 +9,16 @@ public enum PlotEventKind
     Dtc,
     ErrorFrame,
     Gap,
-    Marker
+    Marker,
+    // Kinds below are produced only by detectors of the vehicle-event pipeline (Analysis/Events). Append only.
+    /// <summary>Bus error burst, error-passive or bus-off state.</summary>
+    BusState,
+    NetworkManagement,
+    PowerState,
+    SignalRule,
+    DiagnosticState,
+    Transfer,
+    Conformance
 }
 
 /// <summary>One mark on the event strip. <see cref="FrameIndex"/> is the trace frame to open when the
@@ -31,6 +40,13 @@ public static class PlotEventStyle
         PlotEventKind.ErrorFrame => "\u26A0",
         PlotEventKind.Gap => "\u2026",
         PlotEventKind.Marker => "\u2691",
+        PlotEventKind.BusState => "\u26D4",
+        PlotEventKind.NetworkManagement => "\u21C4",
+        PlotEventKind.PowerState => "\u26A1",
+        PlotEventKind.SignalRule => "\u25B2",
+        PlotEventKind.DiagnosticState => "\u25A3",
+        PlotEventKind.Transfer => "\u21E9",
+        PlotEventKind.Conformance => "\u2260",
         _ => "?"
     };
 
@@ -43,6 +59,13 @@ public static class PlotEventStyle
         PlotEventKind.ErrorFrame => "Bus error frame",
         PlotEventKind.Gap => "Traffic gap",
         PlotEventKind.Marker => "Bookmark",
+        PlotEventKind.BusState => "Bus state (errors, bus-off)",
+        PlotEventKind.NetworkManagement => "Network management",
+        PlotEventKind.PowerState => "Power state (wake, sleep)",
+        PlotEventKind.SignalRule => "Signal rule",
+        PlotEventKind.DiagnosticState => "ECU state",
+        PlotEventKind.Transfer => "Download / flash step",
+        PlotEventKind.Conformance => "Conformance finding",
         _ => kind.ToString()
     };
 
@@ -56,6 +79,13 @@ public static class PlotEventStyle
         PlotEventKind.ErrorFrame => "D1242F",
         PlotEventKind.Gap => "6E7781",
         PlotEventKind.Marker => "8250DF",
+        PlotEventKind.BusState => "A40E26",
+        PlotEventKind.NetworkManagement => "0969DA",
+        PlotEventKind.PowerState => "9A6700",
+        PlotEventKind.SignalRule => "BF3989",
+        PlotEventKind.DiagnosticState => "1B7C83",
+        PlotEventKind.Transfer => "6639BA",
+        PlotEventKind.Conformance => "953800",
         _ => "6E7781"
     };
 
@@ -64,11 +94,37 @@ public static class PlotEventStyle
     {
         PlotEventKind.Nrc => 6,
         PlotEventKind.ErrorFrame => 5,
+        PlotEventKind.BusState => 5,
         PlotEventKind.Dtc => 4,
+        PlotEventKind.SignalRule => 4,
+        PlotEventKind.Conformance => 4,
+        PlotEventKind.NetworkManagement => 3,
+        PlotEventKind.PowerState => 3,
+        PlotEventKind.DiagnosticState => 3,
+        PlotEventKind.Transfer => 2,
         PlotEventKind.Marker => 3,
         PlotEventKind.Gap => 2,
         PlotEventKind.UdsRequest => 1,
         PlotEventKind.UdsResponse => 1,
         _ => 0
     };
+
+    /// <summary>The kinds the original strip always offers.</summary>
+    public static IReadOnlyList<PlotEventKind> CoreKinds { get; } =
+    [
+        PlotEventKind.UdsRequest, PlotEventKind.UdsResponse, PlotEventKind.Nrc, PlotEventKind.Dtc,
+        PlotEventKind.ErrorFrame, PlotEventKind.Gap, PlotEventKind.Marker
+    ];
+
+    /// <summary>The kinds the strip filter and legend offer: the core kinds plus the kinds of every detector
+    /// slot that is implemented. Kinds nobody can produce yet are not shown.</summary>
+    public static IReadOnlyList<PlotEventKind> ActiveKinds { get; } = ComputeActiveKinds();
+
+    private static IReadOnlyList<PlotEventKind> ComputeActiveKinds()
+    {
+        var active = new HashSet<PlotEventKind>(CoreKinds);
+        foreach (var category in RbgCanInsight.Analysis.Events.VehicleEventDetectorRegistry.Default.ImplementedCategories)
+            active.Add(PlotEventBuilder.KindOf(category));
+        return Enum.GetValues<PlotEventKind>().Where(active.Contains).ToArray();
+    }
 }

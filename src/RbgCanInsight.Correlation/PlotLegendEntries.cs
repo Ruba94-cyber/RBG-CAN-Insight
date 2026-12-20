@@ -9,7 +9,28 @@ public static class PlotLegendEntries
 {
     public const int MaxDescriptionLength = 90;
 
-    public static IReadOnlyList<PlotLegendEntry> All { get; } =
+    /// <summary>Legend rows of the kinds produced by vehicle-event detectors, whether or not a detector exists yet.</summary>
+    public static IReadOnlyList<PlotLegendEntry> VehicleEventEntries { get; } =
+    [
+        Entry(PlotEventKind.BusState, "Error bursts, error-passive or bus-off; inferred states are labelled as such."),
+        Entry(PlotEventKind.NetworkManagement, "A network management node joined, left or the bus went to sleep."),
+        Entry(PlotEventKind.PowerState, "Wake-up, sleep or ignition state change seen in the data."),
+        Entry(PlotEventKind.SignalRule, "A signal rule or threshold you defined was triggered."),
+        Entry(PlotEventKind.DiagnosticState, "An ECU changed session, security level or communication state."),
+        Entry(PlotEventKind.Transfer, "A step of a download or flash sequence."),
+        Entry(PlotEventKind.Conformance, "A finding where the traffic differs from the protocol or specification."),
+    ];
+
+    private static PlotLegendEntry Entry(PlotEventKind kind, string description) =>
+        new(PlotEventStyle.Glyph(kind), PlotEventStyle.Name(kind), description);
+
+    private static IEnumerable<PlotLegendEntry> ForActiveVehicleEventKinds()
+    {
+        var active = PlotEventStyle.ActiveKinds.Select(PlotEventStyle.Name).ToHashSet();
+        return VehicleEventEntries.Where(e => active.Contains(e.Title));
+    }
+
+    private static IReadOnlyList<PlotLegendEntry> Base { get; } =
     [
         new("\u25CF", "Sample point", "One recorded sample, drawn only while the plot is zoomed in far enough."),
         new("\u25CB", "Full-scale raw value", "Raw value with every bit set; shown as is, never assumed to be invalid."),
@@ -22,4 +43,7 @@ public static class PlotLegendEntries
         new("\u26A0", "Bus error frame", "An error frame recorded on the bus."),
         new("\u2026", "Traffic gap", "No frame was recorded for a long stretch of time."),
     ];
+
+    // Declared last: static initialisers run in textual order and All reads the lists above.
+    public static IReadOnlyList<PlotLegendEntry> All { get; } = [.. Base, .. ForActiveVehicleEventKinds()];
 }

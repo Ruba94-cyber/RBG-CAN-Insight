@@ -5458,7 +5458,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                     ? DiagnosticConversationBuilder.Build(frames, builtUdsTransactions, physicalSourceAt, token)
                     : [];
                 builtPlotEvents = frames.Count > 0
-                    ? PlotEventBuilder.Build(frames, builtConversations, cancellationToken: token)
+                    ? PlotEventBuilder.BuildAll(frames, builtConversations, cancellationToken: token)
                     : [];
                 var builtUdsCorrelations = BuildUdsCanCorrelations(
                     builtUdsInsight, diagnosticCatalogs, databases, builtTimelines,

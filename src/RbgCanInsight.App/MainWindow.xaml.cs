@@ -1339,7 +1339,7 @@ public partial class MainWindow : Window
 
     private void BuildPlotEventFilter()
     {
-        foreach (var kind in Enum.GetValues<RbgCanInsight.Correlation.PlotEventKind>())
+        foreach (var kind in RbgCanInsight.Correlation.PlotEventStyle.ActiveKinds)
         {
             var box = new CheckBox
             {
