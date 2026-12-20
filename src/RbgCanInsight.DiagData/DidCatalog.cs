@@ -197,6 +197,10 @@ public sealed record DiagnosticServiceCondition(
     string State,
     string Ecu,
     string SourceFile);
+/// <summary>A negative response code a description file declares for a service (ServiceId null = any service).
+/// An empty declaration list never proves that no NRC is allowed.</summary>
+public sealed record DiagnosticNrcDeclaration(byte? ServiceId, byte Nrc, string Name = "");
+
 /// <summary>A set of DID definitions loaded from one diagnostic description file.</summary>
 public sealed record DidCatalog(
     string Name,
@@ -221,6 +225,9 @@ public sealed record DidCatalog(
     public DiagnosticTimingLimits? Timing { get; init; }
     /// <summary>Visible reasons for ODX constructs present in the source that are not decoded.</summary>
     public IReadOnlyList<string> CapabilityNotes { get; init; } = [];
+    /// <summary>Negative response codes declared by the description (empty when the source does not carry them;
+    /// no reader populates this yet, callers and tests may set it).</summary>
+    public IReadOnlyList<DiagnosticNrcDeclaration> DeclaredNegativeResponses { get; init; } = [];
     /// <summary>Identification conditions (ECU-VARIANT-PATTERN) that select this variant, keyed by variant layer.</summary>
     public IReadOnlyList<DiagnosticVariantMatch> VariantMatches { get; init; } = [];
     public IReadOnlyList<DiagnosticTroubleCode> DtcDefinitions => TroubleCodes ?? [];
