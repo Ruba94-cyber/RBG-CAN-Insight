@@ -367,7 +367,13 @@ public static class UdsFrameInterpreter
                     ? $"— {reset}"
                     : SubFunctionText(data);
 
-            case 0x22 or 0x2E or 0x2F or 0x24 or 0x2C:
+            case 0x2C:
+                return DescribeDynamicDefinition(isResponse, data, didNameResolver);
+
+            case 0x2A:
+                return DescribePeriodicRequest(isResponse, data);
+
+            case 0x22 or 0x2E or 0x2F or 0x24:
             {
                 if (data.Length < 3)
                 {
@@ -432,6 +438,63 @@ public static class UdsFrameInterpreter
         }
     }
 
+    private static string DescribeDynamicDefinition(
+        bool isResponse, ReadOnlySpan<byte> data, Func<int, string?>? didNameResolver)
+    {
+        if (data.Length < 2) return string.Empty;
+        var sub = data[1] & 0x7F;
+        var target = data.Length >= 4 ? $" {DidText((data[2] << 8) | data[3], didNameResolver)}" : string.Empty;
+        switch (sub)
+        {
+            case 0x01:
+            {
+                var count = data.Length >= 8 && !isResponse ? (data.Length - 4) / 4 : 0;
+                return $"— define by identifier{target}" + (count > 0 ? $" ({count} source(s))" : string.Empty);
+            }
+            case 0x02:
+                return $"— define by memory address{target}";
+            case 0x03:
+                return data.Length >= 4 ? $"— clear{target}" : "— clear all dynamic DIDs";
+            default:
+                return SubFunctionText(data);
+        }
+    }
+
+    private static string DescribePeriodicRequest(bool isResponse, ReadOnlySpan<byte> data)
+    {
+        if (isResponse || data.Length < 2) return string.Empty;
+        var rate = data[1] switch
+        {
+            0x01 => "slow",
+            0x02 => "medium",
+            0x03 => "fast",
+            0x04 => "stop sending",
+            var other => $"rate 0x{other:X2}"
+        };
+        var ids = new List<string>();
+        for (var index = 2; index < data.Length && ids.Count < 6; index++)
+            ids.Add($"0x{0xF200 | data[index]:X4}");
+        return ids.Count == 0 ? $"— {rate}" : $"— {rate}, periodic DID {string.Join(", ", ids)}";
+    }
+
+    /// <summary>
+    /// Describes a frame on a periodic-DID identifier (the data stream started with service 0x2A): the first byte
+    /// is the 1-byte periodic identifier, which maps to DID 0xF2xx. Null when the first byte is not one of
+    /// <paramref name="activePeriodicBytes"/> (the bytes of an observed schedule) or no data follows it.
+    /// </summary>
+    public static string? DescribePeriodicFrame(
+        ReadOnlySpan<byte> payload,
+        IReadOnlySet<byte> activePeriodicBytes,
+        Func<int, string?>? didNameResolver = null)
+    {
+        ArgumentNullException.ThrowIfNull(activePeriodicBytes);
+        if (payload.Length < 2 || !activePeriodicBytes.Contains(payload[0])) return null;
+        var did = 0xF200 | payload[0];
+        var name = didNameResolver?.Invoke(did);
+        var label = string.IsNullOrWhiteSpace(name) ? $"DID 0x{did:X4}" : $"DID 0x{did:X4} ({name})";
+        return $"UDS periodic {label} = {FormatDataPreview(payload[1..])}";
+    }
+
     private static string SubFunctionText(ReadOnlySpan<byte> data) =>
         data.Length > 1 ? $"— sub 0x{data[1]:X2}" : string.Empty;
 
@@ -442,6 +505,9 @@ public static class UdsFrameInterpreter
         {
             name = standard;
         }
+
+        // Ranges and the remaining identification DIDs of ISO 14229-1 Annex C (periodic, dynamic, OBD mapped).
+        name = string.IsNullOrWhiteSpace(name) ? RbgCanInsight.Diagnostics.StandardDidTable.NameOf(did) : name;
 
         return string.IsNullOrWhiteSpace(name) ? $"DID 0x{did:X4}" : $"DID 0x{did:X4} ({name})";
     }
