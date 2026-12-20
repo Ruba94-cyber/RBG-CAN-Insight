@@ -90,7 +90,7 @@ public static class ObdDecoder
                     continue;
                 if (candidate.Request.Mode != parsed.Mode || candidate.Final.Contains(message.Identifier))
                     continue;
-                if (!parsed.IsNegative && firstPid is { } pid && candidate.Request.Mode is 1 or 2 or 9 &&
+                if (!parsed.IsNegative && firstPid is { } pid && candidate.Request.Mode is 1 or 2 or 5 or 6 or 8 or 9 &&
                     !candidate.Request.Pids.Contains(pid))
                     continue;
                 match = candidate;
@@ -162,7 +162,7 @@ public static class ObdDecoder
         return default;
     }
 
-    private static bool IsObdMode(byte mode) => mode is 0x01 or 0x02 or 0x03 or 0x04 or 0x07 or 0x09 or 0x0A;
+    private static bool IsObdMode(byte mode) => mode is 0x01 or 0x02 or 0x03 or 0x04 or 0x05 or 0x06 or 0x07 or 0x08 or 0x09 or 0x0A;
 
     private static bool TryParseRequest(IsoTpMessage m, Classification cls, out ObdRequest request)
     {
@@ -184,6 +184,15 @@ public static class ObdDecoder
                 if (p.Length < 3) return false;
                 pids.Add(p[1]);
                 frame = p[2];
+                break;
+            case 0x05: // O2 sensor test: TID, sensor number (kept in Raw)
+            case 0x08: // control of on-board system: TID, optional data (kept in Raw)
+                if (p.Length < 2) return false;
+                pids.Add(p[1]);
+                break;
+            case 0x06: // on-board monitoring: one or more OBDMIDs
+                if (p.Length < 2) return false;
+                pids.AddRange(p.AsSpan(1).ToArray());
                 break;
             default:
                 if (p.Length != 1) return false;
@@ -220,7 +229,7 @@ public static class ObdDecoder
         if (sid < 0x41 || !IsObdMode((byte)(sid - 0x40)))
             return null;
         var mode = (byte)(sid - 0x40);
-        if (p.Length > 1 && mode is 1 or 2 or 9)
+        if (p.Length > 1 && mode is 1 or 2 or 5 or 6 or 8 or 9)
             firstPid = p[1];
 
         var values = new List<ObdValue>();
@@ -245,6 +254,13 @@ public static class ObdDecoder
                     break;
                 case 0x04:
                     if (p.Length > 1) issue = "Unexpected data after positive response to mode 04.";
+                    break;
+                case 0x05:
+                case 0x08:
+                    issue = DecodeTestIdResponse(mode, p, values);
+                    break;
+                case 0x06:
+                    issue = DecodeMonitoringResults(p, values);
                     break;
                 case 0x09:
                     issue = DecodeVehicleInfo(p, values, ref vin, cal);
@@ -303,7 +319,9 @@ public static class ObdDecoder
         {
             case ObdValueKind.Numeric:
                 var v = def.Convert!(d);
-                var text = Format(v) + (def.Unit.Length > 0 ? " " + def.Unit : "");
+                var text = def.Describe is { } describe
+                    ? describe(d)
+                    : Format(v) + (def.Unit.Length > 0 ? " " + def.Unit : "");
                 return new ObdValue(def.Pid, def.Name, true, v, def.Unit, text, d);
             case ObdValueKind.SupportedPids:
                 var list = new List<int>();
@@ -314,6 +332,16 @@ public static class ObdDecoder
                     list.Count == 0 ? "none" : string.Join(", ", list.Select(x => x.ToString("X2"))),
                     d, SupportedPids: list);
             case ObdValueKind.MonitorStatus:
+                if (def.Pid == 0x41)
+                {
+                    // Byte A is reserved for "this drive cycle"; only the monitor bits are meaningful.
+                    var drive = DecodeReadiness(d);
+                    var n = drive.Incomplete.Count();
+                    return new ObdValue(def.Pid, def.Name, true, n, "",
+                        (drive.CompressionIgnition ? "compression ignition" : "spark ignition") +
+                        $", {drive.Supported.Count()} monitor(s) supported, {n} not complete this drive cycle",
+                        d, Readiness: drive);
+                }
                 var status = new ObdMonitorStatus((d[0] & 0x80) != 0, d[0] & 0x7F, (d[1] & 0x08) != 0);
                 return new ObdValue(def.Pid, def.Name, true, status.DtcCount, "",
                     $"MIL {(status.MilOn ? "on" : "off")}, {status.DtcCount} DTC(s), " +
@@ -395,6 +423,85 @@ public static class ObdDecoder
         return issue;
     }
 
+    /// <summary>Mode 05 (O2 sensor test results, non-CAN) and mode 08 (control of on-board system):
+    /// response is SID, TID, then data. Mode 05 data is sensor number + one test value byte.</summary>
+    private static string DecodeTestIdResponse(byte mode, byte[] p, List<ObdValue> values)
+    {
+        if (p.Length < 2)
+            return "Response carries no test ID.";
+        var tid = p[1];
+        var data = p[2..];
+        if (!ObdPidCatalog.TryGet(mode, tid, out var def))
+        {
+            values.Add(new ObdValue(tid, $"Mode {mode:X2} test ID 0x{tid:X2}", false, null, "", Hex(data), data,
+                "Unknown test ID: bytes kept raw."));
+            return string.Empty;
+        }
+        if (def.Kind == ObdValueKind.SupportedPids)
+        {
+            if (data.Length < 4)
+            {
+                values.Add(new ObdValue(tid, def.Name, true, null, "", Hex(data), data, "Truncated."));
+                return "Truncated test ID data.";
+            }
+            values.Add(DecodeKnown(def, data[..4]));
+            return string.Empty;
+        }
+        if (mode == 0x05)
+        {
+            // Data: O2 sensor number, then the test value.
+            if (data.Length < 1 + def.Length)
+            {
+                values.Add(new ObdValue(tid, def.Name, true, null, "", Hex(data), data,
+                    $"Truncated: expected sensor number + {def.Length} byte(s)."));
+                return "Truncated test ID data.";
+            }
+            var known = DecodeKnown(def, data[1..(1 + def.Length)]);
+            values.Add(known with { Text = $"sensor {data[0]}: {known.Text}", Raw = data });
+            return string.Empty;
+        }
+        values.Add(new ObdValue(tid, def.Name, true, null, "", Hex(data), data));
+        return string.Empty;
+    }
+
+    private static string DecodeMonitoringResults(byte[] p, List<ObdValue> values)
+    {
+        if (p.Length < 2)
+            return "Response carries no OBDMID.";
+        var mid = p[1];
+        if (ObdMode06Decoder.IsSupportedMonitorBitmap(mid) && p.Length == 6)
+        {
+            var d = p[2..6];
+            var list = new List<int>();
+            for (var i = 0; i < 32; i++)
+                if ((d[i / 8] & (0x80 >> (i % 8))) != 0)
+                    list.Add(mid + 1 + i);
+            values.Add(new ObdValue(mid, $"Supported mode 06 OBDMIDs [{mid + 1:X2}-{mid + 0x20:X2}]", true, null, "",
+                list.Count == 0 ? "none" : string.Join(", ", list.Select(x => x.ToString("X2"))), d,
+                SupportedPids: list));
+            return string.Empty;
+        }
+        var body = p[1..];
+        var issue = string.Empty;
+        var count = body.Length / ObdMode06Decoder.RecordLength;
+        for (var i = 0; i < count; i++)
+        {
+            var rec = body.AsSpan(i * ObdMode06Decoder.RecordLength, ObdMode06Decoder.RecordLength);
+            var t = ObdMode06Decoder.DecodeRecord(rec);
+            values.Add(new ObdValue(t.MonitorId, t.MonitorName, true, t.Value, t.Unit,
+                ObdMode06Decoder.Describe(t), rec.ToArray(), Test: t));
+        }
+        var rest = body.Length - count * ObdMode06Decoder.RecordLength;
+        if (rest != 0 || count == 0)
+        {
+            var tail = body[(count * ObdMode06Decoder.RecordLength)..];
+            values.Add(new ObdValue(mid, $"Mode 06 data 0x{mid:X2}", false, null, "", Hex(tail), tail,
+                $"Record length is {ObdMode06Decoder.RecordLength} bytes; {tail.Length} trailing byte(s) kept raw."));
+            issue = "Truncated mode 06 record.";
+        }
+        return issue;
+    }
+
     private static string DecodeVehicleInfo(byte[] p, List<ObdValue> values, ref string? vin, List<string> cal)
     {
         if (p.Length < 2)
@@ -437,6 +544,22 @@ public static class ObdDecoder
                     values.Add(new ObdValue(pid, def.Name, true, null, "", ascii, data));
                     return string.Empty;
                 }
+            case 0x01:
+            case 0x03:
+            case 0x05:
+            case 0x07:
+            case 0x09:
+                if (data.Length != 1)
+                {
+                    values.Add(new ObdValue(pid, def.Name, true, null, "", Hex(data), data,
+                        $"Unexpected length {data.Length}, expected 1."));
+                    return "Unexpected length.";
+                }
+                values.Add(DecodeKnown(def, data));
+                return string.Empty;
+            case 0x14:
+                values.Add(new ObdValue(pid, def.Name, true, null, "", Hex(data), data));
+                return string.Empty;
             case 0x06:
                 {
                     // Optional leading count byte (NODI), then 4-byte CVNs.
