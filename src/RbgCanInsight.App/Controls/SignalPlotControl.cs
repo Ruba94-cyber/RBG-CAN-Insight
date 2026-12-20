@@ -9,6 +9,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using RbgCanInsight.Analysis;
+using RbgCanInsight.Analysis.Analytics;
 using RbgCanInsight.App.Common;
 using RbgCanInsight.App.ViewModels;
 
@@ -909,12 +910,17 @@ public sealed class SignalPlotControl : FrameworkElement
             return DrawFullScaleMarkers(dc, row, points, pen, ToX, ToY);
         }
 
-        if (style == PlotLineStyle.Dots)
+        // Dots style: one ellipse per sample only while they stay readable; a crowded plot
+        // falls back to the line so thousands of dots are never drawn.
+        if (style == PlotLineStyle.Dots && PlotDensity.ShouldDrawPoints(
+                CountVisiblePoints(points, minTime, minTime + timeRange), PlotWidthPixels))
         {
             foreach (var point in points)
                 dc.DrawEllipse(pen.Brush, null, new Point(ToX(point), ToY(point)), 2.5, 2.5);
             return DrawFullScaleMarkers(dc, row, points, pen, ToX, ToY);
         }
+        if (style == PlotLineStyle.Dots)
+            style = PlotLineStyle.Line;
 
         var geometry = new StreamGeometry();
         using (var context = geometry.Open())
@@ -1046,6 +1052,19 @@ public sealed class SignalPlotControl : FrameworkElement
         geometry.Freeze();
         dc.DrawGeometry(null, pen, geometry);
         dc.DrawText(SmallText($"{series.Row.SignalName} · {series.Row.ChannelText}", pen.Brush), new Point(4, top + 1));
+    }
+
+    private double PlotWidthPixels => Math.Max(0, ActualWidth - PlotEdgeInset * 2);
+
+    private static int CountVisiblePoints(SignalSample[] points, long minTime, long maxTime)
+    {
+        var count = 0;
+        foreach (var point in points)
+        {
+            if (point.TimestampNanoseconds > maxTime) break;
+            if (point.TimestampNanoseconds >= minTime) count++;
+        }
+        return count;
     }
 
     private double TimestampToX(long timestampNanoseconds, long minTime, long timeRange)
@@ -1279,6 +1298,7 @@ public sealed class SignalPlotControl : FrameworkElement
     {
         foreach (var (row, points) in _cachedChangeDots)
         {
+            if (!PlotDensity.ShouldDrawPoints(points.Length, PlotWidthPixels)) continue;
             var lane = _hoverLanes.FirstOrDefault(item => ReferenceEquals(item.Row, row));
             if (lane is null) continue;
             var index = Array.FindIndex(_lastSeries,
