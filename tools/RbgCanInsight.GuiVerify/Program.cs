@@ -100,7 +100,7 @@ internal static class Program
             var tourBody = (TextBlock)tour.FindName("StepBody");
             var tourTip = (TextBlock)tour.FindName("TipBody");
             onboardingExplainsOfflineUds = model.SelectedNavIndex == 8 &&
-                                           model.Uds.SelectedViewIndex == 0 &&
+                                           model.Uds.SelectedViewIndex == 1 &&
                                            tourBody.Text.Contains("read-only", StringComparison.OrdinalIgnoreCase) &&
                                            tourTip.Text.Contains("No Send", StringComparison.OrdinalIgnoreCase);
             Capture(tour, Path.Combine(artifacts, "onboarding-uds-analysis.png"));
@@ -325,7 +325,7 @@ internal static class Program
         Capture(window, Path.Combine(artifacts, "store-dashboard.png"));
         model.StartInvestigationCommand.Execute("uds");
         var dashboardUdsWorkflowWorks = model.SelectedNavIndex == 8 &&
-            model.Uds.SelectedViewIndex == 1 && model.Uds.FilterIndex == 1;
+            model.Uds.SelectedViewIndex == 2 && model.Uds.FilterIndex == 1;
         model.SelectedNavIndex = 0;
 
         model.SelectedNavIndex = 2;
@@ -470,7 +470,7 @@ internal static class Program
         var udsBeforeDiagnosticExportCheck = model.Uds.SelectedViewIndex;
         var inspectorBeforeDiagnosticExportCheck = model.CatalogExplorer.InspectorTabIndex;
         model.SelectedNavIndex = 8;
-        model.Uds.SelectedViewIndex = 11;
+        model.Uds.SelectedViewIndex = 12;
         model.CatalogExplorer.InspectorTabIndex = 1;
         DrainUi();
         var engineeringInspectorUiVisible =
@@ -688,7 +688,7 @@ internal static class Program
             model.InspectSelectedTraceUdsCommand.Execute(null);
         }
         var inspectUdsWorks = diagnosticFrameIndex >= 0 &&
-            model.SelectedNavIndex == 8 && model.Uds.SelectedViewIndex == 1 &&
+            model.SelectedNavIndex == 8 && model.Uds.SelectedViewIndex == 2 &&
             model.Uds.SelectedRow?.Transaction.FrameIndices.Contains(diagnosticFrameIndex) == true;
         model.SelectedNavIndex = 1;
         model.Trace.QuickAnalysisCommand.Execute("all");
@@ -717,16 +717,16 @@ internal static class Program
         var udsGrid = FindVisualChild<DataGrid>(window, "UdsTransactionsGrid")!;
         var udsWorkspaceHasTransaction = model.Uds.AllRows.Count > 0;
         var udsProtected = ProtectedVisible(udsGrid, "#", "Time [s]", "Direction", "Service", "Outcome");
-        model.Uds.SelectedViewIndex = 0;
+        model.Uds.SelectedViewIndex = 1;
         DrainUi();
         var udsQuickTaskPresent = FindButton(window, "Fault memory") is not null &&
                                   FindButton(window, "DID values") is not null;
         ClickButton(window, "Fault memory");
-        var udsQuickTaskNavigationWorks = udsQuickTaskPresent && model.Uds.SelectedViewIndex == 3;
-        model.Uds.SelectedViewIndex = 0;
+        var udsQuickTaskNavigationWorks = udsQuickTaskPresent && model.Uds.SelectedViewIndex == 4;
+        model.Uds.SelectedViewIndex = 1;
         DrainUi();
         Capture(window, Path.Combine(artifacts, "uds-overview.png"));
-        model.Uds.SelectedViewIndex = 1;
+        model.Uds.SelectedViewIndex = 2;
         DrainUi();
         Capture(window, Path.Combine(artifacts, "uds-transactions.png"));
         // CDD/ODX explorer checks source ECU, scalar field metadata and a direct
@@ -737,7 +737,7 @@ internal static class Program
                                      model.CatalogExplorer.Rows.Count > 0 &&
                                      model.CatalogExplorer.Fields.Count > 0 &&
                                      model.CatalogExplorer.SelectedField?.PositionText.Contains("byte 0", StringComparison.Ordinal) == true;
-        model.Uds.SelectedViewIndex = 11;
+        model.Uds.SelectedViewIndex = 12;
         DrainUi();
         var diagnosticCatalogControlsVisible = FindVisualChild<DataGrid>(window, "DiagnosticCatalogGrid") is not null &&
                                                FindVisualChild<DataGrid>(window, "DiagnosticCatalogFieldsGrid") is not null;
@@ -806,7 +806,7 @@ internal static class Program
                 Identifier: "0x123456"
             } &&
             model.SelectedNavIndex == 8 &&
-            model.Uds.SelectedViewIndex == 11;
+            model.Uds.SelectedViewIndex == 12;
         var previousSelection = model.CatalogExplorer.SelectedDefinition;
         var unloadedCurrentWasRejected = diagnosticDiff is not null &&
             !model.InspectDiagnosticDiffInLoadedCatalog(currentVersion: true) &&
@@ -868,7 +868,7 @@ internal static class Program
                                                   catalogDid?.SourceFile, StringComparison.OrdinalIgnoreCase);
         model.BrowseSelectedMappingDidCommand.Execute(null);
         var mappingToCatalogNavigationWorks =
-            model.SelectedNavIndex == 8 && model.Uds.SelectedViewIndex == 11 &&
+            model.SelectedNavIndex == 8 && model.Uds.SelectedViewIndex == 12 &&
             model.CatalogExplorer.SelectedDefinition?.Did == 0xF405 &&
             string.Equals(model.CatalogExplorer.SelectedDefinition.SourceFile,
                 catalogDid?.SourceFile, StringComparison.OrdinalIgnoreCase) &&
@@ -890,7 +890,7 @@ internal static class Program
             model.CatalogExplorer.SelectedDefinition = observedCatalogDid;
         var didSamplesFocused = observedCatalogDid is not null &&
             model.ShowSelectedDiagnosticDidSamples() &&
-            model.Uds.SelectedViewIndex == 2 &&
+            model.Uds.SelectedViewIndex == 3 &&
             model.SelectedNavIndex == 8 &&
             model.Uds.HasDidSampleFocus &&
             model.Uds.VisibleDidSampleRows.Count > 0 &&
@@ -908,20 +908,20 @@ internal static class Program
         var didToRecordedEvidenceUiPassed = didSamplesFocused &&
             didSampleGridVisible && didSampleTraceLinkWorks && didSampleFilterResets;
         model.SelectedNavIndex = 8;
-        model.Uds.SelectedViewIndex = 1;
+        model.Uds.SelectedViewIndex = 2;
         DrainUi();
 
         var udsInsightViewsPassed = model.Uds.DidSampleRows.Count > 0 &&
                                     model.Uds.FaultRows.Count > 0 &&
                                     model.Uds.RoutineRows.Count > 0 &&
                                     model.Uds.CorrelationRows.Any(row => row.Verdict == RbgCanInsight.Correlation.CorrelationVerdict.StrongCandidate);
-        model.Uds.SelectedViewIndex = 3;
-        DrainUi();
-        Capture(window, Path.Combine(artifacts, "uds-fault-memory.png"));
         model.Uds.SelectedViewIndex = 4;
         DrainUi();
-        Capture(window, Path.Combine(artifacts, "uds-routines.png"));
+        Capture(window, Path.Combine(artifacts, "uds-fault-memory.png"));
         model.Uds.SelectedViewIndex = 5;
+        DrainUi();
+        Capture(window, Path.Combine(artifacts, "uds-routines.png"));
+        model.Uds.SelectedViewIndex = 6;
         DrainUi();
         var udsCorrelationEvidenceUiVisible =
             FindVisualChild<DataGrid>(window, "UdsTemporalCorrelationGrid") is not null &&
@@ -929,23 +929,23 @@ internal static class Program
             model.Uds.CorrelationRows.All(item =>
                 item.PairCount > 0 || item.EvidenceSummary == item.Explanation);
         Capture(window, Path.Combine(artifacts, "uds-can-correlation.png"));
-        model.Uds.SelectedViewIndex = 7;
+        model.Uds.SelectedViewIndex = 8;
         DrainUi();
         Capture(window, Path.Combine(artifacts, "offline-findings.png"));
         var offlineAnalysisViewsPassed = model.Uds.FindingRows.Count > 0 &&
                                          model.Uds.SequenceRows.Count == model.Uds.AllRows.Count &&
                                          model.Uds.EcuSnapshotRows.Count > 0 &&
                                          model.Uds.CatalogCoverageRows.Count == 4;
-        model.Uds.SelectedViewIndex = 8;
-        DrainUi();
-        Capture(window, Path.Combine(artifacts, "diagnostic-sequence.png"));
         model.Uds.SelectedViewIndex = 9;
         DrainUi();
-        Capture(window, Path.Combine(artifacts, "recorded-ecu-snapshot.png"));
+        Capture(window, Path.Combine(artifacts, "diagnostic-sequence.png"));
         model.Uds.SelectedViewIndex = 10;
         DrainUi();
+        Capture(window, Path.Combine(artifacts, "recorded-ecu-snapshot.png"));
+        model.Uds.SelectedViewIndex = 11;
+        DrainUi();
         Capture(window, Path.Combine(artifacts, "diagnostic-catalog-coverage.png"));
-        model.Uds.SelectedViewIndex = 1;
+        model.Uds.SelectedViewIndex = 2;
         model.SelectedNavIndex = 1;
         DrainUi();
 

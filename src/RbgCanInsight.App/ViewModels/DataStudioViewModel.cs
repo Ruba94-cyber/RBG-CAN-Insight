@@ -149,7 +149,7 @@ public sealed class DataStudioViewModel : ObservableObject
                 SelectedDtcCanCandidate is not { } candidate ||
                 !DtcCanCandidates.Contains(candidate)) return;
             if (!_host.Uds.RevealCorrelation(candidate.Link.Correlation)) return;
-            _host.Uds.SelectedViewIndex = 5; // UDS ↔ CAN evidence
+            _host.Uds.SelectedViewIndex = 6; // UDS ↔ CAN evidence
             _host.SelectedNavIndex = 8;
         }, () => SelectedDtcCanCandidate is not null);
 
@@ -437,7 +437,7 @@ public sealed class DataStudioViewModel : ObservableObject
         {
             if (!DiagnosticEvidenceIsCurrent || SelectedDtc is null) return;
             _host.Uds.SelectedFault = SelectedDtc.Fault;
-            _host.Uds.SelectedViewIndex = 3; // Fault memory
+            _host.Uds.SelectedViewIndex = 4; // Fault memory
             _host.SelectedNavIndex = 8; // UDS Analysis
         });
     public RelayCommand OpenMappingDidFrameCommand => _openMappingDidFrameCommand ??=
@@ -461,7 +461,7 @@ public sealed class DataStudioViewModel : ObservableObject
         {
             if (!DiagnosticEvidenceIsCurrent || SelectedMapping is null) return;
             _host.Uds.SelectedCorrelation = SelectedMapping.Result;
-            _host.Uds.SelectedViewIndex = 5; // UDS ↔ CAN
+            _host.Uds.SelectedViewIndex = 6; // UDS ↔ CAN
             _host.SelectedNavIndex = 8;
         });
 

@@ -684,7 +684,7 @@ public partial class MainWindow : Window
                 5 => ByteMatrixFilterBox,
                 6 => StatisticsSearchBox,
                 7 => MappingSearchBox,
-                8 when _viewModel.Uds.SelectedViewIndex == 5 => UdsCorrelationSearchBox,
+                8 when _viewModel.Uds.SelectedViewIndex == 6 => UdsCorrelationSearchBox,
                 8 => UdsSearchBox,
                 _ => null
             };
@@ -774,7 +774,7 @@ public partial class MainWindow : Window
         // F3 is never interpreted as a source claim or a fabricated sample;
         // it only selects one of the already recorded frame pairs.
         if (e.Key == Key.F3 && _viewModel.SelectedNavIndex == 8 &&
-            _viewModel.Uds.SelectedViewIndex == 5 &&
+            _viewModel.Uds.SelectedViewIndex == 6 &&
             (Keyboard.Modifiers == ModifierKeys.None || Keyboard.Modifiers == ModifierKeys.Shift))
         {
             if (Keyboard.Modifiers == ModifierKeys.Shift)

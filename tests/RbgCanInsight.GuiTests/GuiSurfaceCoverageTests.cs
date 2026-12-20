@@ -35,19 +35,20 @@ public sealed class GuiSurfaceCoverageTests
     }
 
     [Theory]
-    [InlineData(0, "uds.servicesGrid")]
-    [InlineData(1, "uds.transactionsGrid")]
-    [InlineData(2, "uds.didSamplesGrid")]
-    [InlineData(3, "uds.faultsGrid")]
-    [InlineData(4, "uds.routinesGrid")]
-    [InlineData(5, "uds.correlationGrid")]
-    [InlineData(6, "uds.transportIssues")]
-    [InlineData(7, "uds.findingsGrid")]
-    [InlineData(8, "uds.sequenceGrid")]
-    [InlineData(9, "uds.ecuSnapshotGrid")]
-    [InlineData(10, "uds.coverageGrid")]
-    [InlineData(11, "diagnostics.catalogGrid")]
-    public void Uds_EachOfTheTwelveViewsRendersItsOwnAccessibleContent(
+    [InlineData(0, "uds.conversationsGrid")]
+    [InlineData(1, "uds.servicesGrid")]
+    [InlineData(2, "uds.transactionsGrid")]
+    [InlineData(3, "uds.didSamplesGrid")]
+    [InlineData(4, "uds.faultsGrid")]
+    [InlineData(5, "uds.routinesGrid")]
+    [InlineData(6, "uds.correlationGrid")]
+    [InlineData(7, "uds.transportIssues")]
+    [InlineData(8, "uds.findingsGrid")]
+    [InlineData(9, "uds.sequenceGrid")]
+    [InlineData(10, "uds.ecuSnapshotGrid")]
+    [InlineData(11, "uds.coverageGrid")]
+    [InlineData(12, "diagnostics.catalogGrid")]
+    public void Uds_EachOfTheThirteenViewsRendersItsOwnAccessibleContent(
         int viewIndex, string expectedContentId)
     {
         using var ui = new GuiSession();
@@ -104,7 +105,7 @@ public sealed class GuiSurfaceCoverageTests
     {
         using var ui = new GuiSession();
         ui.Navigate("nav.uds");
-        ui.Visible("uds.viewSelector").AsComboBox().Select(11);
+        ui.Visible("uds.viewSelector").AsComboBox().Select(12);
         ui.Fill("diagnostics.search", query);
         Assert.Equal(query, ui.Text("diagnostics.search"));
         ui.Fill("diagnostics.search", "");
@@ -146,13 +147,13 @@ public sealed class GuiSurfaceCoverageTests
     {
         using var ui = new GuiSession();
         ui.Navigate("nav.uds");
-        ui.Visible("uds.viewSelector").AsComboBox().Select(1);
+        ui.Visible("uds.viewSelector").AsComboBox().Select(2);
         Assert.False(ui.Visible("uds.transactionsGrid").IsOffscreen);
-        ui.Visible("uds.viewSelector").AsComboBox().Select(11);
+        ui.Visible("uds.viewSelector").AsComboBox().Select(12);
         Assert.False(ui.Visible("diagnostics.catalogGrid").IsOffscreen);
         var prior = ui.Find("uds.transactionsGrid");
         Assert.True(prior is null || prior.IsOffscreen);
-        ui.Visible("uds.viewSelector").AsComboBox().Select(1);
+        ui.Visible("uds.viewSelector").AsComboBox().Select(2);
         Assert.False(ui.Visible("uds.transactionsGrid").IsOffscreen);
     }
 
@@ -162,9 +163,9 @@ public sealed class GuiSurfaceCoverageTests
         using var ui = new GuiSession();
         ui.ResizeTo(1280, 720);
         ui.Navigate("nav.uds");
-        ui.Visible("uds.viewSelector").AsComboBox().Select(11);
+        ui.Visible("uds.viewSelector").AsComboBox().Select(12);
         Assert.False(ui.Visible("diagnostics.exportEngineering").IsOffscreen);
-        ui.Visible("uds.viewSelector").AsComboBox().Select(1);
+        ui.Visible("uds.viewSelector").AsComboBox().Select(2);
         Assert.False(ui.Visible("uds.transactionsGrid").IsOffscreen);
         ui.Navigate("nav.mapping");
         Assert.NotNull(ui.Visible("mapping.search"));

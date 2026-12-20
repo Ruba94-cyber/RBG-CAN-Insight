@@ -3739,7 +3739,7 @@
                      VerticalAlignment="Center" Margin="12,0,0,0" />
           <Button DockPanel.Dock="Right" Content="Open raw frames" Command="{Binding Uds.JumpToTraceCommand}"
                   Margin="8,0,0,0" ToolTip="Jump to the first raw CAN frame of the selected UDS transaction"
-                  Visibility="{Binding Uds.SelectedViewIndex, Converter={StaticResource NavVisibility}, ConverterParameter=1}" />
+                  Visibility="{Binding Uds.SelectedViewIndex, Converter={StaticResource NavVisibility}, ConverterParameter=2}" />
           <ComboBox DockPanel.Dock="Right" Width="165"
                     ItemsSource="{Binding Uds.PhysicalSourceChoices}"
                     SelectedIndex="{Binding Uds.SelectedPhysicalSourceIndex, Mode=TwoWay}"
@@ -3754,7 +3754,7 @@
                   <MultiDataTrigger>
                     <MultiDataTrigger.Conditions>
                       <Condition Binding="{Binding Uds.HasMultiplePhysicalSources}" Value="True"/>
-                      <Condition Binding="{Binding Uds.SelectedViewIndex}" Value="1"/>
+                      <Condition Binding="{Binding Uds.SelectedViewIndex}" Value="2"/>
                     </MultiDataTrigger.Conditions>
                     <Setter Property="Visibility" Value="Visible"/>
                   </MultiDataTrigger>
@@ -3765,12 +3765,12 @@
           <ComboBox DockPanel.Dock="Right" Width="150" ItemsSource="{Binding Uds.FilterChoices}"
                     SelectedIndex="{Binding Uds.FilterIndex}" Margin="8,0,0,0"
                     AutomationProperties.Name="UDS transaction filter"
-                    Visibility="{Binding Uds.SelectedViewIndex, Converter={StaticResource NavVisibility}, ConverterParameter=1}" />
+                    Visibility="{Binding Uds.SelectedViewIndex, Converter={StaticResource NavVisibility}, ConverterParameter=2}" />
           <TextBox x:Name="UdsSearchBox" AutomationProperties.AutomationId="uds.search" Text="{Binding Uds.SearchText, UpdateSourceTrigger=PropertyChanged}"
                    common:PlaceholderService.Text="🔍 Filter service, DID, DTC, routine, ECU, NRC or payload…"
                    ToolTip="Space-separated search across every decoded transaction field"
                    AutomationProperties.Name="Filter service, DID, DTC, routine, ECU, NRC or payload"
-                   Visibility="{Binding Uds.SelectedViewIndex, Converter={StaticResource NavVisibility}, ConverterParameter=1}" />
+                   Visibility="{Binding Uds.SelectedViewIndex, Converter={StaticResource NavVisibility}, ConverterParameter=2}" />
           </DockPanel>
           <TextBlock Text="{Binding Uds.PhysicalSourceScopeText}"
                      AutomationProperties.AutomationId="uds.physicalSourceScope"
@@ -3782,7 +3782,7 @@
                   <MultiDataTrigger>
                     <MultiDataTrigger.Conditions>
                       <Condition Binding="{Binding Uds.HasMultiplePhysicalSources}" Value="True"/>
-                      <Condition Binding="{Binding Uds.SelectedViewIndex}" Value="1"/>
+                      <Condition Binding="{Binding Uds.SelectedViewIndex}" Value="2"/>
                     </MultiDataTrigger.Conditions>
                     <Setter Property="Visibility" Value="Visible"/>
                   </MultiDataTrigger>
@@ -3797,29 +3797,29 @@
               <TextBlock Text="INVESTIGATE" Style="{StaticResource MutedText}" FontWeight="SemiBold"
                          FontSize="10" VerticalAlignment="Center" Margin="0,0,10,0"/>
               <Button Content="Overview" Style="{StaticResource ToolButton}" Margin="0,0,5,0"
-                      Tag="0" Click="OnUdsQuickViewClick" AutomationProperties.Name="Show diagnostic overview" />
+                      Tag="1" Click="OnUdsQuickViewClick" AutomationProperties.Name="Show diagnostic overview" />
               <Button Content="Requests / replies" Style="{StaticResource ToolButton}" Margin="0,0,5,0"
-                      Tag="1" Click="OnUdsQuickViewClick" AutomationProperties.Name="Show UDS requests and responses" AutomationProperties.AutomationId="uds.viewTransactions" />
+                      Tag="2" Click="OnUdsQuickViewClick" AutomationProperties.Name="Show UDS requests and responses" AutomationProperties.AutomationId="uds.viewTransactions" />
               <Button Content="DID values" Style="{StaticResource ToolButton}" Margin="0,0,5,0"
-                      Tag="2" Click="OnUdsQuickViewClick" AutomationProperties.Name="Show decoded DID values" />
+                      Tag="3" Click="OnUdsQuickViewClick" AutomationProperties.Name="Show decoded DID values" />
               <Button Content="Fault memory" Style="{StaticResource ToolButton}" Margin="0,0,5,0"
-                      Tag="3" Click="OnUdsQuickViewClick" AutomationProperties.Name="Show DTC fault memory" />
+                      Tag="4" Click="OnUdsQuickViewClick" AutomationProperties.Name="Show DTC fault memory" />
               <Button Content="Routines" Style="{StaticResource ToolButton}" Margin="0,0,5,0"
-                      Tag="4" Click="OnUdsQuickViewClick" AutomationProperties.Name="Show routine control history" />
+                      Tag="5" Click="OnUdsQuickViewClick" AutomationProperties.Name="Show routine control history" />
               <Button Content="UDS ↔ CAN" Style="{StaticResource ToolButton}" Margin="0,0,5,0"
-                      Tag="5" Click="OnUdsQuickViewClick" AutomationProperties.Name="Show UDS to CAN signal correlation" />
+                      Tag="6" Click="OnUdsQuickViewClick" AutomationProperties.Name="Show UDS to CAN signal correlation" />
               <Button Content="Transport errors" Style="{StaticResource ToolButton}" Margin="0,0,5,0"
-                      Tag="6" Click="OnUdsQuickViewClick" AutomationProperties.Name="Show ISO-TP transport problems" />
+                      Tag="7" Click="OnUdsQuickViewClick" AutomationProperties.Name="Show ISO-TP transport problems" />
               <Button Content="Findings" Style="{StaticResource ToolButton}" Margin="0,0,5,0"
-                      Tag="7" Click="OnUdsQuickViewClick" AutomationProperties.Name="Show offline diagnostic findings" AutomationProperties.AutomationId="uds.viewFindings" />
+                      Tag="8" Click="OnUdsQuickViewClick" AutomationProperties.Name="Show offline diagnostic findings" AutomationProperties.AutomationId="uds.viewFindings" />
               <Button Content="ECU snapshot" Style="{StaticResource ToolButton}" Margin="0,0,5,0"
-                      Tag="9" Click="OnUdsQuickViewClick" AutomationProperties.Name="Show recorded ECU identification snapshot" />
+                      Tag="10" Click="OnUdsQuickViewClick" AutomationProperties.Name="Show recorded ECU identification snapshot" />
               <Button Content="Spec vs trace" Style="{StaticResource ToolButton}" Margin="0,0,5,0"
                       Click="OnSpecVsTraceClick" AutomationProperties.Name="Compare catalog definitions with recorded diagnostic traffic" AutomationProperties.AutomationId="uds.specVsTrace" />
               <Button Content="Catalog check" Style="{StaticResource ToolButton}" Margin="0,0,5,0"
                       Click="OnCatalogCheckClick" AutomationProperties.Name="Check loaded CDD and ODX descriptions for consistency problems" AutomationProperties.AutomationId="uds.catalogCheck" />
               <Button Content="CDD / ODX definitions" Style="{StaticResource ToolButton}" Margin="0,0,5,0"
-                      Tag="11" Click="OnUdsQuickViewClick" AutomationProperties.Name="Browse diagnostic description definitions" AutomationProperties.AutomationId="uds.openCatalog" />
+                      Tag="12" Click="OnUdsQuickViewClick" AutomationProperties.Name="Browse diagnostic description definitions" AutomationProperties.AutomationId="uds.openCatalog" />
             </WrapPanel>
           </ScrollViewer>
         </StackPanel>
@@ -3829,7 +3829,7 @@
                   IsReadOnly="True" CanUserSortColumns="True" SelectionMode="Single"
                   EnableRowVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling"
                   FontSize="12.5" RowHeight="30"
-                  Visibility="{Binding Uds.SelectedViewIndex, Converter={StaticResource NavVisibility}, ConverterParameter=1}">
+                  Visibility="{Binding Uds.SelectedViewIndex, Converter={StaticResource NavVisibility}, ConverterParameter=2}">
           <DataGrid.RowStyle>
             <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
               <Style.Triggers>
@@ -3873,10 +3873,10 @@
 
         <GridSplitter Grid.Row="2" Height="6" HorizontalAlignment="Stretch" VerticalAlignment="Center"
                       ResizeDirection="Rows" ResizeBehavior="PreviousAndNext"
-                      Visibility="{Binding Uds.SelectedViewIndex, Converter={StaticResource NavVisibility}, ConverterParameter=1}" />
+                      Visibility="{Binding Uds.SelectedViewIndex, Converter={StaticResource NavVisibility}, ConverterParameter=2}" />
 
         <Border x:Name="UdsTransactionDetailCard" Grid.Row="3" Style="{StaticResource Card}" Padding="12" Margin="0,8,0,0"
-                Visibility="{Binding Uds.SelectedViewIndex, Converter={StaticResource NavVisibility}, ConverterParameter=1}">
+                Visibility="{Binding Uds.SelectedViewIndex, Converter={StaticResource NavVisibility}, ConverterParameter=2}">
           <Grid>
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="1.1*" />
@@ -3972,7 +3972,7 @@
 
         <!-- Read-only overview: no diagnostic transmission controls exist anywhere in this workspace. -->
         <Grid Grid.Row="1" Grid.RowSpan="3"
-              Visibility="{Binding Uds.SelectedViewIndex, Converter={StaticResource NavVisibility}, ConverterParameter=0}">
+              Visibility="{Binding Uds.SelectedViewIndex, Converter={StaticResource NavVisibility}, ConverterParameter=1}">
           <Grid.ColumnDefinitions><ColumnDefinition Width="1.8*" /><ColumnDefinition Width="12" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
           <Border Grid.Column="0" Style="{StaticResource Card}" Padding="12">
             <DockPanel>
@@ -4003,7 +4003,7 @@
         </Grid>
 
         <Grid Grid.Row="1" Grid.RowSpan="3"
-              Visibility="{Binding Uds.SelectedViewIndex, Converter={StaticResource NavVisibility}, ConverterParameter=2}">
+              Visibility="{Binding Uds.SelectedViewIndex, Converter={StaticResource NavVisibility}, ConverterParameter=3}">
           <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
@@ -4057,7 +4057,7 @@
         </Grid>
 
         <Grid Grid.Row="1" Grid.RowSpan="3"
-              Visibility="{Binding Uds.SelectedViewIndex, Converter={StaticResource NavVisibility}, ConverterParameter=3}">
+              Visibility="{Binding Uds.SelectedViewIndex, Converter={StaticResource NavVisibility}, ConverterParameter=4}">
           <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="8" /><RowDefinition Height="190" /></Grid.RowDefinitions>
           <DataGrid AutomationProperties.AutomationId="uds.faultsGrid" ItemsSource="{Binding Uds.FaultRows}" SelectedItem="{Binding Uds.SelectedFault}" IsReadOnly="True" AutoGenerateColumns="False">
             <DataGrid.Columns>
@@ -4107,7 +4107,7 @@
         </Grid>
 
         <Grid Grid.Row="1" Grid.RowSpan="3"
-              Visibility="{Binding Uds.SelectedViewIndex, Converter={StaticResource NavVisibility}, ConverterParameter=4}">
+              Visibility="{Binding Uds.SelectedViewIndex, Converter={StaticResource NavVisibility}, ConverterParameter=5}">
           <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="8" /><RowDefinition Height="180" /></Grid.RowDefinitions>
           <DataGrid AutomationProperties.AutomationId="uds.routinesGrid" ItemsSource="{Binding Uds.RoutineRows}" SelectedItem="{Binding Uds.SelectedRoutine}" IsReadOnly="True" AutoGenerateColumns="False">
             <DataGrid.Columns>
@@ -4150,7 +4150,7 @@
         </Grid>
 
         <Grid Grid.Row="1" Grid.RowSpan="3"
-              Visibility="{Binding Uds.SelectedViewIndex, Converter={StaticResource NavVisibility}, ConverterParameter=5}">
+              Visibility="{Binding Uds.SelectedViewIndex, Converter={StaticResource NavVisibility}, ConverterParameter=6}">
           <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="0.9*" />
@@ -4340,14 +4340,14 @@
         </Grid>
 
         <Border Grid.Row="1" Grid.RowSpan="3" Style="{StaticResource Card}" Padding="12"
-                Visibility="{Binding Uds.SelectedViewIndex, Converter={StaticResource NavVisibility}, ConverterParameter=6}">
+                Visibility="{Binding Uds.SelectedViewIndex, Converter={StaticResource NavVisibility}, ConverterParameter=7}">
           <DockPanel><TextBlock DockPanel.Dock="Top" Text="ISO-TP TRANSPORT FINDINGS" Style="{StaticResource MutedText}" FontWeight="Bold" Margin="0,0,0,8" />
             <ListBox AutomationProperties.AutomationId="uds.transportIssues" ItemsSource="{Binding Uds.TransportIssues}" FontFamily="Consolas" />
           </DockPanel>
         </Border>
 
         <Grid Grid.Row="1" Grid.RowSpan="3"
-              Visibility="{Binding Uds.SelectedViewIndex, Converter={StaticResource NavVisibility}, ConverterParameter=7}">
+              Visibility="{Binding Uds.SelectedViewIndex, Converter={StaticResource NavVisibility}, ConverterParameter=8}">
           <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
           <Border Style="{StaticResource Card}" Padding="12" Margin="0,0,0,8">
             <DockPanel>
@@ -4386,7 +4386,7 @@
         <DataGrid Grid.Row="1" Grid.RowSpan="3" x:Name="DiagnosticSequenceGrid" AutomationProperties.AutomationId="uds.sequenceGrid"
                   ItemsSource="{Binding Uds.SequenceRows}" SelectedItem="{Binding Uds.SelectedSequenceEvent}"
                   IsReadOnly="True" AutoGenerateColumns="False" MouseDoubleClick="OnDiagnosticSequenceDoubleClick"
-                  Visibility="{Binding Uds.SelectedViewIndex, Converter={StaticResource NavVisibility}, ConverterParameter=8}">
+                  Visibility="{Binding Uds.SelectedViewIndex, Converter={StaticResource NavVisibility}, ConverterParameter=9}">
           <DataGrid.Columns>
             <DataGridTextColumn Header="#" Binding="{Binding Sequence}" Width="45" />
             <DataGridTextColumn Header="Time [s]" Binding="{Binding TimeText}" Width="95" FontFamily="Consolas" />
@@ -4400,7 +4400,7 @@
         </DataGrid>
 
         <Grid Grid.Row="1" Grid.RowSpan="3"
-              Visibility="{Binding Uds.SelectedViewIndex, Converter={StaticResource NavVisibility}, ConverterParameter=9}">
+              Visibility="{Binding Uds.SelectedViewIndex, Converter={StaticResource NavVisibility}, ConverterParameter=10}">
           <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
           <Border Style="{StaticResource Card}" Padding="12" Margin="0,0,0,8">
             <TextBlock Text="Identification values reconstructed from recorded DID responses. No request is sent to any ECU."
@@ -4421,7 +4421,7 @@
         </Grid>
 
         <Grid Grid.Row="1" Grid.RowSpan="3"
-              Visibility="{Binding Uds.SelectedViewIndex, Converter={StaticResource NavVisibility}, ConverterParameter=10}">
+              Visibility="{Binding Uds.SelectedViewIndex, Converter={StaticResource NavVisibility}, ConverterParameter=11}">
           <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="*" /></Grid.RowDefinitions>
           <Border Style="{StaticResource Card}" Padding="12" Margin="0,0,0,8">
             <TextBlock Text="Observed identifiers are checked against the loaded CDD/ODX definitions. Unknown entries remain visible instead of being silently treated as decoded."
@@ -4443,7 +4443,7 @@
         <!-- Original diagnostic catalogs: DIDs, DTCs, routines, service definitions,
              transport connections and ECU variants, with actual bit-level fields. -->
         <Grid Grid.Row="1" Grid.RowSpan="3"
-              Visibility="{Binding Uds.SelectedViewIndex, Converter={StaticResource NavVisibility}, ConverterParameter=11}">
+              Visibility="{Binding Uds.SelectedViewIndex, Converter={StaticResource NavVisibility}, ConverterParameter=12}">
           <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>

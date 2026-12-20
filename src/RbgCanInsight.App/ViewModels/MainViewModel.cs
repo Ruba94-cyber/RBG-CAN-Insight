@@ -853,7 +853,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public RelayCommand BrowseDiagnosticCatalogCommand =>
         _browseDiagnosticCatalogCommand ??= new RelayCommand(() =>
         {
-            Uds.SelectedViewIndex = 11;
+            Uds.SelectedViewIndex = 12;
             SelectedNavIndex = 8;
         });
 
@@ -876,7 +876,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                     "identified in the currently loaded descriptions. Review source variants.";
                 return;
             }
-            Uds.SelectedViewIndex = 11;
+            Uds.SelectedViewIndex = 12;
             SelectedNavIndex = 8;
             StatusText = $"Browsing source-backed DID 0x{did.Did:X4} / ECU " +
                 $"{did.Ecu}. Original diagnostic fields and Engineering PARs remain unmodified.";
@@ -1162,7 +1162,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 best.Points, frameIndex);
             if (matchedPairIndex >= 0)
                 Uds.SelectedCorrelationPairIndex = matchedPairIndex;
-            Uds.SelectedViewIndex = 5;
+            Uds.SelectedViewIndex = 6;
             SelectedNavIndex = 8;
             StatusText = $"Frame #{frameIndex + 1:N0} appears in {matches.Length:N0} " +
                 "recorded UDS↔CAN candidate(s). Inspect each DID/CAN source pair; " +
@@ -1218,7 +1218,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 best.Points, frames);
             if (matchedPairIndex >= 0)
                 Uds.SelectedCorrelationPairIndex = matchedPairIndex;
-            Uds.SelectedViewIndex = 5;
+            Uds.SelectedViewIndex = 6;
             SelectedNavIndex = 8;
             StatusText = $"{matches.Length:N0} source-paired CAN candidate(s) for " +
                 $"DID 0x{sample.Did:X4} / {sample.Ecu} / {sample.Field}. " +
@@ -1638,7 +1638,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public RelayCommand ShowUdsProblemsCommand =>
         _showUdsProblemsCommand ??= new RelayCommand(() =>
         {
-            Uds.SelectedViewIndex = 1;
+            Uds.SelectedViewIndex = 2;
             Uds.SearchText = string.Empty;
             Uds.FilterIndex = 1; // Problems
             SelectedNavIndex = 8;
@@ -3450,7 +3450,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 "cannot be selected uniquely in the loaded catalog.";
             return false;
         }
-        Uds.SelectedViewIndex = 11;
+        Uds.SelectedViewIndex = 12;
         SelectedNavIndex = 8;
         StatusText = $"Inspecting {which} {selected.Scope} {selected.Identifier} in ECU " +
             $"{selected.Ecu}. Confirm source provenance; no live ECU value is implied.";
@@ -5297,6 +5297,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             // reports below marshal back to the UI thread automatically.
             var udsProgress = new Progress<UdsAnalysisProgress>(report => ReportAnalysisProgress(report, stopwatch));
 
+            IReadOnlyList<DiagnosticConversation> builtConversations = [];
             var (timelines, reports, statistics, coverage, decoders, autoResolved, udsInsight, udsCorrelations, offlineAnalysis, cycleAnalysis, stateTransitions, networkMatrix) = await Task.Run(() =>
             {
                 IReadOnlyList<MessageStatisticsRow> builtStatistics =
@@ -5353,6 +5354,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                     : [];
                 var builtUdsInsight = DiagnosticInsightAnalyzer.Analyze(builtUdsTransactions, diagnosticCatalogs, frames,
                         sourceAt: physicalSourceAt);
+                builtConversations = frames.Count > 0
+                    ? DiagnosticConversationBuilder.Build(frames, builtUdsTransactions, physicalSourceAt, token)
+                    : [];
                 var builtUdsCorrelations = BuildUdsCanCorrelations(
                     builtUdsInsight, diagnosticCatalogs, databases, builtTimelines,
                     physicalSourceAt);
@@ -5422,7 +5426,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 physicalSourcePaths: physicalSourcePaths,
                 physicalSourceAt: physicalSourceAt,
                 sourceNameAt: TraceSourceNameAt,
-                sourceEvidenceAt: TraceSourceEvidenceAt);
+                sourceEvidenceAt: TraceSourceEvidenceAt,
+                conversations: builtConversations);
             _diagnosticSnapshot = udsInsight;
             DataStudio.RefreshDiagnosticWorkbench();
             CycleTiming.SetResult(cycleAnalysis);
@@ -5512,12 +5517,15 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         {
             var stopwatch = System.Diagnostics.Stopwatch.StartNew();
             var progress = new Progress<UdsAnalysisProgress>(report => ReportAnalysisProgress(report, stopwatch));
+            IReadOnlyList<DiagnosticConversation> refreshedConversations = [];
             var analysis = await Task.Run(() =>
             {
                 var transactions = UdsTransactionAnalyzer.Analyze(
                     frames, catalogs, progress, token, physicalSourceAt);
                 var insight = DiagnosticInsightAnalyzer.Analyze(transactions, catalogs, frames,
                     sourceAt: physicalSourceAt);
+                refreshedConversations = DiagnosticConversationBuilder.Build(
+                    frames, transactions, physicalSourceAt, token);
                 var offline = OfflineAnalysisAnalyzer.Analyze(
                     _reports, TraceStatistics.FindTimingIncidents(frames, _statistics), insight, catalogs,
                     _cycleTimingResult);
@@ -5533,7 +5541,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 physicalSourcePaths: physicalSourcePaths,
                 physicalSourceAt: physicalSourceAt,
                 sourceNameAt: TraceSourceNameAt,
-                sourceEvidenceAt: TraceSourceEvidenceAt);
+                sourceEvidenceAt: TraceSourceEvidenceAt,
+                conversations: refreshedConversations);
             _diagnosticSnapshot = analysis.Item1;
             DataStudio.RefreshDiagnosticWorkbench();
         }

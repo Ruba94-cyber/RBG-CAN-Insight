@@ -249,15 +249,15 @@ public sealed class GuiWorkflowRegressionTests
         using var ui = new GuiSession();
         LoadTrace(ui);
         ui.Navigate("nav.uds");
-        ui.Visible("uds.viewSelector").AsComboBox().Select(1);
+        ui.Visible("uds.viewSelector").AsComboBox().Select(2);
         Assert.NotNull(ui.Until(() => ui.Visible("uds.transactionsGrid").FindFirstDescendant(
             cf => cf.ByControlType(ControlType.DataItem)), "UDS transaction"));
-        ui.Visible("uds.viewSelector").AsComboBox().Select(7);
+        ui.Visible("uds.viewSelector").AsComboBox().Select(8);
         Assert.NotNull(ui.Visible("uds.findingsGrid"));
         ui.Navigate("nav.trace");
         Assert.NotNull(ui.Visible("trace.grid"));
         ui.Navigate("nav.uds");
-        ui.Visible("uds.viewSelector").AsComboBox().Select(1);
+        ui.Visible("uds.viewSelector").AsComboBox().Select(2);
         Assert.NotNull(ui.Visible("uds.transactionsGrid"));
     }
 

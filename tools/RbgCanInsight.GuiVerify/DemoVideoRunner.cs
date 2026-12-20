@@ -123,19 +123,19 @@ internal static class DemoVideoRunner
             coolant.IsDetailOpen = false;
 
             model.SelectedNavIndex = 8;
-            model.Uds.SelectedViewIndex = 0;
-            await Pause(4000);
             model.Uds.SelectedViewIndex = 1;
             await Pause(4000);
-            model.Uds.SelectedViewIndex = 5;
+            model.Uds.SelectedViewIndex = 2;
             await Pause(4000);
-            model.Uds.SelectedViewIndex = 7;
-            await Pause(5500);
+            model.Uds.SelectedViewIndex = 6;
+            await Pause(4000);
             model.Uds.SelectedViewIndex = 8;
-            await Pause(5000);
+            await Pause(5500);
             model.Uds.SelectedViewIndex = 9;
             await Pause(5000);
             model.Uds.SelectedViewIndex = 10;
+            await Pause(5000);
+            model.Uds.SelectedViewIndex = 11;
             await Pause(5000);
 
             model.SelectedNavIndex = 4;

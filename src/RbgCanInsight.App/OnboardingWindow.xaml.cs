@@ -121,7 +121,7 @@ public partial class OnboardingWindow : Window
             "Value: 91.0 °C · response time 18.6 ms · addressing confirmed from catalog",
             "No Send, Start, Clear or Unlock command exists: this area only explains traffic already present in the recording.",
             8,
-            0),
+            1),
 
         new TourStep(
             "STEP 2d · FAULTS & ROUTINES",
@@ -139,7 +139,7 @@ public partial class OnboardingWindow : Window
             "15.910 s  RequestResults · Completed · deviation 0.42°",
             "A missing terminal result is shown as Incomplete; a negative response is shown as Failed with its NRC.",
             8,
-            3),
+            4),
 
         new TourStep(
             "STEP 2e · UDS ↔ CAN",
@@ -156,7 +156,7 @@ public partial class OnboardingWindow : Window
             "R² 0.992 · MAE 0.18 km/h · fit y=1.000x+0.02",
             "Treat Candidate as a review queue, not as proof. Confirmed is based on recorded values; the explanation always states why.",
             8,
-            5),
+            6),
 
         new TourStep(
             "STEP 3 · DBC MANAGER",
