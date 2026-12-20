@@ -94,4 +94,42 @@ public sealed class GuiPanelLayoutTests
         ui.Visible("dbc.load"); // existing controls stay reachable after a move
         ui.Click("layout.reset.dbc");
     }
+
+    private static void DragSplitter(GuiSession ui, string id, int deltaY)
+    {
+        var rect = ui.Visible(id).BoundingRectangle;
+        var start = new System.Drawing.Point((int)(rect.Left + rect.Width / 2), (int)(rect.Top + rect.Height / 2));
+        FlaUI.Core.Input.Mouse.Drag(start, new System.Drawing.Point(start.X, start.Y + deltaY));
+    }
+
+    [Fact]
+    public void TraceOverviewSplitterResizesTheStripAndTheFrameTable()
+    {
+        using var ui = new GuiSession();
+        ui.ResizeTo(1400, 900);
+        ui.Navigate("nav.trace");
+        var framesHeaderBefore = ui.Visible("layout.header.trace.frames").BoundingRectangle.Top;
+        var gridBefore = ui.Visible("trace.grid").BoundingRectangle.Height;
+
+        DragSplitter(ui, "layout.splitter.trace.overview", 40);
+
+        // The panel itself resizes: the frames panel starts lower and the grid is shorter (no blank gap).
+        var framesHeaderAfter = ui.Visible("layout.header.trace.frames").BoundingRectangle.Top;
+        Assert.True(framesHeaderAfter - framesHeaderBefore >= 20, "frames panel should move down with the strip");
+        Assert.True(gridBefore - ui.Visible("trace.grid").BoundingRectangle.Height >= 20, "frame table should shrink");
+    }
+
+    [Fact]
+    public void SignalsListSplitterResizesTheWatchListPanel()
+    {
+        using var ui = new GuiSession();
+        ui.ResizeTo(1400, 900);
+        ui.Navigate("nav.signals");
+        var headerBefore = ui.Visible("layout.header.signals.list").BoundingRectangle.Top;
+
+        DragSplitter(ui, "layout.splitter.signals.list", -40);
+
+        var headerAfter = ui.Visible("layout.header.signals.list").BoundingRectangle.Top;
+        Assert.True(headerBefore - headerAfter >= 20, "watch list panel should grow upwards");
+    }
 }

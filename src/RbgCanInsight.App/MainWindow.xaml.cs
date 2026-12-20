@@ -411,7 +411,7 @@ public partial class MainWindow : Window
 
     private void OnTraceOverviewResized(object sender, DragCompletedEventArgs e)
     {
-        _traceOverviewPreferredHeight = TraceOverviewRow.ActualHeight;
+        _traceOverviewPreferredHeight = TraceOverviewRow.ActualHeight - PanelHeaderAllowance;
         AppSettingsStore.SaveTraceOverviewHeight(_traceOverviewPreferredHeight);
         UpdateTraceToolsMaxHeight();
     }
@@ -436,9 +436,10 @@ public partial class MainWindow : Window
         }
         // On short windows the density strip shrinks to a thin band so the frame grid keeps its space.
         var compact = TraceRootGrid.ActualHeight < 640;
-        TraceOverviewRow.MaxHeight = compact ? 36 : 520;
-        var overview = compact ? 36 : Math.Max(TraceOverviewRow.MinHeight, TraceOverviewRow.ActualHeight);
-        const double minTableHeight = 150, splitter = 6, gaps = 16 + 3 * 20 /* panel headers */, floor = 90;
+        // The overview row contains its own panel header (PanelHeaderAllowance).
+        TraceOverviewRow.MaxHeight = (compact ? 36 : 520) + PanelHeaderAllowance;
+        var overview = compact ? 36 + PanelHeaderAllowance : Math.Max(TraceOverviewRow.MinHeight, TraceOverviewRow.ActualHeight);
+        const double minTableHeight = 150 + PanelHeaderAllowance, splitter = 6, gaps = 16 + 20 /* tools header */, floor = 90;
         var available = TraceRootGrid.ActualHeight - overview - splitter - minTableHeight - gaps;
         TraceTopScroll.MaxHeight = Math.Max(floor, available);
     }

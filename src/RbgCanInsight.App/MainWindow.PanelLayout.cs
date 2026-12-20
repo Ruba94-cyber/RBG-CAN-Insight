@@ -37,7 +37,13 @@ public partial class MainWindow
         public Button UpButton { get; set; } = null!;
         public Button DownButton { get; set; } = null!;
         public int[] ElementOffsets { get; set; } = [];
+        /// <summary>Set for panels that share a splitter boundary: header and content live in ONE grid row (inside this
+        /// wrapper), so a GridSplitter next to the panel resizes the panel itself and never an Auto header row.</summary>
+        public Grid? Wrapper { get; set; }
     }
+
+    /// <summary>Height of a panel header including its bottom gap; added to the rows of wrapped panels.</summary>
+    internal const double PanelHeaderAllowance = 20;
 
     private sealed class PanelViewSpec
     {
@@ -106,10 +112,14 @@ public partial class MainWindow
     private void RegisterPanelView(string viewId, Grid grid, PanelSpec[] panels)
     {
         var view = new PanelViewSpec { Id = viewId, Grid = grid, Panels = panels.ToList() };
+        var viewHasSplitter = view.Panels.Any(p => p.ResizeRow is not null);
         foreach (var panel in view.Panels)
         {
             BuildPanelHeader(view, panel);
-            grid.Children.Add(panel.Header);
+            if (viewHasSplitter && (panel.Rows.Length == 1 || panel.Rows.All(r => r.Height.IsAuto)))
+                WrapPanel(grid, panel);
+            else
+                grid.Children.Add(panel.Header);
             if (panel.Splitter is not null)
             {
                 AutomationProperties.SetAutomationId(panel.Splitter, $"layout.splitter.{viewId}.{panel.Id}");
@@ -132,6 +142,32 @@ public partial class MainWindow
         AutomationProperties.SetName(view.ResetButton, "Reset layout");
         view.ResetButton.Click += (_, _) => ResetPanelLayout(view);
         _panelViews.Add(view);
+    }
+
+    private static void WrapPanel(Grid grid, PanelSpec panel)
+    {
+        var wrapper = new Grid();
+        wrapper.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        // The wrapper mirrors the panel's original rows below the header; the root grid keeps only the first one.
+        foreach (var original in panel.Rows)
+            wrapper.RowDefinitions.Add(new RowDefinition
+                { Height = panel.Rows.Length == 1 ? new GridLength(1, GridUnitType.Star) : original.Height });
+        for (var e = 0; e < panel.Elements.Length; e++)
+        {
+            grid.Children.Remove(panel.Elements[e]);
+            Grid.SetRow(panel.Elements[e], 1 + panel.ElementOffsets[e]);
+            wrapper.Children.Add(panel.Elements[e]);
+        }
+        Grid.SetRow(panel.Header, 0);
+        wrapper.Children.Add(panel.Header);
+        grid.Children.Add(wrapper);
+        panel.Wrapper = wrapper;
+
+        // The header now lives inside the panel's row, so a sized row grows by the header height.
+        var row = panel.Rows[0];
+        if (row.MinHeight > 0) row.MinHeight += PanelHeaderAllowance;
+        if (!double.IsInfinity(row.MaxHeight)) row.MaxHeight += PanelHeaderAllowance;
+        if (row.Height.IsAbsolute) row.Height = new GridLength(row.Height.Value + PanelHeaderAllowance);
     }
 
     private void BuildPanelHeader(PanelViewSpec view, PanelSpec panel)
@@ -251,6 +287,8 @@ public partial class MainWindow
         _panelLayouts.Reset(view.Id);
         AppSettingsStore.SavePanelLayouts(_panelLayouts);
         ApplyPanelLayout(view, applySizes: true, forceDefaultSizes: true);
+        // The density strip height has its own persisted key; reset must make the default durable too.
+        if (view.Id == "trace") AppSettingsStore.SaveTraceOverviewHeight(_traceOverviewPreferredHeight);
         _viewModel.StatusText = "Layout reset to defaults.";
     }
 
@@ -260,6 +298,8 @@ public partial class MainWindow
         AppSettingsStore.SavePanelLayouts(_panelLayouts);
         ApplyPanelLayout(view, applySizes: false, forceDefaultSizes: false);
     }
+
+    private static double HeaderAllowance(PanelSpec panel) => panel.Wrapper is null ? 0 : PanelHeaderAllowance;
 
     private void OnPanelSplitterDragCompleted(PanelViewSpec view, PanelSpec panel)
     {
@@ -282,14 +322,15 @@ public partial class MainWindow
         {
             var panel = ordered[i];
             panel.HeaderRow.Height = GridLength.Auto;
+            var wrapped = panel.Wrapper is not null;
             // The splitter sits on a boundary of its panel, preferring the side that faces a filling panel.
             var below = i < ordered.Count - 1 ? ordered[i + 1] : null;
             var above = i > 0 ? ordered[i - 1] : null;
             var splitterBelow = panel.Splitter is not null && below is not null && (below.IsFill || above is null || !above.IsFill);
             var splitterAbove = panel.Splitter is not null && !splitterBelow && above is not null;
             if (splitterAbove) rows.Add(panel.SplitterRow!);
-            rows.Add(panel.HeaderRow);
-            rows.AddRange(panel.Rows);
+            if (!wrapped) rows.Add(panel.HeaderRow);
+            if (wrapped) rows.Add(panel.Rows[0]); else rows.AddRange(panel.Rows);
             if (splitterBelow) rows.Add(panel.SplitterRow!);
             if (panel.Splitter is null || panel.SplitterRow is null) continue;
             var visible = splitterBelow || splitterAbove;
@@ -304,10 +345,15 @@ public partial class MainWindow
         // Every element is re-positioned from the final row list, so all indexes are exact.
         foreach (var panel in ordered)
         {
-            Grid.SetRow(panel.Header, rows.IndexOf(panel.HeaderRow));
             var firstRowIndex = rows.IndexOf(panel.Rows[0]);
-            for (var e = 0; e < panel.Elements.Length; e++)
-                Grid.SetRow(panel.Elements[e], firstRowIndex + panel.ElementOffsets[e]);
+            if (panel.Wrapper is not null)
+                Grid.SetRow(panel.Wrapper, firstRowIndex);
+            else
+            {
+                Grid.SetRow(panel.Header, rows.IndexOf(panel.HeaderRow));
+                for (var e = 0; e < panel.Elements.Length; e++)
+                    Grid.SetRow(panel.Elements[e], firstRowIndex + panel.ElementOffsets[e]);
+            }
             if (panel.Splitter is not null && panel.SplitterRow is not null)
                 Grid.SetRow(panel.Splitter, rows.IndexOf(panel.SplitterRow));
         }
@@ -317,13 +363,13 @@ public partial class MainWindow
             if (panel.ResizeRow is null) continue;
             if (forceDefaultSizes && panel.DefaultSize > 0)
             {
-                panel.ResizeRow.Height = new GridLength(panel.DefaultSize);
+                panel.ResizeRow.Height = new GridLength(panel.DefaultSize + HeaderAllowance(panel));
                 if (view.Id == "trace") _traceOverviewPreferredHeight = panel.DefaultSize;
             }
             else if (applySizes && layout.Sizes.TryGetValue(panel.Id, out var size))
             {
                 panel.ResizeRow.Height = new GridLength(Math.Clamp(size, panel.ResizeRow.MinHeight, panel.ResizeRow.MaxHeight));
-                if (view.Id == "trace") _traceOverviewPreferredHeight = panel.ResizeRow.Height.Value;
+                if (view.Id == "trace") _traceOverviewPreferredHeight = panel.ResizeRow.Height.Value - HeaderAllowance(panel);
             }
         }
 
