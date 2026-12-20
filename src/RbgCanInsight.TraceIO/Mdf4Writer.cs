@@ -21,6 +21,10 @@ public sealed record Mdf4WriteResult(
     long ChannelOutOfRangeFramesSkipped)
 {
     public long UnknownEsiFramesSkipped { get; init; }
+    /// <summary>Error frames stored in a CAN_ErrorFrame group (only with <see cref="Mdf4WriteOptions.IncludeRemoteAndErrorFrames"/>).</summary>
+    public long ErrorFramesWritten { get; init; }
+    /// <summary>Remote frames stored in a CAN_RemoteFrame group (only with <see cref="Mdf4WriteOptions.IncludeRemoteAndErrorFrames"/>).</summary>
+    public long RemoteFramesWritten { get; init; }
     public long FramesSkipped => RemoteFramesSkipped + ErrorFramesSkipped +
         InvalidLengthFramesSkipped + ChannelOutOfRangeFramesSkipped + UnknownEsiFramesSkipped;
 }
@@ -34,11 +38,17 @@ public sealed record Mdf4WriteResult(
 /// <param name="StartTimeUtcNanoseconds">Absolute start of the recording written to the header block
 /// (<c>hd_start_time_ns</c>, nanoseconds since 1970-01-01 UTC). 0 (the default) means "no absolute time".
 /// Record timestamps stay relative to this start, as a logger split file does.</param>
+/// <param name="IncludeRemoteAndErrorFrames">Store remote frames in a CAN_RemoteFrame group and error frames in a
+/// CAN_ErrorFrame group (ID, IDE, DLC, DataLength, Dir, EDL, BRS, ESI, ErrorType, DataBytes, plus the non-standard
+/// TEC / REC members for controller reports) next to the CAN_DataFrame group, so <see cref="Mdf4Importer"/> reads them back.
+/// Default false keeps the historical behaviour of skipping and counting them. The extra groups are always written as
+/// plain ##DT blocks, whatever <paramref name="Compress"/> says.</param>
 public sealed record Mdf4WriteOptions(
     int MaxRecordsPerDataBlock = 262_144,
     bool Compress = false,
     bool TransposeCompression = false,
-    long StartTimeUtcNanoseconds = 0);
+    long StartTimeUtcNanoseconds = 0,
+    bool IncludeRemoteAndErrorFrames = false);
 
 /// <summary>
 /// Minimal ASAM MDF 4.1 (.mf4) writer producing one ##DT (or ##DL-chained ##DT / ##HL-##DL-##DZ) data group with a single
@@ -57,6 +67,40 @@ public static class Mdf4Writer
 {
     private const int HeaderRecordBytes = 20; // everything before DataBytes
     private const int TimeBytes = 8;
+    private const int ErrorHeaderBytes = 24; // time + BusChannel..ErrorType, TEC, REC, padded to 8
+    private const int RemoteRecordBytes = 24;
+
+    private sealed record ExtraGroup(bool IsError, int Count, int RecordLength, int PayloadBytes, byte[] Records);
+
+    private static void WriteErrorRecord(Span<byte> record, in CanFrame frame, int payloadBytes)
+    {
+        record.Clear();
+        BinaryPrimitives.WriteDoubleLittleEndian(record, ExactSeconds(frame.TimestampNanoseconds));
+        record[8] = (byte)(frame.Channel + 1);
+        BinaryPrimitives.WriteUInt32LittleEndian(record[9..], frame.Identifier);
+        record[13] = frame.IsExtended ? (byte)1 : (byte)0;
+        record[14] = (byte)CanFdLength.ToDlc(frame.DataLength);
+        record[15] = frame.DataLength;
+        record[16] = 0;
+        record[17] = frame.Flags.HasFlag(CanFrameFlags.FlexibleDataRate) ? (byte)1 : (byte)0;
+        record[18] = frame.Flags.HasFlag(CanFrameFlags.BitRateSwitch) ? (byte)1 : (byte)0;
+        record[19] = frame.IsCanFdErrorPassive == true ? (byte)1 : (byte)0;
+        record[20] = frame.ErrorCode;
+        record[21] = frame.TransmitErrorCount ?? 0;
+        record[22] = frame.ReceiveErrorCount ?? 0;
+        frame.CopyPayloadTo(record.Slice(ErrorHeaderBytes, payloadBytes));
+    }
+
+    private static void WriteRemoteRecord(Span<byte> record, in CanFrame frame)
+    {
+        record.Clear();
+        BinaryPrimitives.WriteDoubleLittleEndian(record, ExactSeconds(frame.TimestampNanoseconds));
+        record[8] = (byte)(frame.Channel + 1);
+        BinaryPrimitives.WriteUInt32LittleEndian(record[9..], frame.Identifier);
+        record[13] = frame.IsExtended ? (byte)1 : (byte)0;
+        record[14] = frame.DeclaredDataLength;
+        record[15] = frame.DeclaredDataLength;
+    }
 
     public static async Task<Mdf4WriteResult> WriteAsync(
         string path, IEnumerable<CanFrame> frames, CancellationToken cancellationToken = default,
@@ -67,13 +111,28 @@ public static class Mdf4Writer
         if (options.MaxRecordsPerDataBlock < 1)
             throw new ArgumentOutOfRangeException(nameof(options), "MaxRecordsPerDataBlock must be positive.");
         var accepted = new List<CanFrame>();
+        var errorFrames = new List<CanFrame>();
+        var remoteFrames = new List<CanFrame>();
         long remote = 0, error = 0, invalid = 0, channel = 0, unknownEsi = 0;
         var anyFd = false;
         foreach (var frame in frames)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (frame.Flags.HasFlag(CanFrameFlags.Remote)) { remote++; continue; }
-            if (frame.Flags.HasFlag(CanFrameFlags.Error)) { error++; continue; }
+            if (frame.Flags.HasFlag(CanFrameFlags.Remote))
+            {
+                if (options.IncludeRemoteAndErrorFrames && frame.Channel <= 254 && frame.DeclaredDataLength <= 8)
+                    remoteFrames.Add(frame);
+                else
+                    remote++;
+                continue;
+            }
+            if (frame.Flags.HasFlag(CanFrameFlags.Error))
+            {
+                if (!options.IncludeRemoteAndErrorFrames || frame.Channel > 254) error++;
+                else if (frame.Flags.HasFlag(CanFrameFlags.FlexibleDataRate) && !frame.HasCanFdErrorState) unknownEsi++;
+                else errorFrames.Add(frame);
+                continue;
+            }
             var fd = frame.Flags.HasFlag(CanFrameFlags.FlexibleDataRate);
             if ((frame.DataLength > 8 && !fd) || !CanFdLength.IsValidFdLength(frame.DataLength))
             {
@@ -115,8 +174,26 @@ public static class Mdf4Writer
             }
         }
 
+        var extras = new List<ExtraGroup>();
+        if (errorFrames.Count > 0)
+        {
+            var errorPayload = errorFrames.Any(f => f.Flags.HasFlag(CanFrameFlags.FlexibleDataRate) || f.DataLength > 8) ? 64 : 8;
+            var errorRecord = ErrorHeaderBytes + errorPayload;
+            var raw = new byte[(long)errorRecord * errorFrames.Count];
+            for (var i = 0; i < errorFrames.Count; i++)
+                WriteErrorRecord(raw.AsSpan(i * errorRecord, errorRecord), errorFrames[i], errorPayload);
+            extras.Add(new ExtraGroup(true, errorFrames.Count, errorRecord, errorPayload, raw));
+        }
+        if (remoteFrames.Count > 0)
+        {
+            var raw = new byte[(long)RemoteRecordBytes * remoteFrames.Count];
+            for (var i = 0; i < remoteFrames.Count; i++)
+                WriteRemoteRecord(raw.AsSpan(i * RemoteRecordBytes, RemoteRecordBytes), remoteFrames[i]);
+            extras.Add(new ExtraGroup(false, remoteFrames.Count, RemoteRecordBytes, 0, raw));
+        }
+
         var layout = BuildMetadata(accepted.Count, recordLength, payloadBytes, out var dtOffset,
-            blockLengths, options.Compress, options.StartTimeUtcNanoseconds);
+            blockLengths, options.Compress, options.StartTimeUtcNanoseconds, extras);
 
         await using var stream = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None,
             bufferSize: 1 << 20, FileOptions.Asynchronous | FileOptions.SequentialScan);
@@ -158,9 +235,11 @@ public static class Mdf4Writer
         }
         _ = dtOffset;
         await stream.FlushAsync(cancellationToken);
-        return new Mdf4WriteResult(accepted.Count, remote, error, invalid, channel)
+        return new Mdf4WriteResult(accepted.Count + errorFrames.Count + remoteFrames.Count, remote, error, invalid, channel)
         {
-            UnknownEsiFramesSkipped = unknownEsi
+            UnknownEsiFramesSkipped = unknownEsi,
+            ErrorFramesWritten = errorFrames.Count,
+            RemoteFramesWritten = remoteFrames.Count
         };
     }
 
@@ -281,7 +360,7 @@ public static class Mdf4Writer
     }
 
     private static byte[] BuildMetadata(long cycleCount, int recordLength, int payloadBytes, out long dtOffset,
-        long[]? blockLengths, bool compress, long startTimeNs = 0)
+        long[]? blockLengths, bool compress, long startTimeNs = 0, IReadOnlyList<ExtraGroup>? extras = null)
     {
         var all = new List<Blk>();
         var hd = new Blk("##HD", new byte[32], 6);
@@ -353,6 +432,61 @@ public static class Mdf4Writer
         };
         for (var i = 0; i + 1 < members.Length; i++) members[i].Links[0] = members[i + 1];
         frame.Links[1] = members[0];
+
+        var previousDg = dg;
+        foreach (var extra in extras ?? [])
+        {
+            var extraDg = new Blk("##DG", new byte[8], 4);
+            all.Add(extraDg);
+            previousDg.Links[0] = extraDg;
+            previousDg = extraDg;
+            var name = extra.IsError ? "CAN_ErrorFrame" : "CAN_RemoteFrame";
+            var extraCgData = new byte[32];
+            BinaryPrimitives.WriteUInt64LittleEndian(extraCgData.AsSpan(8), (ulong)extra.Count);
+            BinaryPrimitives.WriteUInt16LittleEndian(extraCgData.AsSpan(16), 0x6);
+            BinaryPrimitives.WriteUInt16LittleEndian(extraCgData.AsSpan(18), '.');
+            BinaryPrimitives.WriteUInt32LittleEndian(extraCgData.AsSpan(24), (uint)extra.RecordLength);
+            var extraCg = new Blk("##CG", extraCgData, 6);
+            extraDg.Links[1] = extraCg;
+            all.Add(extraCg);
+            var extraName = Text("##TX", name);
+            extraCg.Links[2] = extraName;
+            all.Add(extraName);
+            var extraSi = new Blk("##SI", (byte[])siData.Clone(), 3);
+            extraSi.Links[0] = Text("##TX", "CAN");
+            extraCg.Links[3] = extraSi;
+            all.Add(extraSi);
+            all.Add(extraSi.Links[0]!);
+            var extraTime = Channel(all, "Timestamp", type: 2, sync: 1, dataType: 4, 0, 0, 64, Text("##TX", "s"));
+            all.Add(extraTime.Links[6]!);
+            extraCg.Links[1] = extraTime;
+            var structure = Channel(all, name, 0, 0, 10, TimeBytes, 0, (uint)((extra.RecordLength - TimeBytes) * 8));
+            extraTime.Links[0] = structure;
+            var list = new List<Blk>
+            {
+                Channel(all, name + ".BusChannel", 0, 0, 0, 8, 0, 8),
+                Channel(all, name + ".ID", 0, 0, 0, 9, 0, 32),
+                Channel(all, name + ".IDE", 0, 0, 0, 13, 0, 1),
+                Channel(all, name + ".DLC", 0, 0, 0, 14, 0, 4),
+                Channel(all, name + ".DataLength", 0, 0, 0, 15, 0, 8),
+                Channel(all, name + ".Dir", 0, 0, 0, 16, 0, 1)
+            };
+            if (extra.IsError)
+            {
+                list.Add(Channel(all, name + ".EDL", 0, 0, 0, 17, 0, 1));
+                list.Add(Channel(all, name + ".BRS", 0, 0, 0, 18, 0, 1));
+                list.Add(Channel(all, name + ".ESI", 0, 0, 0, 19, 0, 1));
+                list.Add(Channel(all, name + ".ErrorType", 0, 0, 0, 20, 0, 8));
+                list.Add(Channel(all, name + ".TEC", 0, 0, 0, 21, 0, 8));
+                list.Add(Channel(all, name + ".REC", 0, 0, 0, 22, 0, 8));
+                list.Add(Channel(all, name + ".DataBytes", 0, 0, 10, ErrorHeaderBytes, 0, (uint)(extra.PayloadBytes * 8)));
+            }
+            for (var i = 0; i + 1 < list.Count; i++) list[i].Links[0] = list[i + 1];
+            structure.Links[1] = list[0];
+            var extraDt = new Blk("##DT", extra.Records, 0);
+            extraDg.Links[2] = extraDt;
+            all.Add(extraDt);
+        }
 
         var ordered = new List<Blk>();
         var seen = new HashSet<Blk>();

@@ -13,6 +13,11 @@ public static class CanFrameTime
         return new CanFrame(
             frame.Channel, frame.Identifier, payload[..frame.DataLength],
             checked(frame.TimestampNanoseconds + shiftNanoseconds), frame.Flags, frame.Sequence,
-            frame.DeclaredDataLength);
+            frame.DeclaredDataLength)
+        {
+            ErrorCode = frame.ErrorCode,
+            TransmitErrorCount = frame.TransmitErrorCount,
+            ReceiveErrorCount = frame.ReceiveErrorCount
+        };
     }
 }
