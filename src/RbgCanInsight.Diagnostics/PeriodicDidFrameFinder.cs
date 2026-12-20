@@ -87,12 +87,14 @@ public static class PeriodicDidFrameFinder
 
     private static State? StateAt(List<State> states, long timestamp)
     {
-        State? found = null;
-        foreach (var state in states)
+        // Last state at or before the timestamp (states are in time order).
+        int lo = 0, hi = states.Count - 1, found = -1;
+        while (lo <= hi)
         {
-            if (state.Timestamp > timestamp) break;
-            found = state;
+            var mid = (lo + hi) >>> 1;
+            if (states[mid].Timestamp <= timestamp) { found = mid; lo = mid + 1; }
+            else hi = mid - 1;
         }
-        return found;
+        return found < 0 ? null : states[found];
     }
 }

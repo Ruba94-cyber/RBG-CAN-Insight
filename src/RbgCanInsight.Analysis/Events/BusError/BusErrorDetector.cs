@@ -100,7 +100,7 @@ public sealed class BusErrorDetector : IVehicleEventDetector
         for (var i = 0; i < frames.Count; i++)
         {
             if ((i & 4095) == 0) cancellationToken.ThrowIfCancellationRequested();
-            if (!frames[i].IsError) continue;
+            if (!frames[i].IsError || frames[i].IsDriverReport) continue;
             if (!perChannel.TryGetValue(frames[i].Channel, out var list)) perChannel[frames[i].Channel] = list = [];
             list.Add(i);
         }

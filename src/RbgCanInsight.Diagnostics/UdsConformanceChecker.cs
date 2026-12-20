@@ -186,14 +186,15 @@ public static class UdsConformanceChecker
             pendingWindows.Add((t, firstPending.StartTimestampNanoseconds, t.EndTimestampNanoseconds));
         }
         if (pendingWindows.Count == 0) return;
+        // Per ECU, so a long flash trace is not scanned windows x transactions.
+        var windowsByEcu = pendingWindows.ToLookup(w => w.T.Endpoint.Ecu, StringComparer.Ordinal);
         foreach (var other in transactions)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (other.Request is not { Payload.Length: > 0 } req || req.Payload[0] == 0x3E) continue;
-            foreach (var (t, from, to) in pendingWindows)
+            foreach (var (t, from, to) in windowsByEcu[other.Endpoint.Ecu])
             {
-                if (ReferenceEquals(t, other) || !string.Equals(t.Endpoint.Ecu, other.Endpoint.Ecu, StringComparison.Ordinal))
-                    continue;
+                if (ReferenceEquals(t, other)) continue;
                 if (req.StartTimestampNanoseconds <= from || req.StartTimestampNanoseconds >= to) continue;
                 findings.Add(new UdsConformanceFinding(RequestWhilePending, RequestWhilePending.DefaultSeverity,
                     other.Endpoint.Ecu, req.Payload[0],

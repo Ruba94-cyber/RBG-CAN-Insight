@@ -26,6 +26,8 @@ public static class BusErrorBurstFinder
         for (var i = 0; i < frames.Count; i++)
         {
             if ((i & 4095) == 0) cancellationToken.ThrowIfCancellationRequested();
+            // A controller status / driver report is not an error frame on the wire and neither ends nor extends a burst.
+            if (frames[i].IsDriverReport) continue;
             if (!perChannel.TryGetValue(frames[i].Channel, out var list))
                 perChannel[frames[i].Channel] = list = [];
             list.Add(i);

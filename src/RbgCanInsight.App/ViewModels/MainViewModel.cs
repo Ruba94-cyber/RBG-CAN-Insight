@@ -937,7 +937,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             RbgCanInsight.Analysis.Projects.ProjectVehicleEventSettings.FromSettings(settings);
         Projects.ProjectSession.MarkDirty();
         StatusText = "Vehicle event settings applied. Save the project to keep them.";
-        await RebuildInsightAsync();
+        // While a full analysis runs, the light rebuild would cancel it and work from the previous (possibly empty)
+        // conversations. A full refresh reads the new settings itself and supersedes the running analysis cleanly.
+        if (IsBusy) await RefreshUdsAnalysisAsync();
+        else await RebuildInsightAsync();
         NotifyNextStepsAfterAnalysis(_framesSnapshot);
     }
 

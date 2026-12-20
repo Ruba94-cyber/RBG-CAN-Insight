@@ -117,7 +117,8 @@ public static class DynamicDidTracker
                 requestSid = (byte)(sid - 0x40);
             else if (sid == 0x7F && payload.Length >= 3 && payload[1] is 0x2C or 0x22 or 0x2A)
             {
-                pending.Remove((message.Channel, payload[1]));
+                // NRC 0x78 (responsePending) is not final: the positive response still answers the request.
+                if (payload[2] != 0x78) pending.Remove((message.Channel, payload[1]));
                 continue;
             }
             else

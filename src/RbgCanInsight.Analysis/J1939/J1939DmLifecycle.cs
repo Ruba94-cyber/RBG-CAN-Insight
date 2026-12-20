@@ -367,6 +367,12 @@ public static class J1939DmLifecycle
         }
     }
 
+    /// <summary>J1939-21 sends ACK/NACK to the global address and names the acknowledged node in byte 5, so an answer
+    /// counts when it is addressed to the requester or is global and names the requester.</summary>
+    private static bool AcknowledgesRequester(
+        (long Time, int Frame, int Channel, byte From, byte To, J1939Acknowledgment Ack) a, byte requester) =>
+        a.To == requester || (a.To == 0xFF && a.Ack.AddressAcknowledged == requester);
+
     private static void AddClearEvents(List<J1939DmEvent> events, List<PendingRequest> requests,
         List<(long Time, int Frame, int Channel, byte From, byte To, J1939Acknowledgment Ack)> acks)
     {
@@ -384,7 +390,7 @@ public static class J1939DmLifecycle
 
             var matches = acks.Where(a => a.Channel == request.Channel && a.Frame > request.Frame &&
                                           a.Time - request.Time is >= 0 and <= AckWindowNanoseconds &&
-                                          a.Ack.Pgn == request.Pgn && a.To == request.Requester &&
+                                          a.Ack.Pgn == request.Pgn && AcknowledgesRequester(a, request.Requester) &&
                                           (global || a.From == request.Target)).ToArray();
             foreach (var a in matches)
             {

@@ -139,7 +139,8 @@ public sealed class DiagnosticSessionStateTracker
                         transaction.FrameIndices,
                         string.Create(CultureInfo.InvariantCulture,
                             $"Communication control {CommunicationName(sub)} (communicationType 0x{type:X2}) confirmed.")));
-                    if (sub == 0x00) commOff.Remove(ecu); else commOff.Add(ecu);
+                    // 0x05 = enableRxAndTxWithEnhancedAddressInformation: communication is enabled again.
+                    if (sub is 0x00 or 0x05) commOff.Remove(ecu); else commOff.Add(ecu);
                     break;
                 }
                 case 0x85 when sub is 0x01 or 0x02:

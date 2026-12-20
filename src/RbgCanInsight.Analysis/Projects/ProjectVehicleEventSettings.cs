@@ -59,7 +59,7 @@ public sealed class ProjectVehicleEventSettings
         {
             var candidate = new NmConfiguration
             {
-                Flavor = Enum.TryParse<NmFlavor>(n.Flavor, true, out var flavor) ? flavor : NmFlavor.AutosarCan,
+                Flavor = Enum.TryParse<NmFlavor>(n.Flavor, true, out var flavor) && Enum.IsDefined(flavor) ? flavor : NmFlavor.AutosarCan,
                 BaseId = n.BaseId, NodeCount = n.NodeCount, IsExtended = n.IsExtended, Channel = n.Channel,
                 NodeByteIndex = n.NodeByteIndex, ControlByteIndex = n.ControlByteIndex,
                 RepeatMessageRequestMask = n.RepeatMessageRequestMask,
@@ -87,7 +87,8 @@ public sealed class ProjectVehicleEventSettings
         foreach (var r in stored.SignalRules ?? [])
         {
             if (string.IsNullOrWhiteSpace(r.Name) || string.IsNullOrWhiteSpace(r.SignalKey) ||
-                !Enum.TryParse<SignalTriggerMode>(r.Mode, true, out var mode) || !double.IsFinite(r.Threshold)) continue;
+                !Enum.TryParse<SignalTriggerMode>(r.Mode, true, out var mode) || !Enum.IsDefined(mode) ||
+                !double.IsFinite(r.Threshold)) continue;
             rules.Add(new SignalRuleDefinition(r.Name,
                 new SignalTriggerRule(r.SignalKey, mode, r.Threshold, r.NamedState, r.ChangeTolerance,
                     r.MinimumEventSeparationNanoseconds),
@@ -98,7 +99,7 @@ public sealed class ProjectVehicleEventSettings
         foreach (var r in stored.LevelRules ?? [])
         {
             var level = new SignalLevelRule(r.Name ?? "", r.SignalKey ?? "", r.Threshold,
-                Enum.TryParse<SignalLevelDirection>(r.Direction, true, out var dir) ? dir : SignalLevelDirection.Above,
+                Enum.TryParse<SignalLevelDirection>(r.Direction, true, out var dir) && Enum.IsDefined(dir) ? dir : SignalLevelDirection.Above,
                 r.Hysteresis, r.MinDurationNanoseconds, ParseSeverity(r.Severity));
             if (level.IsValid) levels.Add(level);
         }

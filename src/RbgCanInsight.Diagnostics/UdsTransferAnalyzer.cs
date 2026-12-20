@@ -156,10 +156,13 @@ public static class UdsTransferAnalyzer
                 {
                     var step = ContextStep(sid, req, positive, negativeNrc, time, frames);
                     if (step is null) break;
-                    if (positive && sid == 0x10 && (req.Length >= 2 ? req[1] & 0x7F : 0) == 0x02) programming.Add(ecu);
-                    if (positive && sid == 0x10 && (req.Length >= 2 ? req[1] & 0x7F : 0) != 0x02) programming.Remove(ecu);
+                    var subFunction = req.Length >= 2 ? req[1] & 0x7F : 0;
+                    // enableRapidPowerShutDown (0x04) / disableRapidPowerShutDown (0x05) do not reset the ECU.
+                    var isReset = sid == 0x11 && subFunction is not (0x04 or 0x05);
+                    if (positive && sid == 0x10 && subFunction == 0x02) programming.Add(ecu);
+                    if (positive && (isReset || sid == 0x10 && subFunction != 0x02)) programming.Remove(ecu);
                     if (positive && sid == 0x27 && req.Length >= 2 && (req[1] & 0x7F) % 2 == 0) secured.Add(ecu);
-                    if (positive && sid is 0x10 or 0x11) secured.Remove(ecu);
+                    if (positive && (sid == 0x10 || isReset)) secured.Remove(ecu);
                     if (current is not null)
                     {
                         current.Steps.Add(step);

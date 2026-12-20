@@ -668,8 +668,20 @@ public static class IsoTpConformanceAnalyzer
     private static void AddAt(List<IsoTpFinding> findings, Dictionary<Key, IsoTpPairStatistics> stats, Key key,
         string rule, IsoTpFindingSeverity severity, long timestamp, string message, IReadOnlyList<int> indices)
     {
-        findings.Add(new IsoTpFinding(rule, severity, timestamp, key.Channel, key.Id, key.Extended, message, indices));
+        findings.Add(new IsoTpFinding(rule, severity, timestamp, key.Channel, key.Id, key.Extended, message,
+            CapEvidence(indices)));
         Stats(stats, key).Findings++;
+    }
+
+    private const int MaxEvidenceFrames = 64;
+
+    /// <summary>A finding inside a long transfer would otherwise carry a copy of every frame of the transfer so far.
+    /// Longer lists keep their first and last frames.</summary>
+    private static IReadOnlyList<int> CapEvidence(IReadOnlyList<int> indices)
+    {
+        if (indices.Count <= MaxEvidenceFrames) return indices;
+        var half = MaxEvidenceFrames / 2;
+        return [.. indices.Take(half), .. indices.Skip(indices.Count - half)];
     }
 
     private static string Ms(long ns) =>

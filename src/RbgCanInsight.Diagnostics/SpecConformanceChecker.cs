@@ -83,6 +83,10 @@ public static class SpecConformanceChecker
 {
     private const int MaxFramesPerFinding = 20;
 
+    /// <summary>Upper bound of distinct findings; a trace with a different out-of-range value in every record would
+    /// otherwise keep one finding per record in memory.</summary>
+    internal const int MaxDistinctFindings = 5000;
+
     public static readonly SpecConformanceRule UndefinedService = new("SPC-001", "Service not defined in the specification",
         DiagnosticTimingSeverity.Warning, "A request used a service the active catalog does not define.");
     public static readonly SpecConformanceRule UndefinedDid = new("SPC-002", "DID not defined in the specification",
@@ -154,12 +158,19 @@ public static class SpecConformanceChecker
         {
             var key = (rule.Id, t.Endpoint.Ecu, identifier, detail);
             if (!aggregates.TryGetValue(key, out var agg))
+            {
+                if (aggregates.Count >= MaxDistinctFindings)
+                {
+                    notEvaluated.Add($"More than {MaxDistinctFindings} distinct findings; further distinct findings are not listed.");
+                    return;
+                }
                 aggregates[key] = agg = new Aggregate
                 {
                     Rule = rule, Severity = severity ?? rule.DefaultSeverity, Ecu = t.Endpoint.Ecu,
                     Identifier = identifier, Message = message, Caveat = caveat,
                     Time = t.StartTimestampNanoseconds, Sequence = t.Sequence
                 };
+            }
             agg.Count++;
             if (agg.Frames.Count < MaxFramesPerFinding)
                 foreach (var frame in t.FrameIndices.Where(f => !agg.Frames.Contains(f)))
