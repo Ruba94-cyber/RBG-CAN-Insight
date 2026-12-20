@@ -24,7 +24,7 @@ namespace RbgCanInsight.App.Controls;
 /// </summary>
 public sealed class SignalPlotControl : FrameworkElement
 {
-    private const double PlotEdgeInset = 6d;
+    internal const double PlotEdgeInset = 6d;
     // DrawAxisLabels always pins the time-tick row to the bottom of the whole canvas; reserve that
     // strip up front so digital lanes (and the analog area itself) never get drawn underneath it.
     private const double TimeAxisLabelHeight = 18d;
@@ -333,6 +333,20 @@ public sealed class SignalPlotControl : FrameworkElement
     /// click does not move the measurement cursor.</summary>
     public event EventHandler<PlotSeriesViewModel>? LegendContextRequested;
 
+    /// <summary>Raised (asynchronously, after rendering) when the time window the plot actually shows changes,
+    /// so the event strip above it can stay aligned. (-1, -1) while the plot has no data extent.</summary>
+    public event EventHandler? VisibleWindowChanged;
+
+    /// <summary>Time window currently drawn, in trace nanoseconds; (-1, -1) when nothing is plotted.</summary>
+    public (long Start, long End) VisibleWindow { get; private set; } = (-1, -1);
+
+    private void PublishVisibleWindow(long start, long end)
+    {
+        if (VisibleWindow == (start, end)) return;
+        VisibleWindow = (start, end);
+        Dispatcher.BeginInvoke(DispatcherPriority.Render, () => VisibleWindowChanged?.Invoke(this, EventArgs.Empty));
+    }
+
     /// <summary>Current trace-time zoom window; both -1 means "full trace".</summary>
     public (long Start, long End) ViewRange => (_viewStartNs, _viewEndNs);
 
@@ -609,6 +623,7 @@ public sealed class SignalPlotControl : FrameworkElement
         {
             ClearHover();
             _hasDataExtent = false;
+            PublishVisibleWindow(-1, -1);
             _lastSeries = [];
             PublishSwatches(rows);
             _legendHitBoxes.Clear();
@@ -660,6 +675,7 @@ public sealed class SignalPlotControl : FrameworkElement
         _hasDataExtent = true;
         _lastMinTime = minTime;
         _lastMaxTime = maxTime;
+        PublishVisibleWindow(minTime, maxTime);
 
         // Reuse the most recent per-pixel extrema when only the cursor,
         // measurement markers, plot labels or theme changes. A fresh scroll,

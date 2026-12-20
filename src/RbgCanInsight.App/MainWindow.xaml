@@ -1950,7 +1950,18 @@
           </Grid.RowDefinitions>
           <Border Grid.Row="0" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="8" ClipToBounds="True">
             <Grid>
-            <controls:SignalPlotControl x:Name="Plot"
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <!-- Fixed-height row (22 px): the strip shares the plot's width and follows its visible window. It is
+                 collapsed only while the trace has no events, so toggling filters or zooming never moves the plot. -->
+            <controls:PlotEventStripControl x:Name="PlotEventStrip" Grid.Row="0"
+                                            Visibility="{Binding HasPlotEvents, Converter={StaticResource VisibleWhenTrue}}"
+                                            AutomationProperties.AutomationId="signals.eventStrip"
+                                            AutomationProperties.Name="Diagnostic and error events"
+                                            AutomationProperties.HelpText="Marks UDS requests and responses, negative responses, fault codes, error frames, traffic gaps and bookmarks along the plot time axis. Click to move the cursor; Ctrl+click opens the frame in the Trace." />
+            <controls:SignalPlotControl x:Name="Plot" Grid.Row="1"
                                         AutomationProperties.AutomationId="signals.chart"
                                         AutomationProperties.Name="Observed CAN signal plot"
                                         AutomationProperties.HelpText="Hover any line to read the original CAN time, value, held age, change delta and frame. Small circles mark a thinned subset of real changed samples. Click X1; Shift-click X2; Ctrl-click opens the exact original CAN frame when available; mouse wheel zooms; Shift-wheel pans."
@@ -1966,7 +1977,7 @@
                                         ShowInlineLegend="{Binding Signals.ShowInlineLegend}"
                                         MarkerTimestamps="{Binding Trace.MarkedTimestamps}" />
             <!-- Overlay in the corner (no layout row): opens the symbol legend without resizing the plot. -->
-            <Button x:Name="PlotLegendHelpButton" Content="?" Width="22" Height="22" Padding="0"
+            <Button x:Name="PlotLegendHelpButton" Grid.Row="1" Content="?" Width="22" Height="22" Padding="0"
                     HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,6,8,0"
                     Click="OnPlotLegendHelpClick"
                     AutomationProperties.AutomationId="signals.legendHelp"
@@ -1983,7 +1994,22 @@
                 </Style>
               </Button.Style>
             </Button>
-            <controls:PlotLegendPopup x:Name="PlotLegendPopupHost" PlacementTarget="{Binding ElementName=PlotLegendHelpButton}"
+            <Button x:Name="PlotEventFilterButton" Grid.Row="1" Content="Events ▾" Height="22" Padding="8,0"
+                    HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,6,36,0"
+                    Visibility="{Binding HasPlotEvents, Converter={StaticResource VisibleWhenTrue}}"
+                    Click="OnPlotEventFilterClick"
+                    AutomationProperties.AutomationId="signals.eventFilter"
+                    AutomationProperties.Name="Choose which event types are shown above the plot"
+                    ToolTip="Choose which event types the strip above the plot shows" />
+            <Popup x:Name="PlotEventFilterPopup" Grid.Row="1" StaysOpen="False" AllowsTransparency="True"
+                   Placement="Bottom" PlacementTarget="{Binding ElementName=PlotEventFilterButton}"
+                   Closed="OnPlotEventFilterClosed">
+              <Border BorderThickness="1" CornerRadius="8" Padding="10"
+                      Background="{DynamicResource SurfaceRaisedBrush}" BorderBrush="{DynamicResource BorderBrush}">
+                <StackPanel x:Name="PlotEventFilterPanel" />
+              </Border>
+            </Popup>
+            <controls:PlotLegendPopup x:Name="PlotLegendPopupHost" Grid.Row="1" PlacementTarget="{Binding ElementName=PlotLegendHelpButton}"
                                       Closed="OnPlotLegendPopupClosed" />
             </Grid>
           </Border>

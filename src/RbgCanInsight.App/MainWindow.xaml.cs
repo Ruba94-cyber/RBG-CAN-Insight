@@ -77,6 +77,11 @@ public partial class MainWindow : Window
         Plot.FitRequested += OnMainPlotFitRequested;
         Plot.LegendContextRequested += OnMainPlotLegendContextRequested;
         Plot.CursorSelected += OnMainPlotCursorSelected;
+        Plot.VisibleWindowChanged += OnPlotVisibleWindowChanged;
+        PlotEventStrip.EventActivated += OnPlotEventActivated;
+        PlotEventStrip.GroupZoomRequested += OnPlotEventGroupZoomRequested;
+        BuildPlotEventFilter();
+        _viewModel.PropertyChanged += OnPlotEventsPropertyChanged;
         Plot.OriginalFrameRequested += OnPlotOriginalFrameRequested;
         PlotSyncBroker.ZoomChanged += OnBrokerPlotZoomChanged;
         PlotSyncBroker.CursorChanged += OnBrokerPlotCursorChanged;
@@ -1287,6 +1292,60 @@ public partial class MainWindow : Window
     /// MAIN plot: a previous manual wheel-zoom would otherwise pin the big chart and make those
     /// controls look like they only affect the mini-plots below.</summary>
     private void OnPlotWindowControlClick(object sender, RoutedEventArgs e) => Plot.SetViewRange(-1, -1);
+
+    // ---- Event strip above the plot (diagnostics, error frames, gaps). Pure grouping lives in PlotEventGrouper.
+
+    private void OnPlotVisibleWindowChanged(object? sender, EventArgs e) =>
+        PlotEventStrip.SetWindow(Plot.VisibleWindow.Start, Plot.VisibleWindow.End);
+
+    private void OnPlotEventsPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(MainViewModel.PlotEvents))
+            PlotEventStrip.Events = _viewModel.PlotEvents;
+    }
+
+    // Plain click moves the shared cursor (the plot follows); Ctrl+click / double-click opens the original frame.
+    private void OnPlotEventActivated(object? sender, RbgCanInsight.App.Controls.PlotEventActivatedEventArgs e)
+    {
+        if (e.OpenFrame && e.Event.FrameIndex >= 0)
+            OnPlotOriginalFrameRequested(sender, e.Event.FrameIndex);
+        else
+            _viewModel.PlotCursorNanoseconds = e.Event.TimestampNanoseconds;
+    }
+
+    private void OnPlotEventGroupZoomRequested(object? sender, (long Start, long End) range) =>
+        Plot.SetViewRange(range.Start, range.End);
+
+    private void BuildPlotEventFilter()
+    {
+        foreach (var kind in Enum.GetValues<RbgCanInsight.Correlation.PlotEventKind>())
+        {
+            var box = new CheckBox
+            {
+                Content = $"{RbgCanInsight.Correlation.PlotEventStyle.Glyph(kind)}  {RbgCanInsight.Correlation.PlotEventStyle.Name(kind)}",
+                IsChecked = true,
+                Margin = new Thickness(0, 2, 0, 2)
+            };
+            System.Windows.Automation.AutomationProperties.SetAutomationId(box, "signals.eventFilter." + kind);
+            System.Windows.Automation.AutomationProperties.SetName(box, RbgCanInsight.Correlation.PlotEventStyle.Name(kind));
+            var captured = kind;
+            box.Checked += (_, _) => PlotEventStrip.SetKindEnabled(captured, true);
+            box.Unchecked += (_, _) => PlotEventStrip.SetKindEnabled(captured, false);
+            PlotEventFilterPanel.Children.Add(box);
+        }
+    }
+
+    private long _plotEventFilterClosedAtTick;
+
+    private void OnPlotEventFilterClick(object sender, RoutedEventArgs e)
+    {
+        if (Environment.TickCount64 - _plotEventFilterClosedAtTick < 250)
+            return;
+        PlotEventFilterPopup.IsOpen = !PlotEventFilterPopup.IsOpen;
+    }
+
+    private void OnPlotEventFilterClosed(object? sender, EventArgs e) =>
+        _plotEventFilterClosedAtTick = Environment.TickCount64;
 
     private long _plotLegendClosedAtTick;
 

@@ -2284,6 +2284,22 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             .Select(report => new MatrixRowViewModel(report))
             .ToArray();
 
+    private IReadOnlyList<PlotEvent> _plotEvents = [];
+
+    /// <summary>Diagnostic, error-frame and traffic-gap events shown on the strip above the signal plot.
+    /// Rebuilt together with the conversation list; empty when the trace has none.</summary>
+    public IReadOnlyList<PlotEvent> PlotEvents
+    {
+        get => _plotEvents;
+        private set
+        {
+            if (!SetProperty(ref _plotEvents, value)) return;
+            OnPropertyChanged(nameof(HasPlotEvents));
+        }
+    }
+
+    public bool HasPlotEvents => _plotEvents.Count > 0;
+
     /// <summary>Trace-plot sync cursor (set from the trace grid selection).</summary>
     public long PlotCursorNanoseconds
     {
@@ -4946,6 +4962,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         _loadedFrames = null;
         _frames = [];
         _framesSnapshot = [];
+        PlotEvents = [];
         BusFrames = new BusFrameCollection();
         _traceSourceFingerprint = null;
         _traceSourceIndex = null;
@@ -5298,6 +5315,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             var udsProgress = new Progress<UdsAnalysisProgress>(report => ReportAnalysisProgress(report, stopwatch));
 
             IReadOnlyList<DiagnosticConversation> builtConversations = [];
+            IReadOnlyList<PlotEvent> builtPlotEvents = [];
             var (timelines, reports, statistics, coverage, decoders, autoResolved, udsInsight, udsCorrelations, offlineAnalysis, cycleAnalysis, stateTransitions, networkMatrix) = await Task.Run(() =>
             {
                 IReadOnlyList<MessageStatisticsRow> builtStatistics =
@@ -5356,6 +5374,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                         sourceAt: physicalSourceAt);
                 builtConversations = frames.Count > 0
                     ? DiagnosticConversationBuilder.Build(frames, builtUdsTransactions, physicalSourceAt, token)
+                    : [];
+                builtPlotEvents = frames.Count > 0
+                    ? PlotEventBuilder.Build(frames, builtConversations, cancellationToken: token)
                     : [];
                 var builtUdsCorrelations = BuildUdsCanCorrelations(
                     builtUdsInsight, diagnosticCatalogs, databases, builtTimelines,
@@ -5428,6 +5449,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 sourceNameAt: TraceSourceNameAt,
                 sourceEvidenceAt: TraceSourceEvidenceAt,
                 conversations: builtConversations);
+            PlotEvents = builtPlotEvents;
             _diagnosticSnapshot = udsInsight;
             DataStudio.RefreshDiagnosticWorkbench();
             CycleTiming.SetResult(cycleAnalysis);
@@ -5506,6 +5528,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         if (frames.Count == 0)
         {
             Uds.SetAnalysis(DiagnosticInsightSnapshot.Empty, [], OfflineAnalysisSnapshot.Empty);
+            PlotEvents = [];
             DataStudio.RefreshDiagnosticWorkbench();
             return;
         }
@@ -5518,6 +5541,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             var stopwatch = System.Diagnostics.Stopwatch.StartNew();
             var progress = new Progress<UdsAnalysisProgress>(report => ReportAnalysisProgress(report, stopwatch));
             IReadOnlyList<DiagnosticConversation> refreshedConversations = [];
+            IReadOnlyList<PlotEvent> refreshedPlotEvents = [];
             var analysis = await Task.Run(() =>
             {
                 var transactions = UdsTransactionAnalyzer.Analyze(
@@ -5526,6 +5550,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                     sourceAt: physicalSourceAt);
                 refreshedConversations = DiagnosticConversationBuilder.Build(
                     frames, transactions, physicalSourceAt, token);
+                refreshedPlotEvents = PlotEventBuilder.Build(frames, refreshedConversations, cancellationToken: token);
                 var offline = OfflineAnalysisAnalyzer.Analyze(
                     _reports, TraceStatistics.FindTimingIncidents(frames, _statistics), insight, catalogs,
                     _cycleTimingResult);
@@ -5543,6 +5568,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 sourceNameAt: TraceSourceNameAt,
                 sourceEvidenceAt: TraceSourceEvidenceAt,
                 conversations: refreshedConversations);
+            PlotEvents = refreshedPlotEvents;
             _diagnosticSnapshot = analysis.Item1;
             DataStudio.RefreshDiagnosticWorkbench();
         }
