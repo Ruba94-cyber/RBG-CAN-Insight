@@ -52,6 +52,44 @@ the recent list, and a saved project records only its first file.
 
 After import, the Trace workspace shows frame count, timestamp, channel, CAN ID, payload, message name and decoded signal summary.
 
+### Log session folders (CANedge and other loggers)
+
+Data loggers write one recording as many short **split files**. **Open session folder...** (Dashboard, Trace page, or
+`Ctrl+Alt+O`) reads such a folder and opens a whole recording as one source instead of one file at a time.
+
+1. Choose the folder: the logger's SD card, a device folder, a single session folder or any folder of exported logs.
+   Sub-folders are searched (up to eight levels). Nothing is copied, changed or sent anywhere; files are read from the local disk.
+2. The **session picker** lists every session found: device, start, end, duration, number of files, total size and warnings.
+   Click a column header to sort. Select one or more sessions (`Ctrl` or `Shift`) and press **Open**.
+3. Each session becomes **one source**. It is one row in the Dashboard list **Loaded files**, with its device and session name; the
+   split files are merged in time order while they are read, so only one split is open at a time. Choosing several sessions
+   opens the same merge-mode dialog as several files (*By time*, *Sequential*, *Separate channels*).
+
+**How files are grouped.** The CANedge layout `<device>/<session>/<split>.MF4` is recognised first. Any other folder is grouped
+by rules that need no logger-specific knowledge: files of the same format in the same folder belong together when their recorded start
+times are close (at most two hours between the starts of consecutive files) or overlap, and files without a recorded time are
+grouped by a shared name stem and ordered by their number (`run_2` before `run_10`). Supported formats are MF4/MDF, BLF,
+ASC, TRC, PCAP/PCAPNG and LOG. Compressed or encrypted logger files (`.MFC`, `.MFE`, `.MFM`) are not read; convert them to MF4 first.
+Files that are left out are listed with the reason, never silently ignored.
+
+**Time.** When every split records an absolute start time, the splits are placed on that clock, so a pause between two splits
+appears as a gap. MF4 files do not record an end time, so the end of a session is shown with `>=`. Several sessions are aligned
+on their recorded clocks only when all of them have an absolute start; otherwise the timelines are not aligned and the Dashboard says so.
+
+**Warnings.** A banner on the Dashboard appears when
+- the files carry no absolute time: they are then chained one after another in file order, and gaps between recordings are not represented;
+- a split file could not be read: it is skipped and the other splits are still imported (if every split fails, the import fails);
+- several sessions were opened together but could not be aligned on their recorded clocks (the details are in the import health of the Dashboard).
+
+**Working with a session.** Remove, *Remove all*, Undo and *Show only this file* act on the whole session. The DBC files you assign are
+remembered for the folder you opened and offered the next time you open a session from it.
+
+**Saving.** An analysis project (`.rbgproj`) and an analysis configuration record the session folder, the session id and the list of
+split files with their sizes (the folder is stored relative to the project when it lies inside the project folder). A project whose session folder is outside the project
+folder is not opened automatically; a notice says so and you can open the folder yourself. A session whose files have changed or
+are missing is reported before anything is loaded. Saved sessions (`.rbgsession`) and saved Data Studio analyses do not store log
+sessions yet: the application says so and nothing is written. Save an analysis project instead.
+
 ## 2. Load DBC Files
 
 Use **Load DBC...** to add one or more CAN databases. DBC and AUTOSAR ARXML files are
