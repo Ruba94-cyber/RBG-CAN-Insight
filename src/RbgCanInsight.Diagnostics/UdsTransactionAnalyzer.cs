@@ -58,8 +58,9 @@ public static class UdsTransactionAnalyzer
     {
         catalogs ??= [];
         var kwp = KwpServiceDecoder.IsKwpCatalogSet(catalogs);
+        var prefixes = IsoTpAddressingDetector.DetectPrefixes(frames);
         var messages = IsoTpReassembler.Reassemble(
-                frames, cancellationToken, progress, sourceAt)
+                frames, cancellationToken, progress, sourceAt, 0, prefixes)
             .Where(message => IsPlausibleUds(message, kwp))
             .OrderBy(message => message.StartTimestampNanoseconds)
             .ToArray();
@@ -257,7 +258,8 @@ public static class UdsTransactionAnalyzer
                 catalogs,
                 flowControlIndex,
                 frames,
-                sourceAt));
+                sourceAt,
+                prefixes));
         }
 
         foreach (var (orphan, orphanReason) in orphans)
@@ -278,7 +280,8 @@ public static class UdsTransactionAnalyzer
                 catalogs,
                 flowControlIndex,
                 frames,
-                sourceAt);
+                sourceAt,
+                prefixes);
             if (orphanReason is not null)
                 orphanTransaction = orphanTransaction with { Quality = "Ambiguous · " + orphanReason };
             transactions.Add(orphanTransaction);
@@ -381,7 +384,8 @@ public static class UdsTransactionAnalyzer
         IReadOnlyList<DidCatalog> catalogs,
         IReadOnlyDictionary<(int Source, int Channel), FlowControlIndexEntry> flowControlIndex,
         IReadOnlyList<CanFrame> frames,
-        Func<int, int>? sourceAt)
+        Func<int, int>? sourceAt,
+        IReadOnlyDictionary<(int Channel, uint Identifier, bool Extended), int>? prefixes = null)
     {
         // Only a unique catalog-confirmed endpoint constrains ECU-specific
         // DID and DTC layouts. Inferred CAN addressing is not a verified
@@ -403,7 +407,8 @@ public static class UdsTransactionAnalyzer
                 ?? responses.LastOrDefault();
             IsoTpSourceByteIndex? sourceIndex = null;
             if (response is { IsComplete: true })
-                IsoTpSourceByteIndex.TryBuild(frames, response, out sourceIndex);
+                IsoTpSourceByteIndex.TryBuild(frames, response, out sourceIndex,
+                    PrefixOf(prefixes, response));
 
             var verified = new List<DecodedDiagnosticValue>(decoded.Values.Count);
             foreach (var value in decoded.Values)
@@ -485,6 +490,10 @@ public static class UdsTransactionAnalyzer
             }
             decoded = decoded with { Values = verified };
         }
+        var usesAddressByte = PrefixOf(prefixes, request) == 1 ||
+            responses.Any(message => PrefixOf(prefixes, message) == 1);
+        if (usesAddressByte)
+            endpoint = endpoint with { Addressing = endpoint.Addressing + " · Extended addressing (address byte before PCI)" };
         var start = request?.StartTimestampNanoseconds ?? responses.First().StartTimestampNanoseconds;
         var end = responses.Count > 0 ? responses[^1].EndTimestampNanoseconds : request?.EndTimestampNanoseconds ?? start;
         var frameIndices = (request?.FrameIndices ?? [])
@@ -550,6 +559,13 @@ public static class UdsTransactionAnalyzer
             frameIndices.OrderBy(index => index).ToArray(),
             quality);
     }
+
+    private static int PrefixOf(
+        IReadOnlyDictionary<(int Channel, uint Identifier, bool Extended), int>? prefixes,
+        IsoTpMessage? message) =>
+        message is not null && prefixes is not null &&
+        prefixes.TryGetValue((message.Channel, message.Identifier, message.IsExtended), out var prefix)
+            ? prefix : 0;
 
     private static bool IsPlausibleUds(IsoTpMessage message, bool kwp = false)
     {
