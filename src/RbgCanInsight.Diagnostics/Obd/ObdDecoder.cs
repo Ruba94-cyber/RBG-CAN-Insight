@@ -149,8 +149,10 @@ public static class ObdDecoder
             return default;
         }
 
-        if (id == 0x18DB33F1) return new(Role.Request, true, 0x33);
-        if ((id & 0xFFFF0000) == 0x18DA0000)
+        if (DiagnosticIdClassifier.IsFunctional29Bit(id) && (byte)(id >> 8) == 0x33 && (byte)id == 0xF1)
+            return new(Role.Request, true, 0x33);
+        if (DiagnosticIdClassifier.ClassifyId(id, true) is not null &&
+            !DiagnosticIdClassifier.IsFunctional29Bit(id))
         {
             var target = (byte)(id >> 8);
             var source = (byte)id;

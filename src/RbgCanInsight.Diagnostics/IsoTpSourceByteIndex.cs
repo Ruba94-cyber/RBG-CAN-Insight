@@ -39,11 +39,15 @@ public sealed class IsoTpSourceByteIndex
     public static bool TryBuild(
         IReadOnlyList<CanFrame> frames,
         IsoTpMessage message,
-        out IsoTpSourceByteIndex? index)
+        out IsoTpSourceByteIndex? index,
+        int addressingPrefixBytes = 0)
     {
         ArgumentNullException.ThrowIfNull(frames);
         ArgumentNullException.ThrowIfNull(message);
         index = null;
+        if (addressingPrefixBytes is < 0 or > 1)
+            return false;
+        var prefix = addressingPrefixBytes;
         if (!message.IsComplete || !string.IsNullOrEmpty(message.TransportIssue) ||
             message.Payload.Length == 0 ||
             message.FrameIndices.Count == 0 ||
@@ -67,7 +71,7 @@ public sealed class IsoTpSourceByteIndex
                 frame.Identifier != message.Identifier ||
                 frame.IsExtended != message.IsExtended ||
                 frame.IsError || frame.Flags.HasFlag(CanFrameFlags.Remote) ||
-                frame.DataLength == 0)
+                frame.DataLength <= prefix)
                 return false;
             var isFd = frame.Flags.HasFlag(CanFrameFlags.FlexibleDataRate);
             // Do not confer verified transport provenance on an impossible
@@ -85,7 +89,8 @@ public sealed class IsoTpSourceByteIndex
                 return false;
             previousTimestamp = frame.TimestampNanoseconds;
 
-            var pci = frame.GetByte(0);
+            var pci = frame.GetByte(prefix);
+            var dataLength = frame.DataLength - prefix;
             int dataStart;
             if (n == 0 && pci >> 4 == 0x0)
             {
@@ -97,43 +102,43 @@ public sealed class IsoTpSourceByteIndex
                 // Classic CAN cannot use the CAN FD SF_DL escape header.
                 // Even if a permissive reassembler decodes it, the source
                 // byte map must not certify it as a normal ISO-TP frame.
-                if (encoded == 0 && (!isFd || frame.DataLength <= 8))
+                if (encoded == 0 && (!isFd || dataLength <= 8))
                     return false;
                 // With 12..64 CAN FD payload bytes, ISO-TP SF_DL uses
                 // the explicit escape byte (PCI low nibble == 0), even
                 // when the application payload itself is short. A normal
                 // SF length nibble here is not spec-valid source proof.
-                if (isFd && frame.DataLength > 8 && encoded != 0)
+                if (isFd && dataLength > 8 && encoded != 0)
                     return false;
                 dataStart = encoded == 0 ? 2 : 1;
-                if (dataStart > frame.DataLength)
+                if (dataStart > dataLength)
                     return false;
-                var length = encoded == 0 ? frame.GetByte(1) : encoded;
+                var length = encoded == 0 ? frame.GetByte(1 + prefix) : encoded;
                 if (length <= 0 || length != message.Payload.Length ||
-                    length > frame.DataLength - dataStart)
+                    length > dataLength - dataStart)
                     return false;
             }
             else if (n == 0 && pci >> 4 == 0x1)
             {
-                if (frame.DataLength < 3 || message.FrameIndices.Count < 2)
+                if (dataLength < 3 || message.FrameIndices.Count < 2)
                     return false;
-                var length = ((pci & 0x0F) << 8) | frame.GetByte(1);
+                var length = ((pci & 0x0F) << 8) | frame.GetByte(1 + prefix);
                 dataStart = length == 0 ? 6 : 2;
-                if (dataStart > frame.DataLength)
+                if (dataStart > dataLength)
                     return false;
                 if (length == 0)
                 {
-                    if (frame.DataLength < 7)
+                    if (dataLength < 7)
                         return false;
-                    var extended = ((uint)frame.GetByte(2) << 24) |
-                        ((uint)frame.GetByte(3) << 16) |
-                        ((uint)frame.GetByte(4) << 8) | frame.GetByte(5);
+                    var extended = ((uint)frame.GetByte(2 + prefix) << 24) |
+                        ((uint)frame.GetByte(3 + prefix) << 16) |
+                        ((uint)frame.GetByte(4 + prefix) << 8) | frame.GetByte(5 + prefix);
                     if (extended > int.MaxValue)
                         return false;
                     length = (int)extended;
                 }
                 if (length != message.Payload.Length ||
-                    length <= frame.DataLength - dataStart)
+                    length <= dataLength - dataStart)
                     return false;
             }
             else if (n > 0 && pci >> 4 == 0x2)
@@ -151,16 +156,16 @@ public sealed class IsoTpSourceByteIndex
             }
 
             var remaining = message.Payload.Length - consumed;
-            var amount = Math.Min(remaining, frame.DataLength - dataStart);
+            var amount = Math.Min(remaining, dataLength - dataStart);
             if (amount <= 0)
                 return false;
             for (var i = 0; i < amount; i++)
             {
-                if (frame.GetByte(dataStart + i) != message.Payload[consumed + i])
+                if (frame.GetByte(dataStart + prefix + i) != message.Payload[consumed + i])
                     return false;
             }
             segments.Add(new DiagnosticSourceByteSpan(
-                frameIndex, dataStart, consumed, amount));
+                frameIndex, dataStart + prefix, consumed, amount));
             consumed += amount;
             if (consumed == message.Payload.Length &&
                 n != message.FrameIndices.Count - 1)

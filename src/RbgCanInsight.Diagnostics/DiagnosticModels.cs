@@ -108,4 +108,8 @@ public sealed record DiagnosticTransaction(
     long EndTimestampNanoseconds,
     double? ResponseTimeMilliseconds,
     IReadOnlyList<int> FrameIndices,
-    string Quality);
+    string Quality)
+{
+    /// <summary>How certain the engine is that this is diagnostic traffic, with a one-line reason.</summary>
+    public DiagnosticRecognition? Recognition { get; init; }
+}
