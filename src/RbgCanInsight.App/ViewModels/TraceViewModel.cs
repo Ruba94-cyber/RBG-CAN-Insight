@@ -126,6 +126,7 @@ public sealed class TraceViewModel : ObservableObject
     private double _timelinePercent = 100;
     private double _playbackSpeed = 1;
     private int _viewModeIndex = 1;
+    private double _ghostDurationSeconds = 2;
     private int _timeDisplayModeIndex;
     private bool _isPlaying;
     private readonly Dictionary<int, MarkerCategory> _markedFrameIndices = [];
@@ -171,6 +172,7 @@ public sealed class TraceViewModel : ObservableObject
         LoadRuleBookmarkPresets();
         RebuildRuleLinesFromText();
         _timeDisplayModeIndex = AppSettingsStore.LoadTraceTimeDisplayModeIndex();
+        _ghostDurationSeconds = AppSettingsStore.LoadTraceGhostSeconds();
         _playbackSpeed = PlaybackSpeedStore.Current;
         PlaybackSpeedStore.Changed += (_, _) =>
         {
@@ -267,11 +269,29 @@ public sealed class TraceViewModel : ObservableObject
     /// <summary>Raised when a row was selected programmatically and the grid should scroll to it.</summary>
     public event EventHandler<TraceRowViewModel>? BringRowIntoViewRequested;
 
+    /// <summary>Raised just before the grid's row list is replaced, with the list being replaced, so the
+    /// view can remember its scroll anchor (ghost rows change the display positions of the rows below).</summary>
+    public event EventHandler<VirtualRowList>? RowsReplacing;
+
     public VirtualRowList Rows
     {
         get => _rows;
-        private set => SetProperty(ref _rows, value);
+        private set
+        {
+            if (!ReferenceEquals(_rows, value))
+            {
+                RowsReplacing?.Invoke(this, _rows);
+            }
+
+            if (SetProperty(ref _rows, value))
+            {
+                OnPropertyChanged(nameof(RealRows));
+            }
+        }
     }
+
+    /// <summary>The grid's real rows without ghost rows, for secondary grids bound to the same list.</summary>
+    public VirtualRowList.RealRowList RealRows => _rows.RealRows;
 
     /// <summary>Timestamps of every marked frame, in trace time — bound by the signal plot so
     /// bookmarks show up as vertical lines there too, not just as a column in the Trace grid.
@@ -308,6 +328,14 @@ public sealed class TraceViewModel : ObservableObject
         get => _selectedRow;
         set
         {
+            if (value is { IsGhost: true })
+            {
+                // Ghost rows are display-only: never selectable. Moving onto one from the keyboard
+                // continues to the real row beyond it (or back to its parent when coming from below).
+                value = ResolveGhostSelection(value);
+                OnPropertyChanged(nameof(SelectedRow)); // re-sync the grid's highlight
+            }
+
             if (SetProperty(ref _selectedRow, value))
             {
                 // Mouse/keyboard selection is also navigation. A highlight
@@ -318,6 +346,16 @@ public sealed class TraceViewModel : ObservableObject
                 UpdateSelectedRowSignals();
             }
         }
+    }
+
+    private TraceRowViewModel? ResolveGhostSelection(TraceRowViewModel ghost)
+    {
+        var parentPosition = Rows.PositionOfFrameIndex(ghost.ParentFrameIndex);
+        if (parentPosition < 0) return _selectedRow;
+        // Coming from the parent (Down arrow) skips to the next real row; otherwise stays on the parent.
+        if (_selectedRow is { IsGhost: false } current && current.FrameIndex == ghost.ParentFrameIndex)
+            return parentPosition + 1 < Rows.RealCount ? Rows[parentPosition + 1] : current;
+        return Rows[parentPosition];
     }
 
     public IReadOnlyList<SignalDetailRow> SelectedRowSignals
@@ -458,6 +496,47 @@ public sealed class TraceViewModel : ObservableObject
             {
                 ApplyFilter();
             }
+        }
+    }
+
+    /// <summary>Fade-out duration of ghost rows in Latest per ID, in TRACE seconds (the replay head's
+    /// timestamp, not the wall clock). 0 turns ghost rows off. Persisted; default 2.</summary>
+    public double GhostDurationSeconds
+    {
+        get => _ghostDurationSeconds;
+        set
+        {
+            var clamped = double.IsFinite(value) ? Math.Clamp(value, 0, 60) : 0;
+            if (SetProperty(ref _ghostDurationSeconds, clamped))
+            {
+                AppSettingsStore.SaveTraceGhostSeconds(clamped);
+                OnPropertyChanged(nameof(GhostSecondsChoiceIndex));
+                if (OverwriteRows && _frames.Count > 0) ApplyFilter();
+            }
+        }
+    }
+
+    public IReadOnlyList<string> GhostSecondsChoices { get; } = ["Off", "1 s", "2 s", "5 s", "10 s"];
+    private static readonly double[] GhostSecondsValues = [0, 1, 2, 5, 10];
+
+    /// <summary>Index into <see cref="GhostSecondsChoices"/> for the combo box; a stored custom value maps to the nearest choice.</summary>
+    public int GhostSecondsChoiceIndex
+    {
+        get
+        {
+            var best = 0;
+            for (var i = 1; i < GhostSecondsValues.Length; i++)
+            {
+                if (Math.Abs(GhostSecondsValues[i] - _ghostDurationSeconds) < Math.Abs(GhostSecondsValues[best] - _ghostDurationSeconds))
+                    best = i;
+            }
+
+            return best;
+        }
+        set
+        {
+            if (value >= 0 && value < GhostSecondsValues.Length)
+                GhostDurationSeconds = GhostSecondsValues[value];
         }
     }
 
@@ -1099,7 +1178,17 @@ public sealed class TraceViewModel : ObservableObject
                 var matcher = BuildMatcher(filter);
                 indices = indices.Where(index => matcher(_frames[index])).ToArray();
             }
-            Rows = NewRows(indices);
+            // Ghost rows: the replaced frame of an ID stays greyed below its latest row. Trace time is
+            // the timestamp of the replay head (the last visible frame), so the fade follows replay.
+            IReadOnlyList<GhostRow>? ghosts = null;
+            if (_ghostDurationSeconds > 0 && indices.Length > 0 && end >= 0)
+            {
+                ghosts = TraceGhostRows.ForLatestRows(
+                    _frames, _sourceScope is null ? _previousSameKeyIndex : _sourcePreviousSameKeyIndex,
+                    indices, _frames[end].TimestampNanoseconds,
+                    (long)(_ghostDurationSeconds * 1_000_000_000d));
+            }
+            Rows = NewRows(indices, ghosts: ghosts);
         }
         else
         {
@@ -1257,7 +1346,7 @@ public sealed class TraceViewModel : ObservableObject
             ? (_selectedSourceByteOffset, _selectedSourceByteCount)
             : null;
 
-    private VirtualRowList NewRows(int[]? indices, int? visibleCount = null) =>
+    private VirtualRowList NewRows(int[]? indices, int? visibleCount = null, IReadOnlyList<GhostRow>? ghosts = null) =>
         new(_frames, _decoders,
             _sourceScope is null ? _previousSameKeyIndex : _sourcePreviousSameKeyIndex, indices,
             MarkerCategoryAt,
@@ -1271,7 +1360,8 @@ public sealed class TraceViewModel : ObservableObject
             SourceByteSelectionForFrame,
             RowColourAt,
             _sourceFile,
-            _sourceEvidence);
+            _sourceEvidence,
+            ghosts);
 
     private IReadOnlyList<RowColourRule> _rowColourRules = [];
     private Func<CanFrame, string?>? _rowColourFunc;

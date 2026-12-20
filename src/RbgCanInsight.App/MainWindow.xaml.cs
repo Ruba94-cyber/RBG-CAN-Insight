@@ -80,8 +80,11 @@ public partial class MainWindow : Window
         Plot.OriginalFrameRequested += OnPlotOriginalFrameRequested;
         PlotSyncBroker.ZoomChanged += OnBrokerPlotZoomChanged;
         PlotSyncBroker.CursorChanged += OnBrokerPlotCursorChanged;
+        _viewModel.Trace.RowsReplacing += OnTraceRowsReplacing;
+        _viewModel.Trace.PropertyChanged += OnTraceRowsPropertyChanged;
         _viewModel.Trace.BringRowIntoViewRequested += (_, row) =>
         {
+            _traceScrollAnchorSuperseded = true;
             TraceGrid.ScrollIntoView(row);
             _viewModel.PlotCursorNanoseconds = row.TimestampNanoseconds;
         };
@@ -163,6 +166,44 @@ public partial class MainWindow : Window
 
     private void OnMainPlotLegendContextRequested(object? sender, PlotSeriesViewModel row) =>
         ShowSourceMenu(Plot, _viewModel.SourcePathOfSignal(row.Timeline));
+
+    // Ghost rows shift the display position of the rows below them. When the row list is replaced
+    // (replay, filter) the grid keeps the same real row at the top instead of jumping. Only active
+    // while ghost rows exist, so ordinary scrolling behaviour is unchanged.
+    private int _traceScrollAnchorFrame = -1;
+    private bool _traceScrollAnchorHadGhosts;
+    private bool _traceScrollAnchorSuperseded;
+
+    private void OnTraceRowsReplacing(object? sender, VirtualRowList old)
+    {
+        _traceScrollAnchorFrame = -1;
+        _traceScrollAnchorHadGhosts = old.GhostCount > 0;
+        _traceScrollAnchorSuperseded = false;
+        if (_viewModel.Trace.GhostDurationSeconds <= 0 && old.GhostCount == 0) return;
+        if (FindVisualDescendant<ScrollViewer>(TraceGrid) is not { } scroll) return;
+        var offset = (int)scroll.VerticalOffset;
+        if (offset <= 0 || offset >= old.DisplayCount) return;
+        var top = old.DisplayRowAt(offset);
+        _traceScrollAnchorFrame = top.IsGhost ? top.ParentFrameIndex : top.FrameIndex;
+    }
+
+    private void OnTraceRowsPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(TraceViewModel.Rows) || _traceScrollAnchorFrame < 0) return;
+        var frame = _traceScrollAnchorFrame;
+        var rows = _viewModel.Trace.Rows;
+        _traceScrollAnchorFrame = -1;
+        if (!_traceScrollAnchorHadGhosts && rows.GhostCount == 0) return;
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () =>
+        {
+            // An explicit scroll-into-view (selection / playback head) takes precedence over the anchor.
+            if (_traceScrollAnchorSuperseded || !ReferenceEquals(rows, _viewModel.Trace.Rows)) return;
+            if (FindVisualDescendant<ScrollViewer>(TraceGrid) is not { } scroll) return;
+            var display = rows.DisplayPositionOfRealPosition(rows.PositionOfFrameIndex(frame));
+            if (display >= 0 && Math.Abs(scroll.VerticalOffset - display) >= 1)
+                scroll.ScrollToVerticalOffset(display);
+        });
+    }
 
     private void OnTraceGridSourceMenuRemoveClick(object sender, RoutedEventArgs e) =>
         RemoveSourceOfSelectedTraceRow();

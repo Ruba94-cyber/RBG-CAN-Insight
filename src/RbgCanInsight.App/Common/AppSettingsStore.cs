@@ -29,7 +29,8 @@ public static class AppSettingsStore
         bool ShowAdvancedViews = false,
         int NavProfileVersion = 0,
         string? DbcFolderMemoryJson = null,
-        string? PanelLayoutJson = null);
+        string? PanelLayoutJson = null,
+        double TraceGhostSeconds = 2);
 
     /// <summary>Bumped when a stored value needs a one-time migration. Files written before 5.0.3 have no marker (0).</summary>
     private const int CurrentSettingsVersion = 1;
@@ -88,6 +89,12 @@ public static class AppSettingsStore
     public static int LoadTraceTimeDisplayModeIndex() => Load().TraceTimeDisplayModeIndex;
     public static void SaveTraceTimeDisplayModeIndex(int index) =>
         Save(Load() with { TraceTimeDisplayModeIndex = index });
+
+    /// <summary>Latest-per-ID ghost rows: fade duration in trace seconds (0 = off, default 2).</summary>
+    public static double LoadTraceGhostSeconds() =>
+        double.IsFinite(Load().TraceGhostSeconds) ? Math.Clamp(Load().TraceGhostSeconds, 0, 60) : 2;
+    public static void SaveTraceGhostSeconds(double seconds) =>
+        Save(Load() with { TraceGhostSeconds = seconds });
 
     /// <summary>The workspace tab open when the app was last closed, so relaunching returns to
     /// where the operator left off instead of always starting at the Dashboard.</summary>

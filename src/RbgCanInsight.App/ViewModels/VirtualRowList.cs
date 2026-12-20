@@ -1,4 +1,5 @@
 using System.Collections;
+using RbgCanInsight.Analysis;
 using RbgCanInsight.Dbc;
 using RbgCanInsight.Domain;
 
@@ -21,6 +22,15 @@ namespace RbgCanInsight.App.ViewModels;
 /// measured dead end rather than a silent regression; a real fix likely needs to bypass
 /// <c>ICollectionView</c> entirely (a custom virtualizing panel reading straight from this list).
 /// </summary>
+/// <remarks>
+/// Ghost rows (Latest per ID): the list can additionally carry display-only ghost rows, each placed
+/// directly below its parent (latest) row. Two index spaces therefore exist. The public members
+/// <see cref="Count"/>, <see cref="this[int]"/>, <see cref="FrameIndexAt"/>,
+/// <see cref="PositionOfFrameIndex"/> and the generic enumerators address REAL rows only (identical
+/// to <see cref="RealCount"/>/<see cref="RealRows"/>), so selection, find, export, counts, markers and
+/// Data Studio never see a ghost. Only the non-generic <see cref="IList"/> face, which the WPF grid
+/// consumes, addresses the display sequence (real rows plus ghosts).
+/// </remarks>
 public sealed class VirtualRowList : IList, IList<TraceRowViewModel>, IReadOnlyList<TraceRowViewModel>
 {
     private readonly IReadOnlyList<CanFrame> _frames;
@@ -39,6 +49,10 @@ public sealed class VirtualRowList : IList, IList<TraceRowViewModel>, IReadOnlyL
     private readonly Func<int, string?>? _rowColour;
     private readonly Func<int, string?>? _sourceFile;
     private readonly Func<int, string?>? _sourceEvidence;
+    private readonly GhostRow[] _ghosts;
+    private readonly int[] _ghostParentPosition;
+    private TraceRowViewModel?[]? _ghostRows;
+    private RealRowList? _realRows;
     private readonly Dictionary<int, TraceRowViewModel> _cache = [];
     private readonly Queue<int> _cacheOrder = new();
     private const int CacheCapacity = 4_096;
@@ -59,7 +73,8 @@ public sealed class VirtualRowList : IList, IList<TraceRowViewModel>, IReadOnlyL
         Func<int, (int Offset, int Count)?>? selectedSourceByteRange = null,
         Func<int, string?>? rowColour = null,
         Func<int, string?>? sourceFile = null,
-        Func<int, string?>? sourceEvidence = null)
+        Func<int, string?>? sourceEvidence = null,
+        IReadOnlyList<GhostRow>? ghosts = null)
     {
         _rowColour = rowColour;
         _sourceFile = sourceFile;
@@ -77,6 +92,134 @@ public sealed class VirtualRowList : IList, IList<TraceRowViewModel>, IReadOnlyL
         _timeDisplayMode = timeDisplayMode;
         _traceStartTimestampNanoseconds = traceStartTimestampNanoseconds;
         _selectedSourceByteRange = selectedSourceByteRange;
+        (_ghosts, _ghostParentPosition) = ResolveGhosts(ghosts);
+    }
+
+    /// <summary>Keeps only ghosts whose parent is a visible real row, ordered by that row's position.</summary>
+    private (GhostRow[] Ghosts, int[] ParentPositions) ResolveGhosts(IReadOnlyList<GhostRow>? ghosts)
+    {
+        if (ghosts is null || ghosts.Count == 0)
+        {
+            return ([], []);
+        }
+
+        var resolved = new List<(int Position, GhostRow Ghost)>(ghosts.Count);
+        foreach (var ghost in ghosts)
+        {
+            var position = PositionOfFrameIndex(ghost.ParentFrameIndex);
+            if (position >= 0 && ghost.FrameIndex >= 0 && ghost.FrameIndex < _frames.Count)
+            {
+                resolved.Add((position, ghost));
+            }
+        }
+
+        resolved.Sort((a, b) => a.Position.CompareTo(b.Position));
+        return (resolved.Select(item => item.Ghost).ToArray(), resolved.Select(item => item.Position).ToArray());
+    }
+
+    /// <summary>Number of real (non-ghost) rows. Same as <see cref="Count"/>.</summary>
+    public int RealCount => Count;
+
+    /// <summary>Number of display-only ghost rows.</summary>
+    public int GhostCount => _ghosts.Length;
+
+    /// <summary>Real rows addressed by real position, without ghosts. Cheap, cached wrapper.</summary>
+    public RealRowList RealRows => _realRows ??= new RealRowList(this);
+
+    /// <summary>Real rows plus ghost rows, as the grid sees them.</summary>
+    public int DisplayCount => Count + _ghosts.Length;
+
+    /// <summary>Row at a display position: a real row or a ghost.</summary>
+    public TraceRowViewModel DisplayRowAt(int displayPosition)
+    {
+        if ((uint)displayPosition >= (uint)DisplayCount)
+        {
+            throw new ArgumentOutOfRangeException(nameof(displayPosition));
+        }
+
+        if (_ghosts.Length == 0)
+        {
+            return this[displayPosition];
+        }
+
+        // Ghost g sits at display position parentPosition[g] + g + 1 (strictly increasing).
+        int low = 0, high = _ghosts.Length - 1, found = -1;
+        while (low <= high)
+        {
+            var mid = low + (high - low) / 2;
+            if (_ghostParentPosition[mid] + mid + 1 <= displayPosition)
+            {
+                found = mid;
+                low = mid + 1;
+            }
+            else
+            {
+                high = mid - 1;
+            }
+        }
+
+        if (found >= 0 && _ghostParentPosition[found] + found + 1 == displayPosition)
+        {
+            return GhostRowAt(found);
+        }
+
+        return this[displayPosition - (found + 1)];
+    }
+
+    /// <summary>Display position of a real row (by real position).</summary>
+    public int DisplayPositionOfRealPosition(int realPosition)
+    {
+        if (realPosition < 0 || realPosition >= Count)
+        {
+            return -1;
+        }
+
+        // Ghosts whose parent lies before this row precede it.
+        int low = 0, high = _ghostParentPosition.Length;
+        while (low < high)
+        {
+            var mid = low + (high - low) / 2;
+            if (_ghostParentPosition[mid] < realPosition) low = mid + 1; else high = mid;
+        }
+
+        return realPosition + low;
+    }
+
+    private TraceRowViewModel GhostRowAt(int ghostIndex)
+    {
+        _ghostRows ??= new TraceRowViewModel?[_ghosts.Length];
+        if (_ghostRows[ghostIndex] is { } existing)
+        {
+            return existing;
+        }
+
+        var ghost = _ghosts[ghostIndex];
+        var row = new TraceRowViewModel(
+            ghost.FrameIndex, _frames, _decoders, _previousSameKeyIndex,
+            isMarked: null, isExpanded: null, setExpanded: null,
+            _didNameResolver, _isDiagnosticId, _timeDisplayMode, _traceStartTimestampNanoseconds,
+            previousRowFrameIndex: -1, rowColour: null, sourceFile: _sourceFile, sourceEvidence: _sourceEvidence,
+            isGhost: true, parentFrameIndex: ghost.ParentFrameIndex, ghostOpacity: ghost.Opacity);
+        _ghostRows[ghostIndex] = row;
+        return row;
+    }
+
+    private int DisplayIndexOf(TraceRowViewModel item)
+    {
+        if (item.IsGhost)
+        {
+            for (var g = 0; g < _ghosts.Length; g++)
+            {
+                if (_ghosts[g].FrameIndex == item.FrameIndex && _ghosts[g].ParentFrameIndex == item.ParentFrameIndex)
+                {
+                    return _ghostParentPosition[g] + g + 1;
+                }
+            }
+
+            return -1;
+        }
+
+        return DisplayPositionOfRealPosition(PositionOfFrameIndex(item.FrameIndex));
     }
 
     public int Count => _filteredIndices is { } indices
@@ -147,7 +290,7 @@ public sealed class VirtualRowList : IList, IList<TraceRowViewModel>, IReadOnlyL
 
     object? IList.this[int index]
     {
-        get => this[index];
+        get => DisplayRowAt(index);
         set => throw new NotSupportedException();
     }
 
@@ -164,15 +307,24 @@ public sealed class VirtualRowList : IList, IList<TraceRowViewModel>, IReadOnlyL
         }
     }
 
-    IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+    // The non-generic faces below are what the WPF grid consumes: they include ghost rows.
+    IEnumerator IEnumerable.GetEnumerator()
+    {
+        for (var index = 0; index < DisplayCount; index++)
+        {
+            yield return DisplayRowAt(index);
+        }
+    }
 
-    public int IndexOf(TraceRowViewModel item) => PositionOfFrameIndex(item.FrameIndex);
+    int ICollection.Count => DisplayCount;
 
-    int IList.IndexOf(object? value) => value is TraceRowViewModel row ? IndexOf(row) : -1;
+    public int IndexOf(TraceRowViewModel item) => item.IsGhost ? -1 : PositionOfFrameIndex(item.FrameIndex);
+
+    int IList.IndexOf(object? value) => value is TraceRowViewModel row ? DisplayIndexOf(row) : -1;
 
     public bool Contains(TraceRowViewModel item) => IndexOf(item) >= 0;
 
-    bool IList.Contains(object? value) => value is TraceRowViewModel row && Contains(row);
+    bool IList.Contains(object? value) => value is TraceRowViewModel row && DisplayIndexOf(row) >= 0;
 
     public void CopyTo(TraceRowViewModel[] array, int arrayIndex)
     {
@@ -184,9 +336,9 @@ public sealed class VirtualRowList : IList, IList<TraceRowViewModel>, IReadOnlyL
 
     void ICollection.CopyTo(Array array, int index)
     {
-        for (var i = 0; i < Count; i++)
+        for (var i = 0; i < DisplayCount; i++)
         {
-            array.SetValue(this[i], index + i);
+            array.SetValue(DisplayRowAt(i), index + i);
         }
     }
 
@@ -198,4 +350,40 @@ public sealed class VirtualRowList : IList, IList<TraceRowViewModel>, IReadOnlyL
     public bool Remove(TraceRowViewModel item) => throw new NotSupportedException();
     void IList.Remove(object? value) => throw new NotSupportedException();
     public void RemoveAt(int index) => throw new NotSupportedException();
+
+    /// <summary>Read-only view of the real rows (no ghosts) for consumers that bind a list, such as secondary grids.</summary>
+    public sealed class RealRowList : IList, IReadOnlyList<TraceRowViewModel>
+    {
+        private readonly VirtualRowList _owner;
+
+        internal RealRowList(VirtualRowList owner) => _owner = owner;
+
+        public int Count => _owner.Count;
+        public TraceRowViewModel this[int index] => _owner[index];
+        object? IList.this[int index]
+        {
+            get => _owner[index];
+            set => throw new NotSupportedException();
+        }
+
+        public bool IsReadOnly => true;
+        public bool IsFixedSize => true;
+        public bool IsSynchronized => false;
+        public object SyncRoot => _owner;
+        public IEnumerator<TraceRowViewModel> GetEnumerator() => _owner.GetEnumerator();
+        IEnumerator IEnumerable.GetEnumerator() => _owner.GetEnumerator();
+        public int IndexOf(object? value) => value is TraceRowViewModel row ? _owner.IndexOf(row) : -1;
+        public bool Contains(object? value) => IndexOf(value) >= 0;
+
+        public void CopyTo(Array array, int index)
+        {
+            for (var i = 0; i < Count; i++) array.SetValue(_owner[i], index + i);
+        }
+
+        public int Add(object? value) => throw new NotSupportedException();
+        public void Clear() => throw new NotSupportedException();
+        public void Insert(int index, object? value) => throw new NotSupportedException();
+        public void Remove(object? value) => throw new NotSupportedException();
+        public void RemoveAt(int index) => throw new NotSupportedException();
+    }
 }

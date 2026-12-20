@@ -383,7 +383,7 @@
           </StackPanel>
         </Border>
         <DataGrid Grid.Row="1" AutomationProperties.AutomationId="studio.resultsGrid"
-                  ItemsSource="{Binding Trace.Rows}" SelectedItem="{Binding Trace.SelectedRow}"
+                  ItemsSource="{Binding Trace.RealRows}" SelectedItem="{Binding Trace.SelectedRow}"
                   AutoGenerateColumns="False" IsReadOnly="True" CanUserSortColumns="False"
                   EnableRowVirtualization="True" VirtualizingPanel.IsVirtualizing="True"
                   VirtualizingPanel.VirtualizationMode="Recycling"

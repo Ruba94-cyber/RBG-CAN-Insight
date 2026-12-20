@@ -752,6 +752,24 @@
             <ComboBoxItem Content="Latest per ID" />
             <ComboBoxItem Content="Changes only" />
           </ComboBox>
+          <TextBlock DockPanel.Dock="Left" Text="Ghost" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="0,0,6,0" />
+          <ComboBox DockPanel.Dock="Left" MinWidth="64" ItemsSource="{Binding Trace.GhostSecondsChoices}"
+                    SelectedIndex="{Binding Trace.GhostSecondsChoiceIndex}"
+                    VerticalAlignment="Center" Margin="0,0,14,0"
+                    ToolTip="Latest per ID: keep the replaced frame of an ID as a fading grey row below it, for this many seconds of trace time (Off = no ghost rows)"
+                    AutomationProperties.Name="Ghost row fade duration"
+                    AutomationProperties.AutomationId="trace.ghostSeconds">
+            <ComboBox.Style>
+              <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+                <Setter Property="IsEnabled" Value="False" />
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding Trace.ViewModeIndex}" Value="1">
+                    <Setter Property="IsEnabled" Value="True" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </ComboBox.Style>
+          </ComboBox>
           <TextBlock DockPanel.Dock="Left" Text="Time" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="0,0,6,0" />
           <ComboBox DockPanel.Dock="Left" MinWidth="150" ItemsSource="{Binding Trace.TimeDisplayModeChoices}"
                     SelectedIndex="{Binding Trace.TimeDisplayModeIndex}"
@@ -1281,6 +1299,15 @@
                 <DataTrigger Binding="{Binding Category}" Value="Range">
                   <Setter Property="BorderBrush" Value="{DynamicResource ErrorBrush}" />
                   <Setter Property="BorderThickness" Value="0,0,0,2" />
+                </DataTrigger>
+                <!-- Ghost row (Latest per ID): greyed, fading, same height as any row, never clickable. Last, so it wins. -->
+                <DataTrigger Binding="{Binding IsGhost}" Value="True">
+                  <Setter Property="Opacity" Value="{Binding GhostOpacity}" />
+                  <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+                  <Setter Property="Background" Value="Transparent" />
+                  <Setter Property="IsHitTestVisible" Value="False" />
+                  <Setter Property="Focusable" Value="False" />
+                  <Setter Property="DetailsVisibility" Value="Collapsed" />
                 </DataTrigger>
               </Style.Triggers>
             </Style>
@@ -3365,7 +3392,7 @@
         <Grid.Resources>
           <DataTemplate x:Key="InvestigationTracePane">
             <DataGrid x:Name="InvestigationTraceGrid"
-                      ItemsSource="{Binding DataContext.Trace.Rows, RelativeSource={RelativeSource AncestorType=Window}}"
+                      ItemsSource="{Binding DataContext.Trace.RealRows, RelativeSource={RelativeSource AncestorType=Window}}"
                       SelectedItem="{Binding DataContext.Trace.SelectedRow, RelativeSource={RelativeSource AncestorType=Window}, Mode=TwoWay}"
                       IsReadOnly="True" AutoGenerateColumns="False" CanUserSortColumns="False" SelectionMode="Single"
                       EnableRowVirtualization="True" VirtualizingPanel.IsVirtualizing="True"

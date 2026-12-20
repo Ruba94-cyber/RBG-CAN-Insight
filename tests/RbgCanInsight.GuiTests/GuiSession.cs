@@ -26,9 +26,10 @@ internal sealed class GuiSession : IDisposable
     /// <summary>Advanced views are ON by default so tests that visit Data Studio, UDS, matrices, statistics or mapping
     /// keep working; Essential-profile tests pass <paramref name="showAdvancedViews"/> false, or
     /// <paramref name="rawSettingsJson"/> to start from an exact settings file (e.g. an existing install
-    /// written before the profile existed).</summary>
+    /// written before the profile existed). Ghost rows in "Latest per ID" are OFF by default here so row-counting
+    /// tests stay exact; ghost-row tests pass <paramref name="ghostSeconds"/>.</summary>
     public GuiSession(bool runOnboarding = false, int themeIndex = 0, bool showAdvancedViews = true,
-        int? navProfileVersion = null, string? rawSettingsJson = null)
+        int? navProfileVersion = null, string? rawSettingsJson = null, double ghostSeconds = 0)
     {
         if (!OperatingSystem.IsWindows() || !Environment.UserInteractive)
             throw new InvalidOperationException("FlaUI requires a logged-in interactive Windows desktop.");
@@ -41,7 +42,8 @@ internal sealed class GuiSession : IDisposable
             rawSettingsJson ??
             "{\"ThemeIndex\":" + themeIndex + ",\"OnboardingShown\":" + (runOnboarding ? "false" : "true") +
             ",\"SelectedNavIndex\":0,\"ShowAdvancedViews\":" + (showAdvancedViews ? "true" : "false") +
-            ",\"NavProfileVersion\":" + (navProfileVersion ?? 1) + "}");
+            ",\"NavProfileVersion\":" + (navProfileVersion ?? 1) +
+            ",\"TraceGhostSeconds\":" + ghostSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture) + "}");
         DbcPath = Path.Combine(_root, "fixture.dbc");
         OdxPath = Path.Combine(_root, "fixture.odx");
         CddPath = Path.Combine(_root, "fixture.cdd");
