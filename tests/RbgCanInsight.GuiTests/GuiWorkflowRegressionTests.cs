@@ -267,6 +267,7 @@ public sealed class GuiWorkflowRegressionTests
         ui.Click("trace.open");
         ui.ChooseFile(ui.TracePath);
         ui.AwaitStatus("Trace loaded:");
+        ui.ShowAllTraceFrames(); // tests below act on individual recorded frames
     }
 
     private static void LoadDbc(GuiSession ui)

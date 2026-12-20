@@ -90,6 +90,7 @@ public sealed class GuiUdsDecodedFieldSourceTests
         ui.Click("trace.open");
         ui.ChooseFile(ui.TracePath);
         ui.AwaitStatus("Trace loaded:");
+        ui.ShowAllTraceFrames(); // frame numbers in the navigation status refer to the full frame list
 
         ui.Navigate("nav.uds");
         ui.Click("uds.viewTransactions");
@@ -143,6 +144,7 @@ public sealed class GuiUdsDecodedFieldSourceTests
         ui.Click("trace.open");
         ui.ChooseFile(ui.TracePath);
         ui.AwaitStatus("Trace loaded:");
+        ui.ShowAllTraceFrames(); // frame numbers in the navigation status refer to the full frame list
         ui.Navigate("nav.uds");
         ui.Click("uds.viewTransactions");
 
@@ -181,6 +183,7 @@ public sealed class GuiUdsDecodedFieldSourceTests
         ui.Click("trace.open");
         ui.ChooseFile(ui.TracePath);
         ui.AwaitStatus("Trace loaded:");
+        ui.ShowAllTraceFrames(); // frame numbers in the navigation status refer to the full frame list
 
         ui.Navigate("nav.uds");
         ui.Click("uds.viewTransactions");
@@ -207,6 +210,7 @@ public sealed class GuiUdsDecodedFieldSourceTests
         ui.Click("trace.open");
         ui.ChooseFile(ui.TracePath);
         ui.AwaitStatus("Trace loaded:");
+        ui.ShowAllTraceFrames(); // frame numbers in the navigation status refer to the full frame list
         ui.Until(() =>
         {
             var source = ui.Main.FindFirstDescendant(
@@ -250,6 +254,7 @@ public sealed class GuiUdsDecodedFieldSourceTests
         ui.Click("trace.open");
         ui.ChooseFile(ui.TracePath);
         ui.AwaitStatus("Trace loaded:");
+        ui.ShowAllTraceFrames(); // frame numbers in the navigation status refer to the full frame list
 
         ui.Navigate("nav.uds");
         ui.Click("uds.viewTransactions");

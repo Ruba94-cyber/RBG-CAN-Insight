@@ -197,6 +197,7 @@ public sealed class GuiAnalysisToolsContentTests
         ui.Click("trace.open");
         ui.ChooseFile(ui.TracePath);
         ui.AwaitStatus("Trace loaded:");
+        ui.ShowAllTraceFrames();
 
         // First decoded row (message 0x100, EngineData) in the trace grid.
         var add = ui.Until(() => ui.Visible("trace.grid")
