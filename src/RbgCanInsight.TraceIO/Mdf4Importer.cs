@@ -948,7 +948,10 @@ public static class Mdf4Importer
     {
         public ulong ReadUnsigned(ReadOnlySpan<byte> record)
         {
-            var byteCount = (BitOffset + BitCount + 7) / 8;
+            // A hostile channel block can declare a negative (wrapped) offset or width: read nothing.
+            if (ByteOffset < 0 || BitOffset < 0 || BitCount <= 0 || ByteOffset >= record.Length) return 0;
+            var bits = Math.Min(BitCount, 64);
+            var byteCount = (BitOffset + bits + 7) / 8;
             ulong value = 0;
             if (DataType is 1 or 3 or 5) // big endian
             {
@@ -969,9 +972,9 @@ public static class Mdf4Importer
             }
 
             value >>= BitOffset;
-            if (BitCount < 64)
+            if (bits < 64)
             {
-                value &= (1UL << BitCount) - 1;
+                value &= (1UL << bits) - 1;
             }
 
             return value;
@@ -980,22 +983,23 @@ public static class Mdf4Importer
         public double ReadDouble(ReadOnlySpan<byte> record)
         {
             // Float channels (data types 4/5) are read directly; integers via ReadUnsigned.
-            if (DataType == 4 && BitCount == 64 && ByteOffset + 8 <= record.Length)
+            if (ByteOffset < 0) return 0;
+            if (DataType == 4 && BitCount == 64 && record.Length - ByteOffset >= 8)
             {
                 return BinaryPrimitives.ReadDoubleLittleEndian(record[ByteOffset..]);
             }
 
-            if (DataType == 4 && BitCount == 32 && ByteOffset + 4 <= record.Length)
+            if (DataType == 4 && BitCount == 32 && record.Length - ByteOffset >= 4)
             {
                 return BinaryPrimitives.ReadSingleLittleEndian(record[ByteOffset..]);
             }
 
-            if (DataType == 5 && BitCount == 64 && ByteOffset + 8 <= record.Length)
+            if (DataType == 5 && BitCount == 64 && record.Length - ByteOffset >= 8)
             {
                 return BinaryPrimitives.ReadDoubleBigEndian(record[ByteOffset..]);
             }
 
-            if (DataType == 5 && BitCount == 32 && ByteOffset + 4 <= record.Length)
+            if (DataType == 5 && BitCount == 32 && record.Length - ByteOffset >= 4)
             {
                 return BinaryPrimitives.ReadSingleBigEndian(record[ByteOffset..]);
             }
