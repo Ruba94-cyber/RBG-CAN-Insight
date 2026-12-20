@@ -328,6 +328,10 @@ public sealed class SignalPlotControl : FrameworkElement
     /// the plot window to the whole trace (fit).</summary>
     public event EventHandler? FitRequested;
 
+    /// <summary>Raised when the user right-clicks a legend entry; the host shows the source menu. The
+    /// click does not move the measurement cursor.</summary>
+    public event EventHandler<PlotSeriesViewModel>? LegendContextRequested;
+
     /// <summary>Current trace-time zoom window; both -1 means "full trace".</summary>
     public (long Start, long End) ViewRange => (_viewStartNs, _viewEndNs);
 
@@ -1472,6 +1476,17 @@ public sealed class SignalPlotControl : FrameworkElement
     protected override void OnMouseRightButtonDown(MouseButtonEventArgs e)
     {
         base.OnMouseRightButtonDown(e);
+        var rightClick = e.GetPosition(this);
+        foreach (var (bounds, row) in _legendHitBoxes)
+        {
+            if (bounds.Contains(rightClick))
+            {
+                LegendContextRequested?.Invoke(this, row);
+                e.Handled = true;
+                return;
+            }
+        }
+
         if (!_hasDataExtent)
         {
             return;

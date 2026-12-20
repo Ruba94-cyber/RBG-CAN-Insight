@@ -48,6 +48,45 @@ public sealed class GuiSourceListTests
         ui.Until(() => SourceRows(ui).Length == 2 ? "two" : null, "Undo restores both files");
     }
 
+    [Fact]
+    public void RightClickOnADashboardFileShowsOnlyThatFile()
+    {
+        using var ui = new GuiSession();
+        LoadFiles(ui, 2);
+        ui.Navigate("nav.dashboard");
+        SourceRows(ui)[1].RightClick();
+        ui.Visible("source.menuShowOnly").Patterns.Invoke.Pattern.Invoke();
+        ui.AwaitStatus("Trace rows focused on");
+        ui.Navigate("nav.trace");
+        ui.Visible("trace.sourceFocusStatus");
+    }
+
+    [Fact]
+    public void RightClickOnADashboardFileCanRemoveIt()
+    {
+        using var ui = new GuiSession();
+        LoadFiles(ui, 2);
+        ui.Navigate("nav.dashboard");
+        SourceRows(ui)[0].RightClick();
+        ui.Visible("source.menuRemove").Patterns.Invoke.Pattern.Invoke();
+        ui.AwaitStatus("Removed 1 file");
+        ui.Until(() => SourceRows(ui).Length == 1 ? "one left" : null, "list shrinks");
+    }
+
+    [Fact]
+    public void TraceRowMenuRemovesTheFileOfThatRow()
+    {
+        using var ui = new GuiSession();
+        LoadFiles(ui, 2);
+        ui.Navigate("nav.trace");
+        ui.ShowAllTraceFrames();
+        var row = ui.Until(() => ui.Visible("trace.grid").FindAllDescendants(cf => cf.ByControlType(ControlType.DataItem))
+            .FirstOrDefault(item => !item.IsOffscreen), "a visible trace row");
+        row.RightClick();
+        ui.Visible("source.menuRemove").Patterns.Invoke.Pattern.Invoke();
+        ui.AwaitStatus("Removed 1 file");
+    }
+
     private static AutomationElement[] SourceRows(GuiSession ui) =>
         ui.Visible("dashboard.sources").FindAllDescendants(cf => cf.ByAutomationId("dashboard.sourceRow"));
 

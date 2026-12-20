@@ -74,6 +74,7 @@ public partial class MainWindow : Window
         _viewModel.Signals.PropertyChanged += OnSignalsCatalogChanged;
         Plot.ZoomChanged += OnMainPlotZoomChanged;
         Plot.FitRequested += OnMainPlotFitRequested;
+        Plot.LegendContextRequested += OnMainPlotLegendContextRequested;
         Plot.CursorSelected += OnMainPlotCursorSelected;
         Plot.OriginalFrameRequested += OnPlotOriginalFrameRequested;
         PlotSyncBroker.ZoomChanged += OnBrokerPlotZoomChanged;
@@ -134,6 +135,7 @@ public partial class MainWindow : Window
         {
             Plot.ZoomChanged -= OnMainPlotZoomChanged;
             Plot.FitRequested -= OnMainPlotFitRequested;
+            Plot.LegendContextRequested -= OnMainPlotLegendContextRequested;
             Plot.CursorSelected -= OnMainPlotCursorSelected;
             Plot.OriginalFrameRequested -= OnPlotOriginalFrameRequested;
             PlotSyncBroker.ZoomChanged -= OnBrokerPlotZoomChanged;
@@ -156,6 +158,45 @@ public partial class MainWindow : Window
 
         foreach (var detail in _openQuickPlots.ToArray())
             detail.Close();
+    }
+
+    private void OnMainPlotLegendContextRequested(object? sender, PlotSeriesViewModel row) =>
+        ShowSourceMenu(Plot, _viewModel.SourcePathOfSignal(row.Timeline));
+
+    private void OnTraceGridSourceMenuRemoveClick(object sender, RoutedEventArgs e) =>
+        RemoveSourceOfSelectedTraceRow();
+
+    private void OnTraceGridSourceMenuShowOnlyClick(object sender, RoutedEventArgs e) =>
+        FocusSourceOfSelectedTraceRow();
+
+    private void RemoveSourceOfSelectedTraceRow()
+    {
+        if (_viewModel.Trace.SelectedRow is { } row && _viewModel.SourcePathOfFrame(row.FrameIndex) is { } path)
+            _viewModel.RemoveTraceSourcePathCommand.Execute(path);
+    }
+
+    private void FocusSourceOfSelectedTraceRow()
+    {
+        if (_viewModel.Trace.SelectedRow is { } row && _viewModel.SourcePathOfFrame(row.FrameIndex) is { } path)
+            _viewModel.FocusTraceSourcePathCommand.Execute(path);
+    }
+
+    /// <summary>Opens the shared "Remove this file" / "Show only this file" menu for a source. Does nothing when the
+    /// source is unknown (derived signal) so no misleading entry appears.</summary>
+    private void ShowSourceMenu(FrameworkElement target, string? path)
+    {
+        if (path is null) return;
+        var remove = new MenuItem { Header = "Remove this file" };
+        System.Windows.Automation.AutomationProperties.SetAutomationId(remove, "source.menuRemove");
+        remove.Click += (_, _) => _viewModel.RemoveTraceSourcePathCommand.Execute(path);
+        var showOnly = new MenuItem
+        {
+            Header = "Show only this file",
+            IsEnabled = TraceSourceListing.CanShowOnly(_viewModel.TraceWorkspacePaths, path)
+        };
+        System.Windows.Automation.AutomationProperties.SetAutomationId(showOnly, "source.menuShowOnly");
+        showOnly.Click += (_, _) => _viewModel.FocusTraceSourcePathCommand.Execute(path);
+        new ContextMenu { Items = { remove, showOnly }, PlacementTarget = target, IsOpen = true };
     }
 
     private void OnMainPlotFitRequested(object? sender, EventArgs e) =>

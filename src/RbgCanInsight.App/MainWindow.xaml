@@ -318,6 +318,17 @@
                                 Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=Window}}"
                                 AutomationProperties.AutomationId="dashboard.sourceRow"
                                 AutomationProperties.Name="{Binding Description}">
+                          <Border.ContextMenu>
+                            <ContextMenu>
+                          <MenuItem Header="Remove this file" AutomationProperties.AutomationId="source.menuRemove"
+                                    Command="{Binding PlacementTarget.Tag.RemoveTraceSourcePathCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                    CommandParameter="{Binding PlacementTarget.DataContext.Path, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                          <MenuItem Header="Show only this file" AutomationProperties.AutomationId="source.menuShowOnly"
+                                    IsEnabled="{Binding PlacementTarget.Tag.CanFocusTraceSource, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                    Command="{Binding PlacementTarget.Tag.FocusTraceSourcePathCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                    CommandParameter="{Binding PlacementTarget.DataContext.Path, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                        </ContextMenu>
+                          </Border.ContextMenu>
                           <DockPanel LastChildFill="True">
                             <Button DockPanel.Dock="Right" Content="Remove" Padding="8,2" Margin="8,0,0,0"
                                     Command="{Binding Tag.RemoveTraceSourcePathCommand, RelativeSource={RelativeSource AncestorType=Border}}"
@@ -678,6 +689,17 @@
                       <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="5"
                               Background="Transparent"
                               Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType=Window}}">
+                        <Border.ContextMenu>
+                          <ContextMenu>
+                          <MenuItem Header="Remove this file" AutomationProperties.AutomationId="source.menuRemove"
+                                    Command="{Binding PlacementTarget.Tag.RemoveTraceSourcePathCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                    CommandParameter="{Binding PlacementTarget.DataContext.Path, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                          <MenuItem Header="Show only this file" AutomationProperties.AutomationId="source.menuShowOnly"
+                                    IsEnabled="{Binding PlacementTarget.Tag.CanFocusTraceSource, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                    Command="{Binding PlacementTarget.Tag.FocusTraceSourcePathCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                    CommandParameter="{Binding PlacementTarget.DataContext.Path, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                        </ContextMenu>
+                        </Border.ContextMenu>
                         <DockPanel LastChildFill="True">
                           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                             <Button Content="{Binding FocusLabel}"
@@ -1207,6 +1229,14 @@
               <MenuItem Header="Find related UDS ↔ CAN evidence"
                         Command="{Binding ShowSelectedTraceFrameCorrelationsCommand}"
                         ToolTip="Open recorded DID/CAN source-frame pairs that include this raw frame" />
+              <Separator />
+              <MenuItem Header="Remove this file" Click="OnTraceGridSourceMenuRemoveClick"
+                        AutomationProperties.AutomationId="source.menuRemove"
+                        ToolTip="Remove the file this row was recorded in; plots and markers that depend on it are dropped (Undo is offered)" />
+              <MenuItem Header="Show only this file" Click="OnTraceGridSourceMenuShowOnlyClick"
+                        IsEnabled="{Binding CanFocusTraceSource}"
+                        AutomationProperties.AutomationId="source.menuShowOnly"
+                        ToolTip="Filter the Trace grid to the file this row was recorded in" />
               <Separator />
               <MenuItem Header="Filter by this ID"
                         Command="{Binding Trace.FilterBySelectedIdCommand}" />
