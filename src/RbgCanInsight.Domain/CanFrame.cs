@@ -121,13 +121,27 @@ public readonly record struct CanFrame
     /// <summary>Decoded on-wire requested length (bytes), which can differ from the
     /// actual zero-byte payload only for a remote/RTR frame. Not an FD DLC nibble.</summary>
     public byte DeclaredDataLength { get; }
+    // Declared after the three byte-sized members and before Sequence so the 4 bytes fill existing struct padding.
+    // Error metadata packed into 4 bytes so the struct stays within its historical 96-byte footprint.
+    private readonly byte _errorCode;
+    private readonly byte _transmitErrors;
+    private readonly byte _receiveErrors;
+    private readonly byte _counterMask;
     public long Sequence { get; init; }
     /// <summary>For error frames: the source-reported error class (see <see cref="CanErrorCodes"/>); 0 = unspecified.</summary>
-    public byte ErrorCode { get; init; }
+    public byte ErrorCode { get => _errorCode; init => _errorCode = value; }
     /// <summary>Transmit error counter (TEC) when the source reports one (driver/status records); otherwise null.</summary>
-    public byte? TransmitErrorCount { get; init; }
+    public byte? TransmitErrorCount
+    {
+        get => (_counterMask & 1) != 0 ? _transmitErrors : null;
+        init { _transmitErrors = value ?? 0; _counterMask = (byte)(value is null ? _counterMask & ~1 : _counterMask | 1); }
+    }
     /// <summary>Receive error counter (REC) when the source reports one; otherwise null.</summary>
-    public byte? ReceiveErrorCount { get; init; }
+    public byte? ReceiveErrorCount
+    {
+        get => (_counterMask & 2) != 0 ? _receiveErrors : null;
+        init { _receiveErrors = value ?? 0; _counterMask = (byte)(value is null ? _counterMask & ~2 : _counterMask | 2); }
+    }
     /// <summary>True when this error-flagged record is a controller status/driver report carrying error counters
     /// rather than an error frame observed on the wire.</summary>
     public bool IsDriverReport => IsError && ErrorCode == CanErrorCodes.DriverReport;
