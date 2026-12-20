@@ -30,6 +30,8 @@ public sealed record VehicleEventSettings
     public IReadOnlyList<SignalRuleDefinition> SignalRules { get; init; } = [];
     public IReadOnlyList<SignalLevelRule> LevelRules { get; init; } = [];
     public IReadOnlyList<SignalSequenceDefinition> SignalSequences { get; init; } = [];
+    /// <summary>Cycle-time / timeout detector options (R2-12).</summary>
+    public CycleTimingSettings CycleTiming { get; init; } = new();
 }
 
 /// <summary>Builds the <see cref="VehicleEventServices"/> bag for a trace session from the user settings and the loaded
@@ -67,6 +69,8 @@ public static class VehicleEventServicesComposer
             services = services.With(new SignalRuleEventInputs(timelines, settings.SignalRules,
                 settings.LevelRules, settings.SignalSequences));
         }
+
+        services = services.With(settings.CycleTiming is { IsValid: true } ? settings.CycleTiming : new CycleTimingSettings());
 
         if (catalogs.Count > 0) services = services.With(new SpecConformanceCatalogs(catalogs));
         return services;

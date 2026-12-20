@@ -12,13 +12,13 @@ public static class PlotLegendEntries
     /// <summary>Legend rows of the kinds produced by vehicle-event detectors, whether or not a detector exists yet.</summary>
     public static IReadOnlyList<PlotLegendEntry> VehicleEventEntries { get; } =
     [
-        Entry(PlotEventKind.BusState, "Error bursts, error-passive or bus-off; inferred states are labelled as such."),
+        Entry(PlotEventKind.BusState, "Error bursts, bus-off, or a message late, early or timed out; inferred is labelled."),
         Entry(PlotEventKind.NetworkManagement, "A network management node joined, left or the bus went to sleep."),
         Entry(PlotEventKind.PowerState, "Wake-up, sleep or ignition state change seen in the data."),
-        Entry(PlotEventKind.SignalRule, "A signal rule or threshold you defined was triggered."),
+        Entry(PlotEventKind.SignalRule, "A signal rule you defined was triggered, or a signal looks stuck or implausible."),
         Entry(PlotEventKind.DiagnosticState, "An ECU changed session, security level or communication state."),
         Entry(PlotEventKind.Transfer, "A step of a download or flash sequence."),
-        Entry(PlotEventKind.Conformance, "A finding where the traffic differs from the protocol or specification."),
+        Entry(PlotEventKind.Conformance, "Traffic differs from the protocol or specification, or an E2E check failed."),
     ];
 
     private static PlotLegendEntry Entry(PlotEventKind kind, string description) =>

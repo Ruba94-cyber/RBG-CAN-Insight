@@ -13,6 +13,8 @@ public sealed class ProjectVehicleEventSettings
     public ProjectPowerStateSettings? PowerState { get; set; }
     public List<ProjectSignalRule> SignalRules { get; set; } = new();
     public List<ProjectLevelRule> LevelRules { get; set; } = new();
+    /// <summary>Cycle-time options (R2-12); absent in older projects, which then get the defaults.</summary>
+    public ProjectCycleTimingSettings? CycleTiming { get; set; }
     [JsonExtensionData] public SortedDictionary<string, JsonElement>? ExtensionData { get; set; }
 
     public static ProjectVehicleEventSettings FromSettings(VehicleEventSettings settings)
@@ -47,6 +49,7 @@ public sealed class ProjectVehicleEventSettings
             Name = r.Name, SignalKey = r.SignalKey, Threshold = r.Threshold, Direction = r.Direction.ToString(),
             Hysteresis = r.Hysteresis, MinDurationNanoseconds = r.MinDurationNanoseconds, Severity = r.Severity.ToString()
         }).ToList();
+        d.CycleTiming = ProjectCycleTimingSettings.From(settings.CycleTiming);
         return d;
     }
 
@@ -106,7 +109,8 @@ public sealed class ProjectVehicleEventSettings
 
         return new VehicleEventSettings
         {
-            NetworkManagement = nm, PowerState = power, PowerStateSignalKeys = keys, SignalRules = rules, LevelRules = levels
+            NetworkManagement = nm, PowerState = power, PowerStateSignalKeys = keys, SignalRules = rules, LevelRules = levels,
+            CycleTiming = stored.CycleTiming?.ToSettings() ?? new CycleTimingSettings()
         };
     }
 
@@ -164,4 +168,40 @@ public sealed class ProjectLevelRule
     public long MinDurationNanoseconds { get; set; }
     public string Severity { get; set; } = nameof(VehicleEventSeverity.Warning);
     [JsonExtensionData] public SortedDictionary<string, JsonElement>? ExtensionData { get; set; }
+}
+
+/// <summary>Stored cycle-time options. Invalid stored values fall back to the defaults.</summary>
+public sealed class ProjectCycleTimingSettings
+{
+    public bool Enabled { get; set; } = true;
+    public bool UseDbcCycleTimes { get; set; } = true;
+    public double Tolerance { get; set; } = 0.20;
+    public double TimeoutFactor { get; set; } = 3.0;
+    public bool ReportEarly { get; set; } = true;
+    public int EarlyBurstMinIntervals { get; set; } = 3;
+    public bool LearnPeriods { get; set; }
+    public int LearnIntervalCount { get; set; } = 8;
+    public double LearnMaxCoefficientOfVariation { get; set; } = 0.10;
+    public int MaxEventsPerMessage { get; set; } = 100;
+    [JsonExtensionData] public SortedDictionary<string, JsonElement>? ExtensionData { get; set; }
+
+    public static ProjectCycleTimingSettings From(CycleTimingSettings s) => new()
+    {
+        Enabled = s.Enabled, UseDbcCycleTimes = s.UseDbcCycleTimes, Tolerance = s.Tolerance,
+        TimeoutFactor = s.TimeoutFactor, ReportEarly = s.ReportEarly, EarlyBurstMinIntervals = s.EarlyBurstMinIntervals,
+        LearnPeriods = s.LearnPeriods, LearnIntervalCount = s.LearnIntervalCount,
+        LearnMaxCoefficientOfVariation = s.LearnMaxCoefficientOfVariation, MaxEventsPerMessage = s.MaxEventsPerMessage
+    };
+
+    public CycleTimingSettings ToSettings()
+    {
+        var candidate = new CycleTimingSettings
+        {
+            Enabled = Enabled, UseDbcCycleTimes = UseDbcCycleTimes, Tolerance = Tolerance, TimeoutFactor = TimeoutFactor,
+            ReportEarly = ReportEarly, EarlyBurstMinIntervals = EarlyBurstMinIntervals, LearnPeriods = LearnPeriods,
+            LearnIntervalCount = LearnIntervalCount, LearnMaxCoefficientOfVariation = LearnMaxCoefficientOfVariation,
+            MaxEventsPerMessage = MaxEventsPerMessage
+        };
+        return candidate.IsValid ? candidate : new CycleTimingSettings();
+    }
 }
