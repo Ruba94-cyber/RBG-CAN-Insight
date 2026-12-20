@@ -3026,7 +3026,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             Trace.RestoreExactMarkers(undo.Markers);
             var identity = undo.WorkspacePaths.ToDictionary(path => path, path => path, StringComparer.OrdinalIgnoreCase);
             Notebook.RestoreFromSession(undo.Pages, undo.ActiveNotebookId, identity);
-            StatusText = $"Restored {undo.RemovedNames.Length} removed file(s) with their plots, watches and markers.";
+            StatusText = $"Restored {undo.RemovedNames.Length} removed {(undo.RemovedNames.Length == 1 ? "file" : "files")} with their plots, watches and markers.";
             Notice.Show(StatusText);
         }
         catch (Exception exception)
