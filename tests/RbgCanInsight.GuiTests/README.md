@@ -99,7 +99,7 @@ declares 182 unique explicit Automation IDs (no duplicates found in source).
 
 | Area | Real UI actions exercised |
 | --- | --- |
-| Navigation and accessibility | All 10 workspaces; all 12 UDS views; quick-view navigation; Dark/Light/High Contrast; 1280x720 window; reopened welcome and global search |
+| Navigation and accessibility | All 10 workspaces; all 13 UDS views; quick-view navigation; Dark/Light/High Contrast; 1280x720 window; reopened welcome and global search |
 | Search and filters | Trace, DBC, Signals, Change Matrix, Byte Matrix, Statistics, Mapping, UDS transactions and diagnostic-definition search; clear/reset |
 | Trace and UDS | Synthetic ASC import, recorded rows, UDS transactions, transport head/tail/step, go-to-time, marker navigation, trace export and health dialog |
 | DBC | Source import, signal inspector, bit-layout tab, stage/discard/save-copy workflow, catalog search, read-only file version comparison, comparison export, XLSX content including Motorola bits, unsigned raw limits and value meanings |

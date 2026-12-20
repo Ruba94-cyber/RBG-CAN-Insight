@@ -1,8 +1,8 @@
 # Public handoff
 
-## v5.4.0 work-in-progress verification snapshot (branch `claude/gifted-dirac-gwp88q`)
+## v5.4.0 work-in-progress verification snapshot
 
-Measured on a Linux container with .NET SDK 10 and `-p:EnableWindowsTargeting=true`:
+Measured on Linux with .NET SDK 10 and `-p:EnableWindowsTargeting=true`:
 
 - `dotnet build RbgCanInsight.sln -c Release`: 0 errors. `tests/RbgCanInsight.GuiTests` also builds with 0 errors (it is not part of the solution file).
 - `dotnet test tests/RbgCanInsight.Tests -c Release`: **2,867 passed, 0 failed, 0 skipped**.

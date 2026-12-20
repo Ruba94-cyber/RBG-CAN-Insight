@@ -233,10 +233,10 @@ public sealed class PlotEventStripControl : FrameworkElement
     // ------------------------------------------------------------------ automation
 
     /// <summary>Observable summary for UI automation: total events, drawn groups and their pixel offsets from the
-    /// strip's left edge (first 12), e.g. "events:4;groups:2;x:150.0,310.5".</summary>
+    /// strip's left edge (first 12), e.g. "events:4;groups:2;w:900.0;x:150.0,310.5" (w is the strip width in device-independent pixels).</summary>
     internal string StatusText =>
         string.Create(CultureInfo.InvariantCulture,
-            $"events:{_events.Count};groups:{_groups.Count};x:{string.Join(",", _groups.Take(12).Select(g => (SignalPlotControl.PlotEdgeInset + g.X).ToString("F1", CultureInfo.InvariantCulture)))}");
+            $"events:{_events.Count};groups:{_groups.Count};w:{ActualWidth:F1};x:{string.Join(",", _groups.Take(12).Select(g => (SignalPlotControl.PlotEdgeInset + g.X).ToString("F1", CultureInfo.InvariantCulture)))}");
 
     protected override AutomationPeer OnCreateAutomationPeer() => new StripPeer(this);
 

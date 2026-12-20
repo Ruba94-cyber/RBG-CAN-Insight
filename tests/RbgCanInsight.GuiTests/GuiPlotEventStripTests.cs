@@ -57,8 +57,11 @@ public sealed class GuiPlotEventStripTests
             "strip groups");
         var offset = Status(ui).FirstX;
 
+        // The status offsets are device-independent pixels; UIA bounds are physical pixels. The ratio of the two
+        // widths is the DPI scale, so the click lands on the mark at any display scaling.
         var bounds = strip.BoundingRectangle;
-        var x = (int)(bounds.Left + offset);
+        var scale = Status(ui).Width > 0 ? bounds.Width / Status(ui).Width : 1.0;
+        var x = (int)(bounds.Left + offset * scale);
         var y = (int)(bounds.Top + bounds.Height / 2);
         Mouse.MoveTo(x, y);
         Mouse.Click(FlaUI.Core.Input.MouseButton.Left);
@@ -116,13 +119,13 @@ public sealed class GuiPlotEventStripTests
 
     // ------------------------------------------------------------------ helpers
 
-    private readonly record struct StripStatus(int Events, int Groups, double FirstX);
+    private readonly record struct StripStatus(int Events, int Groups, double FirstX, double Width);
 
     private static StripStatus Status(GuiSession ui)
     {
         var text = ui.Find("signals.eventStrip")?.Properties.ItemStatus.ValueOrDefault ?? "";
         int events = 0, groups = 0;
-        double firstX = 0;
+        double firstX = 0, width = 0;
         foreach (var part in text.Split(';'))
         {
             var pair = part.Split(':', 2);
@@ -131,6 +134,10 @@ public sealed class GuiPlotEventStripTests
             {
                 case "events": int.TryParse(pair[1], out events); break;
                 case "groups": int.TryParse(pair[1], out groups); break;
+                case "w":
+                    double.TryParse(pair[1], System.Globalization.NumberStyles.Float,
+                        System.Globalization.CultureInfo.InvariantCulture, out width);
+                    break;
                 case "x":
                     var first = pair[1].Split(',')[0];
                     double.TryParse(first, System.Globalization.NumberStyles.Float,
@@ -138,14 +145,18 @@ public sealed class GuiPlotEventStripTests
                     break;
             }
         }
-        return new StripStatus(events, groups, firstX);
+        return new StripStatus(events, groups, firstX, width);
     }
 
-    /// <summary>The filter list lives in a popup (a separate top-level window), so it is searched from the desktop.</summary>
+    /// <summary>The filter list lives in a popup (a separate top-level window of the app), so it is searched among the
+    /// app's own top-level windows only, never the whole desktop tree.</summary>
     private static void SetFilter(GuiSession ui, string kind, bool enabled)
     {
-        var box = ui.Until(() => ui.Main.Automation.GetDesktop()
-            .FindFirstDescendant(cf => cf.ByAutomationId("signals.eventFilter." + kind)), "filter checkbox " + kind);
+        var processId = ui.Main.Properties.ProcessId.Value;
+        var box = ui.Until(() => ui.Main.Automation.GetDesktop().FindAllChildren()
+            .Where(w => w.Properties.ProcessId.ValueOrDefault == processId)
+            .Select(w => w.FindFirstDescendant(cf => cf.ByAutomationId("signals.eventFilter." + kind)))
+            .FirstOrDefault(e => e is not null), "filter checkbox " + kind);
         var toggle = box.Patterns.Toggle.Pattern;
         var wanted = enabled ? FlaUI.Core.Definitions.ToggleState.On : FlaUI.Core.Definitions.ToggleState.Off;
         if (toggle.ToggleState.Value != wanted)

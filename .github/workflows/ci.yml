@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, 'claude/**']
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -100,7 +100,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: gui-test-results
-          path: |
-            artifacts/flaui/**
-            artifacts/screenshots/**
+          path: artifacts/flaui/**
           if-no-files-found: warn
