@@ -1194,7 +1194,7 @@
         </StackPanel>
         </ScrollViewer>
 
-        <Border Grid.Row="1" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="8" ClipToBounds="True" Margin="0,0,0,8">
+        <Border x:Name="TraceOverviewBorder" Grid.Row="1" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="8" ClipToBounds="True" Margin="0,0,0,8">
           <controls:TraceOverviewControl x:Name="TraceOverview"
                                          Frames="{Binding Frames}"
                                          CurrentPercent="{Binding Trace.TimelinePercent, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
@@ -1467,7 +1467,7 @@
         </DataGrid>
 
         <!-- Empty state: one guiding message instead of a blank grid. -->
-        <StackPanel Grid.Row="3" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"
+        <StackPanel x:Name="TraceEmptyState" Grid.Row="3" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"
                     AutomationProperties.AutomationId="trace.emptyState"
                     Visibility="{Binding IsTraceLoaded, Converter={StaticResource VisibleWhenFalse}}">
           <TextBlock Text="No trace loaded" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" />
@@ -1477,7 +1477,7 @@
       </Grid>
 
       <!-- ============ DBC MANAGER (master-detail) ============ -->
-      <Grid Visibility="{Binding SelectedNavIndex, Converter={StaticResource NavVisibility}, ConverterParameter=2}"
+      <Grid x:Name="DbcRootGrid" Visibility="{Binding SelectedNavIndex, Converter={StaticResource NavVisibility}, ConverterParameter=2}"
             Margin="14">
         <Grid.RowDefinitions>
           <RowDefinition Height="Auto" />
@@ -1487,7 +1487,7 @@
         </Grid.RowDefinitions>
 
         <!-- Row 0: actions · search (kept on its own row so the coverage summary never overflows) -->
-        <DockPanel Grid.Row="0" Margin="0,0,0,6">
+        <DockPanel x:Name="DbcActionsRow" Grid.Row="0" Margin="0,0,0,6">
           <Button DockPanel.Dock="Right" Content="Export definitions…" Command="{Binding ExportDbcDefinitionsCommand}"
                   Margin="8,0,0,0" ToolTip="Export DBC message, signal, value table and attribute definitions matching the current search (no trace required)"
                   AutomationProperties.Name="Export filtered DBC definitions to Excel" AutomationProperties.AutomationId="dbc.exportDefinitions" />
@@ -1502,7 +1502,7 @@
         </DockPanel>
 
         <!-- Row 1: live decode coverage summary and read-only version comparison -->
-        <DockPanel Grid.Row="1" Margin="0,0,0,8">
+        <DockPanel x:Name="DbcFilterRow" Grid.Row="1" Margin="0,0,0,8">
           <Button DockPanel.Dock="Right" Content="Export DBC diff…" Margin="6,0,0,0"
                   Command="{Binding ExportDbcComparisonCommand}"
                   IsEnabled="{Binding HasDbcComparison}"
@@ -1571,7 +1571,7 @@
           </DockPanel>
         </Expander>
 
-        <Grid Grid.Row="3">
+        <Grid x:Name="DbcMasterDetailGrid" Grid.Row="3">
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="380" MinWidth="280" />
             <ColumnDefinition Width="8" />
@@ -1768,7 +1768,7 @@
       </Grid>
 
       <!-- ============ SIGNALS & PLOT ============ -->
-      <Grid Visibility="{Binding SelectedNavIndex, Converter={StaticResource NavVisibility}, ConverterParameter=3}"
+      <Grid x:Name="SignalsRootGrid" Visibility="{Binding SelectedNavIndex, Converter={StaticResource NavVisibility}, ConverterParameter=3}"
             Margin="14">
         <Grid.RowDefinitions>
           <RowDefinition Height="Auto" />
@@ -1779,7 +1779,7 @@
         </Grid.RowDefinitions>
 
         <!-- Row 0: plot actions · playback transport (mirrors the trace view's toolbar split) -->
-        <ScrollViewer Grid.Row="0" Margin="0,0,0,6" HorizontalScrollBarVisibility="Auto"
+        <ScrollViewer x:Name="SignalsPrimaryToolbar" Grid.Row="0" Margin="0,0,0,6" HorizontalScrollBarVisibility="Auto"
                       VerticalScrollBarVisibility="Disabled"
                       AutomationProperties.AutomationId="signals.primaryToolbar">
           <StackPanel Orientation="Horizontal">
@@ -1833,7 +1833,7 @@
         </ScrollViewer>
 
         <!-- Row 1: search and recovery first; window controls remain horizontally scrollable -->
-        <ScrollViewer Grid.Row="1" Margin="0,0,0,8"
+        <ScrollViewer x:Name="SignalsViewToolbar" Grid.Row="1" Margin="0,0,0,8"
                       HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
                       AutomationProperties.AutomationId="signals.viewToolbar">
           <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -1883,7 +1883,7 @@
           </StackPanel>
         </ScrollViewer>
 
-        <Grid Grid.Row="2">
+        <Grid x:Name="SignalsPlotGrid" Grid.Row="2">
           <Grid.RowDefinitions>
             <RowDefinition Height="*" />
           </Grid.RowDefinitions>
@@ -1906,10 +1906,10 @@
           </Border>
         </Grid>
 
-        <GridSplitter Grid.Row="3" Height="6" HorizontalAlignment="Stretch" VerticalAlignment="Center" Cursor="SizeNS"
+        <GridSplitter x:Name="SignalsListSplitter" Grid.Row="3" Height="6" HorizontalAlignment="Stretch" VerticalAlignment="Center" Cursor="SizeNS"
                       ToolTip="Drag to resize the watch list / signal list panel" />
 
-        <Grid Grid.Row="4" Margin="0,2,0,0">
+        <Grid x:Name="SignalsListGrid" Grid.Row="4" Margin="0,2,0,0">
           <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="{Binding WatchSignals.Count, Converter={StaticResource CollapsibleRowHeight}, ConverterParameter=86}" />

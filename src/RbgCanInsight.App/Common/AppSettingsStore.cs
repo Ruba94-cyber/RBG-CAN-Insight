@@ -28,7 +28,8 @@ public static class AppSettingsStore
         int SettingsVersion = 0,
         bool ShowAdvancedViews = false,
         int NavProfileVersion = 0,
-        string? DbcFolderMemoryJson = null);
+        string? DbcFolderMemoryJson = null,
+        string? PanelLayoutJson = null);
 
     /// <summary>Bumped when a stored value needs a one-time migration. Files written before 5.0.3 have no marker (0).</summary>
     private const int CurrentSettingsVersion = 1;
@@ -108,6 +109,11 @@ public static class AppSettingsStore
 
     public static void SaveShowAdvancedViews(bool show) =>
         Save(Load() with { ShowAdvancedViews = show, NavProfileVersion = NavigationProfile.CurrentProfileVersion });
+
+    /// <summary>Reorderable/resizable panel layout of the Trace, Signals and DBC Manager views. Corrupt or missing data gives defaults.</summary>
+    public static PanelLayoutSet LoadPanelLayouts() => PanelLayoutSet.FromJson(Load().PanelLayoutJson);
+    public static void SavePanelLayouts(PanelLayoutSet layouts) =>
+        Save(Load() with { PanelLayoutJson = layouts.Count == 0 ? null : layouts.ToJson() });
 
     /// <summary>Per-folder DBC memory (file paths, local to this user only). Corrupt or missing data gives an empty memory.</summary>
     public static DbcFolderMemory LoadDbcFolderMemory() => DbcFolderMemory.FromJson(Load().DbcFolderMemoryJson);

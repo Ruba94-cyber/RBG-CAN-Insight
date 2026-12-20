@@ -58,6 +58,7 @@ public partial class MainWindow : Window
         _traceOverviewPreferredHeight = AppSettingsStore.LoadTraceOverviewHeight();
         TraceOverviewRow.Height = new GridLength(_traceOverviewPreferredHeight);
         ByteMatrixOverviewRow.Height = new GridLength(AppSettingsStore.LoadByteMatrixOverviewHeight());
+        InitializePanelLayouts();
         ApplyStartupPlacement();
         _viewModel.CaptureViewScreenshot = CaptureContentHostImage;
         _layoutGrids = [TraceGrid, UdsTransactionsGrid, WatchGrid, SignalsGrid, MatrixGrid, ByteMatrixGrid, StatisticsGrid, MappingGrid];
@@ -396,7 +397,7 @@ public partial class MainWindow : Window
         var compact = TraceRootGrid.ActualHeight < 640;
         TraceOverviewRow.MaxHeight = compact ? 36 : 520;
         var overview = compact ? 36 : Math.Max(TraceOverviewRow.MinHeight, TraceOverviewRow.ActualHeight);
-        const double minTableHeight = 150, splitter = 6, gaps = 16, floor = 90;
+        const double minTableHeight = 150, splitter = 6, gaps = 16 + 3 * 20 /* panel headers */, floor = 90;
         var available = TraceRootGrid.ActualHeight - overview - splitter - minTableHeight - gaps;
         TraceTopScroll.MaxHeight = Math.Max(floor, available);
     }
