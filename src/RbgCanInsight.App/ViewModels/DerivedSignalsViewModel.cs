@@ -242,6 +242,10 @@ public sealed class DerivedSignalsViewModel : ObservableObject
 
     public string BuildCsv() => Result is null ? string.Empty : DerivedSeriesTools.ToCsv(ExpressionText, Result);
 
+    /// <summary>The recorded signals currently bound to the expression variables.</summary>
+    public IReadOnlyList<PlotSeriesViewModel> BoundSeries =>
+        Variables.Where(variable => variable.Selected is not null).Select(variable => variable.Selected!.Series).ToArray();
+
     /// <summary>A plottable series for the derived result (not recorded), or null with <paramref name="reason"/>.</summary>
     public RbgCanInsight.Analysis.SignalTimeline? CreateTimeline(out string reason)
     {

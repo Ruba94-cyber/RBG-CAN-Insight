@@ -543,6 +543,15 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private readonly Dictionary<string, string> _traceSourceLabels = new(StringComparer.OrdinalIgnoreCase);
     private string? _activeTraceWorkspacePath;
     private bool _traceImportRunning;
+    // Bumped whenever a trace import/restore commits new frames. A source removal records the value after its
+    // OWN reload, so its Undo stays valid until any later import changes the loaded data.
+    private int _importGeneration;
+    // True only while RemoveTraceSourcesAsync reloads the remaining files: the previous frames are retained for
+    // Undo instead of being disposed, and the reload does not move the user to another view.
+    private bool _internalReload;
+    private CanFrameCollection? _retainedFrames;
+    private SourceRemovalUndo? _undo;
+    private AsyncCommand? _undoSourceRemovalCommand;
     private AsyncCommand? _addTraceFilesCommand;
     private RelayCommand<TraceWorkspaceEntry>? _viewTraceSourceCommand;
     private RelayCommand<TraceWorkspaceEntry>? _focusTraceSourceCommand;
@@ -2520,11 +2529,300 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public RelayCommand<TraceWorkspaceEntry> RemoveTraceSourceCommand =>
         _removeTraceSourceCommand ??= new RelayCommand<TraceWorkspaceEntry>(async entry =>
         {
-            if (entry?.Path is null || _traceWorkspacePaths.Count <= 1 || _traceImportRunning) return;
-            var remaining = _traceWorkspacePaths.Where(p =>
-                !string.Equals(p, entry.Path, StringComparison.OrdinalIgnoreCase)).ToArray();
-            if (remaining.Length > 0) await LoadTraceSessionAsync(remaining, _traceWorkspaceMode);
+            if (entry?.Path is null) return;
+            await RemoveTraceSourcesAsync([entry.Path]);
         });
+
+    /// <summary>Everything needed to take a source removal back while its notice is visible: the previous frame
+    /// storage (kept in memory, no re-import) and the view state that depends on the removed files.</summary>
+    private sealed class SourceRemovalUndo
+    {
+        public int Generation;
+        public bool NoticeShown;
+        public CanFrameCollection? Loaded;
+        public IReadOnlyList<CanFrame> Frames = [];
+        public TraceImportHealthSnapshot? Health;
+        public BusFrameCollection Bus = new();
+        public TraceSourceFingerprint? Fingerprint;
+        public TraceSessionSourceIndex? SourceIndex;
+        public IReadOnlyList<TraceSessionSourceSummary> Summaries = [];
+        public string TraceName = string.Empty;
+        public string TracePath = string.Empty;
+        public string[] WorkspacePaths = [];
+        public TraceMergeMode Mode;
+        public string? ActivePath;
+        public string[] Removed = [];
+        public string[] RemovedNames = [];
+        public IReadOnlyList<SignalSourceRef> Plots = [];
+        public SignalSourceRef? Selected;
+        public IReadOnlyList<SignalSourceRef> Watches = [];
+        public IReadOnlyList<DerivedSignalSnapshot> Derived = [];
+        public IReadOnlyList<TraceViewModel.ExactMarker> Markers = [];
+        public IReadOnlyList<(CanFrame Frame, MarkerCategory Category)> SurvivingMarkers = [];
+        public IReadOnlyList<TraceNotebookPage> Pages = [];
+        public string? ActiveNotebookId;
+    }
+
+    /// <summary>True while the last source removal can still be taken back (its notice is visible and no newer
+    /// import has replaced the loaded data).</summary>
+    public bool CanUndoSourceRemoval =>
+        _undo is { } undo && undo.Generation == _importGeneration && !_traceImportRunning;
+
+    public AsyncCommand UndoSourceRemovalCommand => _undoSourceRemovalCommand ??=
+        new AsyncCommand(UndoSourceRemovalAsync, () => CanUndoSourceRemoval);
+
+    private void RaiseUndoStateChanged()
+    {
+        OnPropertyChanged(nameof(CanUndoSourceRemoval));
+        _undoSourceRemovalCommand?.RaiseCanExecuteChanged();
+    }
+
+    private void ReleaseUndoSnapshot(bool dismissNotice)
+    {
+        var undo = _undo;
+        _undo = null;
+        if (undo is null) return;
+        if (undo.Loaded is { } frames && !ReferenceEquals(frames, _loadedFrames))
+            frames.Dispose();
+        undo.Loaded = null;
+        RaiseUndoStateChanged();
+        if (dismissNotice && undo.NoticeShown) Notice.Dismiss();
+    }
+
+    private string? FramePathAt(int frameIndex) =>
+        _traceSourceIndex?.TryLocate(frameIndex, out var location) == true ? location.Path : CurrentTracePhysicalPath;
+
+    /// <summary>Removes one or more source files (a whole session counts as one source) from the workspace and
+    /// everything that depended on them, then offers Undo in a notice. Removing the last file clears the
+    /// workspace. Returns false when nothing was removed.</summary>
+    public async Task<bool> RemoveTraceSourcesAsync(IReadOnlyList<string> paths)
+    {
+        if (_traceImportRunning || paths.Count == 0) return false;
+        var removed = TraceSourceRemoval.Removable(_traceWorkspacePaths, paths);
+        if (removed.Count == 0) return false;
+        var remaining = TraceSourceRemoval.Remaining(_traceWorkspacePaths, removed);
+
+        ReleaseUndoSnapshot(dismissNotice: false);
+        var undo = new SourceRemovalUndo
+        {
+            Loaded = _loadedFrames,
+            Frames = _frames,
+            Health = _traceImportHealth,
+            Bus = BusFrames,
+            Fingerprint = _traceSourceFingerprint,
+            SourceIndex = _traceSourceIndex,
+            Summaries = _traceSourceSummaries,
+            TraceName = TraceName,
+            TracePath = _tracePath,
+            WorkspacePaths = _traceWorkspacePaths.ToArray(),
+            Mode = _traceWorkspaceMode,
+            ActivePath = _activeTraceWorkspacePath,
+            Removed = removed.ToArray(),
+            RemovedNames = removed.Select(path => _traceSourceLabels.GetValueOrDefault(path) ?? Path.GetFileName(path)).ToArray(),
+            Plots = Signals.SnapshotPlotted(),
+            Selected = Signals.SnapshotSelected(),
+            Watches = WatchSignals.Select(row => Signals.SourceRefOf(row.Series.Timeline)).ToArray(),
+            Derived = Signals.SnapshotDerived(),
+            Markers = Trace.CaptureExactMarkers(),
+            Pages = Notebook.SnapshotForSession(),
+            ActiveNotebookId = Notebook.ActiveId
+        };
+        undo.SurvivingMarkers = undo.Markers
+            .Where(marker => !TraceSourceRemoval.IsRemoved(FramePathAt(marker.FrameIndex), removed))
+            .Select(marker => (marker.Frame, marker.Category)).ToArray();
+
+        var generationBefore = _importGeneration;
+        if (remaining.Count == 0)
+            await ClearLoadedTraceAsync();
+        else
+        {
+            _internalReload = true;
+            try
+            {
+                await LoadTraceSessionAsync(remaining, _traceWorkspaceMode);
+            }
+            finally
+            {
+                _internalReload = false;
+            }
+        }
+
+        if (_importGeneration == generationBefore)
+        {
+            // The reload failed and the previous data is still loaded; nothing was removed.
+            _retainedFrames?.Dispose();
+            _retainedFrames = null;
+            return false;
+        }
+
+        undo.Loaded = remaining.Count == 0 ? undo.Loaded : _retainedFrames;
+        _retainedFrames = null;
+        // Captured AFTER the reload this removal caused, so Undo never invalidates itself.
+        undo.Generation = _importGeneration;
+
+        var plotsApplied = Signals.SetPlottedSeries(undo.Plots, undo.Selected);
+        // Derived values are plain computed samples: re-add them only when every input signal survived and the
+        // merge mode cannot have shifted any clock (a single remaining file never shifts).
+        var clocksStable = remaining.Count <= 1 || _traceWorkspaceMode == TraceMergeMode.ByTime;
+        var derivedKept = undo.Derived.Where(item => clocksStable && item.Inputs.Count > 0 &&
+            Signals.ResolveSeries(item.Inputs).All(series => series is not null)).ToArray();
+        Signals.RestoreDerivedSignals(derivedKept);
+        var watchSeries = Signals.ResolveSeries(undo.Watches);
+        RestoreWatchRows(watchSeries);
+        var markersApplied = Trace.RestoreMarkersByFrame(undo.SurvivingMarkers);
+        var tabsDropped = remaining.Count == 0 ? undo.Pages.Count : Notebook.RemoveForSources(removed);
+        if (remaining.Count == 0) Notebook.ClearForNewDataset();
+
+        var impact = new SourceRemovalImpact(
+            Sources: removed.Count,
+            Plots: TraceSourceRemoval.Lost(undo.Plots.Count, plotsApplied),
+            Watches: TraceSourceRemoval.Lost(undo.Watches.Count, watchSeries.Count(series => series is not null)),
+            DerivedSignals: TraceSourceRemoval.Lost(undo.Derived.Count, derivedKept.Length),
+            Markers: TraceSourceRemoval.Lost(undo.Markers.Count, markersApplied),
+            AnalysisTabs: tabsDropped);
+
+        _undo = undo;
+        undo.NoticeShown = true;
+        var text = impact.Describe(undo.RemovedNames);
+        StatusText = text;
+        Notice.Show(text, "Undo", () => _ = UndoSourceRemovalAsync(),
+            onClosed: () => { if (ReferenceEquals(_undo, undo)) ReleaseUndoSnapshot(dismissNotice: false); });
+        RaiseUndoStateChanged();
+        return true;
+    }
+
+    /// <summary>Closes every open file. Same service as removing sources (and likewise undoable).</summary>
+    public Task<bool> ClearTraceWorkspaceAsync() => RemoveTraceSourcesAsync(_traceWorkspacePaths.ToArray());
+
+    /// <summary>Empties the loaded trace in place (no disk access). The previous frame storage stays with the
+    /// undo snapshot; the generation counter advances like any other commit of loaded data.</summary>
+    private async Task ClearLoadedTraceAsync()
+    {
+        _traceImportRunning = true;
+        _sourceStatisticsBlocked = true;
+        IsBusy = true;
+        BusyText = "Closing files…";
+        try
+        {
+            await CancelAndDrainSourceStatisticsAsync();
+            await DataStudio.CancelAndInvalidateAggregatesAsync();
+            _loadedFrames = null;
+            _frames = [];
+            _framesSnapshot = [];
+            _traceImportHealth = null;
+            BusFrames = new BusFrameCollection();
+            _traceSourceFingerprint = null;
+            _traceSourceIndex = null;
+            _traceSourceSummaries = [];
+            _traceWorkspacePaths.Clear();
+            _activeTraceWorkspacePath = null;
+            _tracePath = string.Empty;
+            TraceName = string.Empty;
+            _importGeneration++;
+            RaiseTraceStateChanged();
+            RefreshTraceWorkspaceEntries();
+            await RebuildAnalysisAsync();
+            StatusText = "All files closed.";
+        }
+        finally
+        {
+            _traceImportRunning = false;
+            IsBusy = false;
+            _sourceStatisticsBlocked = _disposed;
+        }
+    }
+
+    private void RestoreWatchRows(IReadOnlyList<PlotSeriesViewModel?> series)
+    {
+        WatchSignals.Clear();
+        foreach (var item in series.Where(item => item is not null))
+        {
+            var row = new WatchSignalRow(item!);
+            row.Update(PlotCursorNanoseconds);
+            WatchSignals.Add(row);
+        }
+    }
+
+    private void RaiseTraceStateChanged()
+    {
+        OnPropertyChanged(nameof(CanShowPerLoggerStatistics));
+        OnPropertyChanged(nameof(ImportHealth));
+        OnPropertyChanged(nameof(ImportHealthSummary));
+        OnPropertyChanged(nameof(ImportChannelRows));
+        OnPropertyChanged(nameof(ImportIssueRows));
+        OnPropertyChanged(nameof(Frames));
+    }
+
+    /// <summary>Takes the last removal back from the retained in-memory data (no re-import). Refused once a newer
+    /// import changed the loaded data or the notice has gone away.</summary>
+    private async Task UndoSourceRemovalAsync()
+    {
+        var undo = _undo;
+        if (undo is null || _traceImportRunning) return;
+        if (undo.Generation != _importGeneration || undo.Loaded is null)
+        {
+            ReleaseUndoSnapshot(dismissNotice: true);
+            StatusText = "Undo is no longer possible: a newer trace replaced the data.";
+            return;
+        }
+
+        _undo = null; // claimed: closing the notice must not release what is being restored
+        RaiseUndoStateChanged();
+        _traceImportRunning = true;
+        _sourceStatisticsBlocked = true;
+        IsBusy = true;
+        BusyText = "Restoring removed files…";
+        var replaced = _loadedFrames;
+        var swapped = false;
+        try
+        {
+            await CancelAndDrainSourceStatisticsAsync();
+            await DataStudio.CancelAndInvalidateAggregatesAsync();
+            _loadedFrames = undo.Loaded;
+            swapped = true;
+            _frames = undo.Frames;
+            _framesSnapshot = undo.Frames;
+            _traceImportHealth = undo.Health;
+            BusFrames = undo.Bus;
+            _traceSourceFingerprint = undo.Fingerprint;
+            _traceSourceIndex = undo.SourceIndex;
+            _traceSourceSummaries = undo.Summaries;
+            _traceWorkspacePaths.Clear();
+            _traceWorkspacePaths.AddRange(undo.WorkspacePaths);
+            _traceWorkspaceMode = undo.Mode;
+            _activeTraceWorkspacePath = undo.ActivePath;
+            _tracePath = undo.TracePath;
+            TraceName = undo.TraceName;
+            _importGeneration++;
+            RaiseTraceStateChanged();
+            RefreshTraceWorkspaceEntries();
+            await RebuildAnalysisAsync();
+
+            Signals.SetPlottedSeries(undo.Plots, undo.Selected);
+            Signals.RestoreDerivedSignals(undo.Derived);
+            RestoreWatchRows(Signals.ResolveSeries(undo.Watches));
+            Trace.RestoreExactMarkers(undo.Markers);
+            var identity = undo.WorkspacePaths.ToDictionary(path => path, path => path, StringComparer.OrdinalIgnoreCase);
+            Notebook.RestoreFromSession(undo.Pages, undo.ActiveNotebookId, identity);
+            StatusText = $"Restored {undo.RemovedNames.Length} removed file(s) with their plots, watches and markers.";
+            Notice.Show(StatusText);
+        }
+        catch (Exception exception)
+        {
+            StatusText = "Could not restore the removed files: " + exception.Message;
+            FileLog.Error("UndoSourceRemoval", exception);
+        }
+        finally
+        {
+            if (swapped && !ReferenceEquals(replaced, undo.Loaded)) replaced?.Dispose();
+            _traceImportRunning = false;
+            IsBusy = false;
+            _sourceStatisticsBlocked = _disposed;
+            RaiseUndoStateChanged();
+            if (!_disposed && _statisticsScope == "Per logger")
+                _ = LoadSourceStatisticsAsync();
+        }
+    }
 
     /// <summary>Switch between all sources and a single source without discarding the other
     /// source references, filters, DBC catalogs or annotations. Frames are reloaded on demand.</summary>
@@ -2596,7 +2894,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 (summary.DurationSeconds is { } seconds ? $" · {seconds:N3} s" : "") +
                 (summary.RequiresReview ? " · review import warnings" : "");
             TraceWorkspaceEntries.Add(new TraceWorkspaceEntry(path, displayName, isCurrent,
-                _traceWorkspacePaths.Count > 1, details));
+                true, details));
         }
         OnPropertyChanged(nameof(HasMultipleTraceSources));
         OnPropertyChanged(nameof(CanCompareTraceSources));
@@ -4403,6 +4701,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             _frames = frames;
             _framesSnapshot = frames;
             _loadedFrames = imported;
+            _importGeneration++;
             _traceImportHealth = importedHealth;
             BusFrames = importDiagnostics.BusFrames;
             _traceSourceFingerprint = sourceFingerprint;
@@ -4438,7 +4737,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                     AddRecent(sourcePath, "trace");
             await RebuildAnalysisAsync();
             StatusText = $"Trace loaded: {TraceSummary} · {ImportHealthSummary}";
-            if (SelectedNavIndex == 0)
+            if (SelectedNavIndex == 0 && !_internalReload)
             {
                 SelectedNavIndex = 1;
             }
@@ -4468,7 +4767,13 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             // only now is it safe to release the previous trace's spill file.
             if (sourceCommitted && !ReferenceEquals(previousFrames, _loadedFrames))
             {
-                previousFrames?.Dispose();
+                if (_internalReload)
+                    _retainedFrames = previousFrames; // kept in memory for Undo of a source removal
+                else
+                {
+                    ReleaseUndoSnapshot(dismissNotice: true); // a newer import makes the removal permanent
+                    previousFrames?.Dispose();
+                }
             }
 
             _traceImportRunning = false;
@@ -4482,6 +4787,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     /// <summary>Releases the loaded trace's frame storage (deleting any spill file). Called on exit.</summary>
     public void ReleaseTraceStorage()
     {
+        ReleaseUndoSnapshot(dismissNotice: false);
         _sourceStatisticsBlocked = true;
         _sourceStatisticsJobs.Dispose();
         _sourceStatisticsTask = null;

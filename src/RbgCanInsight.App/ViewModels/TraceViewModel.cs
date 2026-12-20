@@ -1348,6 +1348,39 @@ public sealed class TraceViewModel : ObservableObject
         return applied;
     }
 
+    /// <summary>Re-applies markers after the trace was rebuilt with fewer files: a marker is restored only on a
+    /// frame identical to the one it was set on (same timestamp, channel, identifier and payload). Returns how
+    /// many were applied; the rest are reported by the caller, never moved to another frame.</summary>
+    public int RestoreMarkersByFrame(IEnumerable<(CanFrame Frame, MarkerCategory Category)> markers)
+    {
+        var applied = 0;
+        foreach (var (frame, category) in markers)
+        {
+            int lo = 0, hi = _frames.Count;
+            while (lo < hi)
+            {
+                var mid = (lo + hi) / 2;
+                if (_frames[mid].TimestampNanoseconds < frame.TimestampNanoseconds) lo = mid + 1; else hi = mid;
+            }
+
+            for (var i = lo; i < _frames.Count && _frames[i].TimestampNanoseconds == frame.TimestampNanoseconds; i++)
+            {
+                if (!_frames[i].Equals(frame) || _markedFrameIndices.ContainsKey(i)) continue;
+                _markedFrameIndices[i] = category;
+                applied++;
+                break;
+            }
+        }
+
+        if (applied > 0)
+        {
+            ApplyFilter();
+            NotifyMarkersChanged();
+        }
+
+        return applied;
+    }
+
     public int RestoreMarkers(IEnumerable<(long TimestampNanoseconds, MarkerCategory Category)> markers)
     {
         var applied = 0;
