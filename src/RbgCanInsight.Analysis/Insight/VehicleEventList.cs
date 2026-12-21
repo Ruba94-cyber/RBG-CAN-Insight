@@ -12,6 +12,8 @@ public sealed record VehicleEventRow(int Index, VehicleEvent Event)
     public string DetectorText => string.IsNullOrEmpty(Event.DetectorId) ? "Core" : VehicleEventSlots.Find(Event.DetectorId)?.Title ?? Event.DetectorId;
     public string SeverityText => Event.Severity.ToString();
     public string Source => Event.Source;
+    /// <summary>The stable event kind (for example "dtc.j1939.freeze-frame"); the events search matches it.</summary>
+    public string KindText => Event.KindId;
     public string Description => Event.Description;
     public int FirstFrameIndex => Event.PrimaryFrameIndex;
     public bool IsInferred => Event.IsInferred;

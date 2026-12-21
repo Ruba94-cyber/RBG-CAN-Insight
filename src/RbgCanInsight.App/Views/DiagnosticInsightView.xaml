@@ -110,6 +110,7 @@
             <DataGridTextColumn Header="Severity" Binding="{Binding SeverityText}" SortMemberPath="Event.Severity" Width="80" MinWidth="70" />
             <DataGridTextColumn Header="Detector" Binding="{Binding DetectorText}" Width="190" MinWidth="110" />
             <DataGridTextColumn Header="ECU / source" Binding="{Binding Source}" Width="120" MinWidth="80" />
+            <DataGridTextColumn Header="Event ID" Binding="{Binding KindText}" Width="150" MinWidth="90" FontFamily="Consolas" />
             <DataGridTextColumn Header="Description" Binding="{Binding Description}" Width="*" MinWidth="200">
               <DataGridTextColumn.ElementStyle>
                 <Style TargetType="TextBlock">
@@ -149,6 +150,7 @@
                   AutoGenerateColumns="False" IsReadOnly="True" CanUserSortColumns="True" SelectionMode="Single" FontSize="12.5" RowHeight="28">
           <DataGrid.Columns>
             <DataGridTextColumn Header="Protocol" Binding="{Binding Protocol}" Width="80" MinWidth="70" />
+            <DataGridTextColumn Header="DM" Binding="{Binding DmLabel}" Width="60" MinWidth="50" />
             <DataGridTextColumn Header="ECU" Binding="{Binding Ecu}" Width="130" MinWidth="80" />
             <DataGridTextColumn Header="DTC" Binding="{Binding Code}" Width="120" MinWidth="80" />
             <DataGridTextColumn Header="Description" Binding="{Binding CatalogText}" Width="230" MinWidth="120">

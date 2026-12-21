@@ -30,6 +30,8 @@ internal static class InsightText
 public sealed record DtcStoryRow(DtcStory Story)
 {
     public string Protocol => Story.Protocol switch { DtcProtocol.Uds => "UDS", DtcProtocol.Obd => "OBD-II", _ => "J1939" };
+    /// <summary>The J1939 diagnostic message the code was last listed in (DM1, DM2, DM12, DM4); empty for UDS and OBD stories.</summary>
+    public string DmLabel => Story.Protocol == DtcProtocol.J1939 ? Story.Memory : "";
     public string Ecu => Story.Ecu;
     public string Code => Story.CodeText;
     public string FirstSeenText => InsightText.Seconds(Story.FirstSeenNanoseconds);

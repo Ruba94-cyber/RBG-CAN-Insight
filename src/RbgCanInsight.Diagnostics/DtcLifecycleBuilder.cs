@@ -85,6 +85,8 @@ public sealed record DtcStory(
     bool ClearResultUnknown,
     byte? LastStatus)
 {
+    /// <summary>The memory the code was last listed in: "DM1" / "DM2" / "DM12" / "DM4" for J1939, OBD mode text otherwise; empty when unknown.</summary>
+    public string Memory { get; init; } = string.Empty;
     public IReadOnlyList<int> FrameIndices => Steps.SelectMany(step => step.FrameIndices).Distinct().OrderBy(i => i).ToArray();
     public bool ReappearedAfterClear => ReappearCount > 0;
     /// <summary>First 0.2 s of context before and 1 s after the story, for a CAN window around the fault.</summary>
@@ -182,7 +184,7 @@ public static class DtcLifecycleBuilder
             .Where(b => b.Seen)
             .OrderBy(b => b.First).ThenBy(b => b.Protocol).ThenBy(b => b.Ecu, StringComparer.Ordinal).ThenBy(b => b.Code)
             .Select(b => new DtcStory(b.Protocol, b.Ecu, b.Code, b.CodeText, b.First, b.Last, b.Steps.ToArray(),
-                b.Clears, b.Reappears, b.ClearUnknown, b.LastStatus))
+                b.Clears, b.Reappears, b.ClearUnknown, b.LastStatus) { Memory = b.LastMemory })
             .ToArray();
         return new DtcStoryReport(result, unmatched);
     }
