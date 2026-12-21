@@ -1,7 +1,7 @@
 namespace RbgCanInsight.TraceIO.Demo;
 
-/// <summary>Paths of the demo capture and its DBC next to the application.</summary>
-public sealed record DemoFiles(string TracePath, string DbcPath);
+/// <summary>Paths of the demo capture, its DBC and its diagnostic description (CDD) next to the application.</summary>
+public sealed record DemoFiles(string TracePath, string DbcPath, string? CddPath = null);
 
 public static class DemoLocator
 {
@@ -22,7 +22,9 @@ public static class DemoLocator
         {
             var trace = Path.Combine(folder, DemoTraceFactory.AscFileName);
             var dbc = Path.Combine(folder, DemoTraceFactory.DbcFileName);
-            if (File.Exists(trace) && File.Exists(dbc)) return new DemoFiles(trace, dbc);
+            var cdd = Path.Combine(folder, DemoTraceFactory.CddFileName);
+            if (File.Exists(trace) && File.Exists(dbc))
+                return new DemoFiles(trace, dbc, File.Exists(cdd) ? cdd : null);
         }
 
         return null;

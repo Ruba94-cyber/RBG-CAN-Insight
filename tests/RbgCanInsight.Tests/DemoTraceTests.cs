@@ -39,12 +39,31 @@ public sealed class DemoTraceTests
     {
         Assert.Equal(Normalize(DemoTraceFactory.CreateAscText()), Normalize(File.ReadAllText(DemoFile("demo.asc"))));
         Assert.Equal(Normalize(DemoTraceFactory.CreateDbcText()), Normalize(File.ReadAllText(DemoFile("demo.dbc"))));
+        Assert.Equal(Normalize(DemoTraceFactory.CreateCddText()), Normalize(File.ReadAllText(DemoFile("demo.cdd"))));
     }
+
+    [Fact]
+    public void DemoCdd_LoadsAndNamesTheDemoUdsTraffic()
+    {
+        var catalog = DemoCatalog();
+        var interpreter = new CatalogUdsInterpreter([catalog]);
+        Assert.Equal("VehicleIdentificationNumber", interpreter.DidName(0xF190).Text);
+        Assert.Equal(CatalogSources.Cdd, interpreter.DidName(0xF190).Source);
+        Assert.Equal("ActiveDiagnosticSession", interpreter.DidName(0xF186).Text);
+        Assert.Equal("CheckProgrammingPreconditions", interpreter.RoutineName(0xFF00).Text);
+        Assert.Contains("Throttle position sensor", interpreter.DtcText(0x012300).Text);
+        Assert.Equal("ExtendedDiagnosticSession", interpreter.SessionName(0x03).Text);
+        Assert.Equal(CatalogSources.Cdd, interpreter.SessionName(0x03).Source);
+        Assert.Contains("SecurityLevel1", interpreter.SecurityLevelName(0x01).Text);
+        Assert.Equal("HardReset", interpreter.ServiceName(0x11, 0x01).Text);
+    }
+
+    internal static RbgCanInsight.DiagData.DidCatalog DemoCatalog() => RbgCanInsight.DiagData.DidCatalog.Load(DemoFile("demo.cdd"));
 
     [Fact]
     public void Files_AreAsciiOnly()
     {
-        foreach (var text in new[] { DemoTraceFactory.CreateAscText(), DemoTraceFactory.CreateDbcText() })
+        foreach (var text in new[] { DemoTraceFactory.CreateAscText(), DemoTraceFactory.CreateDbcText(), DemoTraceFactory.CreateCddText() })
             Assert.All(text, c => Assert.True(c < 128, "Demo text must be plain ASCII"));
     }
 

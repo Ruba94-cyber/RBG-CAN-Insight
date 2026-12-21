@@ -7,6 +7,7 @@
          Copied next to the application so "Open demo" works from build output, installers and publish folders. -->
     <None Include="Demo\demo.asc" Link="Demo\demo.asc" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="Demo\demo.dbc" Link="Demo\demo.dbc" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="Demo\demo.cdd" Link="Demo\demo.cdd" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\RbgCanInsight.Domain\RbgCanInsight.Domain.csproj" />

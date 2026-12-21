@@ -202,10 +202,11 @@ public static class DtcRecordDecoder
         if (values.Count == 0 && identifierCount == 0 && position <= data.Length)
         {
             var dtc = UdsServiceDecoder.FindUniqueDtc(code, catalogs, ecu);
-            if (dtc is { SnapshotFields.Count: > 0 } && !otherRecordsMayFollow)
+            var snapshotFields = DeclaredFields(dtc, DtcLayoutKind.Snapshot, recordNumber);
+            if (snapshotFields.Count > 0 && !otherRecordsMayFollow)
             {
                 var body = data.AsSpan(position);
-                ApplyDtcFields(values, dtc.SnapshotFields, body, notes,
+                ApplyDtcFields(values, snapshotFields, body, notes,
                     responseDataByteOffset: position);
                 position = data.Length;
             }
@@ -228,8 +229,9 @@ public static class DtcRecordDecoder
         var values = new List<DecodedDtcRecordValue>();
         var notes = new List<string>();
         var multiple = requestedRecord is null or 0xFF or 0xFE;
-        var definedBytes = dtc is { ExtendedDataFields.Count: > 0 } && dtc.ExtendedDataFields.All(f => f.BitOffset >= 0 && f.BitLength > 0)
-            ? (dtc.ExtendedDataFields.Max(f => f.BitOffset + f.BitLength) + 7) / 8
+        var extendedFields = DeclaredFields(dtc, DtcLayoutKind.Extended, number);
+        var definedBytes = extendedFields.Count > 0 && extendedFields.All(f => f.BitOffset >= 0 && f.BitLength > 0)
+            ? (extendedFields.Max(f => f.BitOffset + f.BitLength) + 7) / 8
             : -1;
         if (multiple && definedBytes != body.Length)
         {
@@ -239,14 +241,25 @@ public static class DtcRecordDecoder
                 responseByteOffset: 6 + shift, responseByteCount: data.Length - 6 - shift)];
         }
 
-        if (dtc is { ExtendedDataFields.Count: > 0 })
-            ApplyDtcFields(values, dtc.ExtendedDataFields, body, notes,
+        if (extendedFields.Count > 0)
+            ApplyDtcFields(values, extendedFields, body, notes,
                 responseDataByteOffset: 7 + shift);
         else
             notes.Add("no extended-data definition in the loaded catalog");
         return [Make(code, status, number, values, string.Join("; ", notes),
             UdsServiceDecoder.FormatHex(data.AsSpan(6 + shift)), DtcRecordKind.ExtendedData,
             responseByteOffset: 6 + shift, responseByteCount: data.Length - 6 - shift)];
+    }
+
+    /// <summary>The fields the catalog declares for one record number of a DTC (<see cref="DiagnosticTroubleCode.FindRecord"/>).
+    /// A source that declares no numbered layouts keeps its single layout for every record number.</summary>
+    internal static IReadOnlyList<DiagnosticFieldDefinition> DeclaredFields(
+        DiagnosticTroubleCode? dtc, DtcLayoutKind kind, int recordNumber)
+    {
+        if (dtc is null) return [];
+        if (dtc.FindRecord(kind, recordNumber) is { } layout) return layout.Fields;
+        var numbered = dtc.Records.Any(r => r.Kind == kind && r.NumberDeclared);
+        return numbered ? [] : kind == DtcLayoutKind.Snapshot ? dtc.SnapshotFields : dtc.ExtendedDataFields;
     }
 
     private static void ApplyDtcFields(
