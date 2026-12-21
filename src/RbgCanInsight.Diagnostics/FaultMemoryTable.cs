@@ -115,8 +115,7 @@ public static class FaultMemoryTable
             for (var bit = 0; bit < 8; bit++)
                 if (DtcStatusBits.IsSet(status, bit) && (mask & (1 << bit)) == 0)
                     unsupported.Add(DtcStatusBits.Names[bit]);
-        var layouts = string.Join(' ', dtc.Records.Select(r =>
-            (r.Kind == DtcLayoutKind.Snapshot ? "S" : "E") + r.RecordNumber.ToString("X2", CultureInfo.InvariantCulture)));
+        var layouts = string.Join(' ', dtc.Records.Select(r => r.Key));
         return row with
         {
             DefinitionSeverity = dtc.Severity,

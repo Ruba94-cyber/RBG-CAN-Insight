@@ -1,7 +1,7 @@
 namespace RbgCanInsight.DiagData;
 
 /// <summary>Packed-BCD helper for callers that decode wider BCD fields from raw bytes (the field layer converts
-/// only 4 and 8 bit BCD).</summary>
+/// whole-nibble BCD up to 64 bit itself since R3-09).</summary>
 public static class CddBcd
 {
     /// <summary>Decodes big-endian packed BCD (two digits per byte, high nibble first, at most 9 bytes).

@@ -138,12 +138,13 @@ public sealed class CddConversionTests
     }
 
     [Fact]
-    public void Bcd_WiderThanEightBits_StaysRawWithReason_AndHelperDecodes()
+    public void Bcd_WiderThanEightBits_IsConverted_AndHelperDecodes()
     {
+        // R3-09: whole-nibble BCD up to 64 bit is converted by the field layer (previously raw only).
         var catalog = Catalog(b => b.DidRecord(0xF213, "B", new CddField { Name = "D", Bits = 32, Encoding = "bcd" }));
         var did = Single(catalog);
-        Assert.False(did.Fields[0].SupportsPhysicalConversion);
-        Assert.Contains(did.EngineeringIssues, i => i.Contains("BCD field"));
+        Assert.True(did.Fields[0].SupportsPhysicalConversion);
+        Assert.Equal(12345678, Read(catalog, 0xF213, 0x12, 0x34, 0x56, 0x78).Values[0].NumericValue);
         Assert.True(CddBcd.TryDecode([0x12, 0x34, 0x56, 0x78], out var value));
         Assert.Equal(12345678, value);
         Assert.False(CddBcd.TryDecode([0x12, 0x3C], out _));
@@ -330,14 +331,17 @@ public sealed class CddConversionTests
     }
 
     [Fact]
-    public void Dtc_UnnumberedRecords_UseOrdinals()
+    public void Dtc_UnnumberedRecords_KeepOrdinalsAsPositionsNotRecordNumbers()
     {
         var catalog = Catalog(b => b.DtcWithRecordSets(0x123457, "DTC",
             snapshots: Recs((null, [new CddField { Name = "A", Bits = 8 }]), (null, [new CddField { Name = "B", Bits = 8 }]))));
         var dtc = Assert.Single(catalog.DtcDefinitions);
         Assert.All(dtc.Records, r => Assert.False(r.NumberDeclared));
-        Assert.Equal(["A"], dtc.FindRecord(DtcLayoutKind.Snapshot, 1)!.Fields.Select(f => f.Name));
-        Assert.Equal(["B"], dtc.FindRecord(DtcLayoutKind.Snapshot, 2)!.Fields.Select(f => f.Name));
+        // R3-10: an ordinal is a position; it is never matched against a trace record number.
+        Assert.Null(dtc.FindRecord(DtcLayoutKind.Snapshot, 1));
+        Assert.Null(dtc.FindRecord(DtcLayoutKind.Snapshot, 2));
+        Assert.Equal(["A"], dtc.Records[0].Fields.Select(f => f.Name));
+        Assert.Equal(["B"], dtc.Records[1].Fields.Select(f => f.Name));
     }
 
     [Fact]

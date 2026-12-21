@@ -734,6 +734,22 @@ public static class UdsServiceDecoder
                       (raw & (1UL << (field.BitLength - 1))) != 0
             ? unchecked((long)(raw | (ulong.MaxValue << field.BitLength)))
             : unchecked((long)raw);
+        if (field.Odx is { BcdDigits: > 0 } bcd)
+        {
+            // Packed BCD wider than the scale-table path: the raw word (in the field's byte order) is read as digits.
+            rawText = $"0x{raw:X}";
+            if (!bcd.TryBcdValue(raw, out var decimalValue))
+            {
+                physical = $"invalid BCD raw value {rawText}";
+                meaning = $"{bcd.Provenance}: raw value {rawText} has a nibble above 9 or exceeds 2^53; kept raw, not converted.";
+                return true;
+            }
+            var bcdResult = bcd.Evaluate(decimalValue, rawText);
+            physical = bcdResult.Physical;
+            numeric = bcdResult.Numeric;
+            meaning = bcdResult.Meaning;
+            return true;
+        }
         if (field.Odx is { } odx)
         {
             // The DOP's COMPU-METHOD decides. Raw stays visible next to the interpreted value, a value the

@@ -127,6 +127,19 @@ public sealed class CatalogUdsInterpreter(IReadOnlyList<DidCatalog> catalogs)
         return values;
     }
 
+    /// <summary>Decodes the record of a 0x2F request (<paramref name="isResponse"/> false: controlState and
+    /// controlEnableMask after the control parameter) or of a positive response (controlStatus), using the catalog's IO
+    /// definition of the DID. Empty when the catalog declares none.</summary>
+    public IReadOnlyList<CatalogDecodedValue> DecodeIoControl(int did, byte controlParameter, ReadOnlySpan<byte> record, bool isResponse, string? ecu = null)
+    {
+        var io = IoControlDecoding.Find(did, For(ecu).ToArray(), ecu);
+        if (io is null) return [];
+        var source = CatalogSources.Of(io.SourceFile);
+        var values = isResponse ? IoControlDecoding.DecodeResponse(io, record) : IoControlDecoding.DecodeRequest(io, controlParameter, record);
+        return values.Select(v => new CatalogDecodedValue($"IO 0x{did:X4}/{v.Role}/{v.Field.Name}", v.Field.DisplayName,
+            v.Raw, v.Physical, v.Field.Unit, v.Meaning, v.Numeric, source)).ToArray();
+    }
+
     public CatalogText RoutineName(int id, string? ecu = null) =>
         Pick(For(ecu).SelectMany(c => c.RoutineDefinitions.Where(r => r.Identifier == id).Select(r => (r.DisplayName, c))))
             is { IsCatalog: true } found ? found : new CatalogText($"routine 0x{id:X4}", CatalogSources.None);
@@ -147,9 +160,13 @@ public sealed class CatalogUdsInterpreter(IReadOnlyList<DidCatalog> catalogs)
     {
         var dtc = UdsServiceDecoder.FindUniqueDtc(code, For(ecu).ToArray(), ecu);
         if (dtc is null) return [];
+        // Only a declared record number matches a trace record number. Without any declared number a single layout
+        // applies to every record; several undeclared layouts are positions, so none is chosen (stays raw).
         var layout = dtc.FindRecord(kind, recordNumber);
-        var fields = layout?.Fields ?? (dtc.Records.Count == 0
-            ? (kind == DtcLayoutKind.Snapshot ? dtc.SnapshotFields : dtc.ExtendedDataFields) : []);
+        var ofKind = dtc.Records.Where(r => r.Kind == kind).ToArray();
+        var fields = layout?.Fields ?? (ofKind.Length == 0
+            ? (kind == DtcLayoutKind.Snapshot ? dtc.SnapshotFields : dtc.ExtendedDataFields)
+            : ofKind.Length == 1 && !ofKind[0].NumberDeclared ? ofKind[0].Fields : []);
         var source = CatalogSources.Of(dtc.SourceFile);
         var values = new List<CatalogDecodedValue>();
         foreach (var field in fields)

@@ -270,8 +270,15 @@ public static class DtcLifecycleBuilder
         if (!broadcast && !string.Equals(clear.Ecu, b.Ecu, StringComparison.OrdinalIgnoreCase)) return ClearCoverage.None;
         if (clear.Code is -1 or 0xFFFFFF || clear.Code == b.Code) return ClearCoverage.Certain;
         if (b.Protocol != DtcProtocol.Uds) return ClearCoverage.None;
-        if (clear.Code is 0xFFFF33 or 0xFFFFD0) return ClearCoverage.Possible;
+        // 0xFFFF33 / 0xFFFFD0 are the named functional groups; any other 0xFFFF00..0xFFFFFE value is a group this
+        // trace cannot resolve, so it possibly covers every DTC (never proven, never ruled out).
+        if (clear.Code is 0xFFFF33 or 0xFFFFD0 || (clear.Code & 0xFFFF00) == 0xFFFF00 && clear.Code != 0xFFFFFF)
+            return ClearCoverage.Possible;
+        // Range-style groups: a code that only fixes the leading bytes (low 16 bits zero, or low byte zero) is a range
+        // of DTC numbers. ISO 14229-1 leaves the group-to-DTC assignment to the ECU, so a matching prefix is "possibly".
         if (clear.Code > 0 && (clear.Code & 0xFFFF) == 0 && (clear.Code >> 16) == (b.Code >> 16))
+            return ClearCoverage.Possible;
+        if (clear.Code > 0xFF && (clear.Code & 0xFF) == 0 && (clear.Code >> 8) == (b.Code >> 8))
             return ClearCoverage.Possible;
         return ClearCoverage.None;
     }

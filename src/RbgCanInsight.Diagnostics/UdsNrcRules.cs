@@ -18,8 +18,15 @@ public enum UdsNrcVerdict
 /// listed (OEM services, KWP) are <see cref="UdsNrcVerdict.NotVerifiable"/>, never wrongly flagged.</summary>
 public static class UdsNrcRules
 {
+    /// <summary>Verification state of this table: it is written from memory of ISO 14229-1 (applicability annex), not
+    /// checked against the licensed text. NRC 0x25 (noResponseFromSubnetComponent) and 0x26 (failurePreventsExecutionOfRequestedAction) are treated as allowed
+    /// for every service, which is the open question; shown with every NRC rule so a finding is read as "possible deviation".</summary>
+    public const string Caveat =
+        "NRC applicability follows a table written from memory of ISO 14229-1 and not verified against the standard; " +
+        "NRC 0x25 and 0x26 are treated as allowed for every service.";
+
     // Allowed for every service.
-    private static readonly HashSet<byte> Universal = [0x10, 0x11, 0x21, 0x26, 0x78, 0x7F];
+    private static readonly HashSet<byte> Universal = [0x10, 0x11, 0x21, 0x25, 0x26, 0x78, 0x7F];
 
     // 0x81..0x94 specialise conditionsNotCorrect (rpm, temperature, speed, voltage ...).
     private const byte ConditionRangeStart = 0x81;
@@ -71,8 +78,8 @@ public static class UdsNrcRules
 
     public static UdsNrcVerdict Judge(byte serviceId, byte nrc)
     {
-        // 0x38-0x5A (secure data transmission / authentication) and 0xF0-0xFE (manufacturer) are not judged.
-        if (nrc is >= 0x38 and <= 0x5A or >= 0xF0 and <= 0xFE)
+        // 0x38-0x5D (secure data transmission / authentication, all named in UdsServiceDecoder) and 0xF0-0xFE (manufacturer) are not judged.
+        if (nrc is >= 0x38 and <= 0x5D or >= 0xF0 and <= 0xFE)
             return UdsNrcVerdict.NotVerifiable;
         if (!StandardCodes.Contains(nrc) && nrc is not (>= ConditionRangeStart and <= ConditionRangeEnd))
             return UdsNrcVerdict.ReservedByIso;

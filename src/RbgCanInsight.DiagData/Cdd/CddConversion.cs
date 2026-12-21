@@ -11,15 +11,24 @@ namespace RbgCanInsight.DiagData;
 /// understood yields <c>null</c> plus a reason: the field then stays raw-only (never guessed).
 /// </summary>
 /// <remarks>
-/// Piecewise scale chains are read from COMP elements that carry an explicit validity range
-/// (<c>lo</c>/<c>hi</c> or <c>min</c>/<c>max</c> attributes, both inclusive); interpolation tables from COMP
-/// elements with <c>x</c>/<c>y</c> points. A chain without ranges, with overlapping ranges or with an unreadable
-/// coefficient is not converted.
+/// The attribute names of real CANdela files cannot be verified offline, so the accepted dialects are an explicit,
+/// closed list (<see cref="RangeDialects"/>, <see cref="PointDialects"/>) proven only by synthetic round trips.
+/// Piecewise scale chains are read from COMP elements that carry a validity range in exactly one dialect (both bounds
+/// inclusive); interpolation tables from COMP elements with one point dialect. A chain that mixes dialects, an element
+/// whose dialects disagree, a chain without ranges, overlapping ranges or an unreadable coefficient is not converted:
+/// the field stays raw and the issue names the attributes that were seen.
 /// </remarks>
 internal static class CddConversion
 {
-    private const int MaximumBcdBits = 8;
+    private const int MaximumBcdBits = 64;
     private const int MaximumScales = 4096;
+
+    /// <summary>Accepted (lower, upper) attribute pairs of a piecewise segment; the first is the original dialect.</summary>
+    internal static readonly IReadOnlyList<(string Lo, string Hi)> RangeDialects =
+        [("lo", "hi"), ("min", "max"), ("low", "high"), ("from", "to")];
+
+    /// <summary>Accepted (x, y) attribute pairs of an interpolation point.</summary>
+    internal static readonly IReadOnlyList<(string X, string Y)> PointDialects = [("x", "y"), ("in", "out")];
 
     private enum SpecKind { Identity, Linear, Scales, Table, Invalid }
 
@@ -79,16 +88,15 @@ internal static class CddConversion
         }
     }
 
-    /// <summary>Coding for a packed-BCD field (at most 8 bit, whole nibbles). An invalid nibble (A-F) has no
-    /// scale, so the evaluator flags the value instead of converting it.</summary>
+    /// <summary>Coding for a packed-BCD field (whole nibbles, up to 64 bit). Up to 8 bit it is a scale table; wider fields
+    /// carry <see cref="OdxFieldCoding.BcdDigits"/> and the raw integer is turned into its decimal value first. An invalid
+    /// nibble (A-F) is flagged instead of converted. A 64 bit BCD value above 2^53 stays raw (not exact in a double).</summary>
     public static OdxFieldCoding? ForBcd(XElement type, string name, int bits, out string? issue)
     {
         issue = null;
-        if (bits is not (4 or 8))
+        if (bits <= 0 || bits % 4 != 0 || bits > MaximumBcdBits)
         {
-            issue = bits % 4 == 0 && bits <= 64
-                ? $"BCD field '{name}' is {bits} bit wide; only 4 and 8 bit BCD fields are converted, use CddBcd.TryDecode on the raw bytes."
-                : $"BCD field '{name}' ({bits} bit) does not consist of whole nibbles; raw only.";
+            issue = $"BCD field '{name}' ({bits} bit) does not consist of whole nibbles up to {MaximumBcdBits} bit; raw only.";
             return null;
         }
         var spec = ReadSpec(type);
@@ -99,6 +107,10 @@ internal static class CddConversion
         }
         var f = spec.Kind == SpecKind.Linear ? spec.Factor : 1d;
         var o = spec.Kind == SpecKind.Linear ? spec.Offset : 0d;
+        if (bits > 8)
+            return Wrap(name, "A_UINT32", "LINEAR",
+                $"<COMPU-SCALE><COMPU-RATIONAL-COEFFS><COMPU-NUMERATOR><V>{Num(o)}</V><V>{Num(f)}</V></COMPU-NUMERATOR></COMPU-RATIONAL-COEFFS></COMPU-SCALE>")
+                .AsBcd(bits / 4);
         var scales = new List<string>();
         var digits = bits / 4;
         for (var raw = 0; raw < (1 << bits); raw++)
@@ -146,7 +158,7 @@ internal static class CddConversion
         if (type.Name.LocalName is not ("LINCOMP" or "COMPTBL") || comps.Length == 0)
             return new Spec(SpecKind.Identity, 1, 0, string.Empty, string.Empty);
 
-        if (comps.Length == 1 && comps[0].Attribute("x") is null && Range(comps[0]) is null)
+        if (comps.Length == 1 && !PointDialects.Any(d => comps[0].Attribute(d.X) is not null) && Range(comps[0]).Kind == RangeKind.None)
         {
             if (!Finite((string?)comps[0].Attribute("f"), out var f))
                 return new Spec(SpecKind.Invalid, 0, 0, string.Empty, "the factor is not a finite number; raw only.");
@@ -156,13 +168,23 @@ internal static class CddConversion
             return new Spec(SpecKind.Linear, f, o, string.Empty, string.Empty);
         }
 
-        if (comps.All(c => c.Attribute("x") is not null || c.Attribute("y") is not null))
+        if (comps.All(c => PointDialects.Any(d => c.Attribute(d.X) is not null || c.Attribute(d.Y) is not null)))
         {
             var points = new List<(double X, double Y)>();
+            string? pointDialect = null;
             foreach (var c in comps)
             {
-                if (!Finite((string?)c.Attribute("x"), out var x) || !Finite((string?)c.Attribute("y"), out var y))
-                    return new Spec(SpecKind.Invalid, 0, 0, string.Empty, "an interpolation point has an unreadable x/y value; raw only.");
+                var present = PointDialects.Where(d => c.Attribute(d.X) is not null || c.Attribute(d.Y) is not null).ToArray();
+                if (present.Length != 1)
+                    return new Spec(SpecKind.Invalid, 0, 0, string.Empty,
+                        $"an interpolation point uses several point dialects at once ({AttributesSeen(comps)}); raw only.");
+                var (xName, yName) = present[0];
+                if (pointDialect is not null && pointDialect != xName)
+                    return new Spec(SpecKind.Invalid, 0, 0, string.Empty,
+                        $"the interpolation table mixes point dialects ({AttributesSeen(comps)}); raw only.");
+                pointDialect = xName;
+                if (!Finite((string?)c.Attribute(xName), out var x) || !Finite((string?)c.Attribute(yName), out var y))
+                    return new Spec(SpecKind.Invalid, 0, 0, string.Empty, $"an interpolation point has an unreadable {xName}/{yName} value; raw only.");
                 points.Add((x, y));
             }
             if (points.Count < 2 || points.Count > MaximumScales || points.Select(p => p.X).Distinct().Count() != points.Count)
@@ -175,11 +197,21 @@ internal static class CddConversion
         if (comps.Length > MaximumScales)
             return new Spec(SpecKind.Invalid, 0, 0, string.Empty, "the piecewise chain is too long; raw only.");
         var ranges = new List<(double Lo, double Hi, double F, double O)>();
+        string? rangeDialect = null;
         foreach (var c in comps)
         {
-            if (Range(c) is not { } range)
+            var found = Range(c);
+            if (found.Kind == RangeKind.Ambiguous)
                 return new Spec(SpecKind.Invalid, 0, 0, string.Empty,
-                    "the piecewise chain does not declare a validity range for every segment; raw coded value only.");
+                    $"a piecewise segment declares its range in several dialects with different values ({AttributesSeen(comps)}); raw coded value only.");
+            if (found.Kind != RangeKind.Valid)
+                return new Spec(SpecKind.Invalid, 0, 0, string.Empty,
+                    $"the piecewise chain does not declare a validity range for every segment (attributes seen: {AttributesSeen(comps)}); raw coded value only.");
+            if (rangeDialect is not null && rangeDialect != found.Dialect)
+                return new Spec(SpecKind.Invalid, 0, 0, string.Empty,
+                    $"the piecewise chain mixes range dialects ({AttributesSeen(comps)}); raw coded value only.");
+            rangeDialect = found.Dialect;
+            var range = (found.Lo, found.Hi);
             if (!Finite((string?)c.Attribute("f"), out var f))
                 return new Spec(SpecKind.Invalid, 0, 0, string.Empty, "a piecewise segment has an unreadable factor; raw only.");
             var o = 0d;
@@ -201,12 +233,28 @@ internal static class CddConversion
             string.Empty);
     }
 
-    private static (double Lo, double Hi)? Range(XElement comp)
+    private enum RangeKind { None, Valid, Ambiguous }
+
+    private readonly record struct RangeResult(RangeKind Kind, double Lo, double Hi, string Dialect);
+
+    /// <summary>Range of one COMP element in exactly one dialect. Two dialects present with equal values count as one;
+    /// differing values are ambiguous. A half-declared or unreadable pair is "none" (not a range).</summary>
+    private static RangeResult Range(XElement comp)
     {
-        var lo = (string?)comp.Attribute("lo") ?? (string?)comp.Attribute("min");
-        var hi = (string?)comp.Attribute("hi") ?? (string?)comp.Attribute("max");
-        return Finite(lo, out var l) && Finite(hi, out var h) ? (l, h) : null;
+        var found = new List<(string Dialect, double Lo, double Hi)>();
+        foreach (var (loName, hiName) in RangeDialects)
+            if (Finite((string?)comp.Attribute(loName), out var l) && Finite((string?)comp.Attribute(hiName), out var h))
+                found.Add((loName + "/" + hiName, l, h));
+        if (found.Count == 0) return new RangeResult(RangeKind.None, 0, 0, string.Empty);
+        if (found.Any(f => f.Lo != found[0].Lo || f.Hi != found[0].Hi)) return new RangeResult(RangeKind.Ambiguous, 0, 0, string.Empty);
+        return new RangeResult(RangeKind.Valid, found[0].Lo, found[0].Hi, found[0].Dialect);
     }
+
+    /// <summary>Sorted distinct attribute names of the COMP elements (excluding the coefficient names), for the issue text.</summary>
+    internal static string AttributesSeen(IEnumerable<XElement> comps) =>
+        string.Join(", ", comps.SelectMany(c => c.Attributes()).Select(a => a.Name.LocalName)
+            .Where(n => n is not ("f" or "o")).Distinct(StringComparer.Ordinal).OrderBy(n => n, StringComparer.Ordinal)
+            .DefaultIfEmpty("none"));
 
     private static OdxFieldCoding Build(string name, string dataType, Spec spec) => spec.Kind switch
     {

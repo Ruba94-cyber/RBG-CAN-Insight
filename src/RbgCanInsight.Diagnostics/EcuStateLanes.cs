@@ -13,9 +13,20 @@ public sealed record EcuStateSegment(
 /// observation a lane has no segment at all (unknown, never "default").</summary>
 public static class EcuStateLanes
 {
-    public static IReadOnlyList<EcuStateSegment> Build(IReadOnlyList<DiagnosticStateChange> changes)
+    public static IReadOnlyList<EcuStateSegment> Build(IReadOnlyList<DiagnosticStateChange> changes) => Build(changes, null);
+
+    /// <summary>As <see cref="Build(IReadOnlyList{DiagnosticStateChange})"/>; an expired ResponseOnEvent window (only
+    /// where <see cref="RoeSetup.WindowExpired"/> is proven) starts a "Response on event window expired" segment.</summary>
+    public static IReadOnlyList<EcuStateSegment> Build(IReadOnlyList<DiagnosticStateChange> changes, RoeReport? roeReport)
     {
         ArgumentNullException.ThrowIfNull(changes);
+        if (roeReport is not null)
+        {
+            var extra = roeReport.Setups.Where(s => s is { WindowExpired: true, WindowDeadlineNanoseconds: not null })
+                .Select(s => new DiagnosticStateChange(s.Ecu, DiagnosticStateChangeKind.ResponseOnEventChanged,
+                    s.WindowDeadlineNanoseconds!.Value, RoeWindowExpiredValue, s.FrameIndices, "ResponseOnEvent window expired"));
+            changes = changes.Concat(extra).ToArray();
+        }
         var open = new Dictionary<(string Ecu, EcuStateLaneKind Lane), EcuStateSegment>();
         var result = new List<EcuStateSegment>();
 
@@ -76,8 +87,11 @@ public static class EcuStateLanes
 
     /// <summary>Lane text for a confirmed 0x86 eventType: setup types configure an event, 0x05 starts events,
     /// 0x00 stops them and 0x06 clears the configuration. reportActivatedEvents (0x04) changes nothing.</summary>
+    public const int RoeWindowExpiredValue = 0x100;
+
     public static string? ResponseOnEventState(int eventType) => eventType switch
     {
+        RoeWindowExpiredValue => "Response on event window expired",
         0x01 or 0x02 or 0x03 or 0x07 => "Response on event configured",
         0x05 => "Response on event active",
         0x00 => "Response on event stopped",
