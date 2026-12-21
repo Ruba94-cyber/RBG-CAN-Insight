@@ -37,10 +37,10 @@ public static class DiagnosticReportBuilder
         {
             Summary(input, data, options, Table, r),
             Identity(data, Table, r),
-            Conversations(data, Table),
+            Conversations(data, Table, !ReferenceEquals(r, NullRedactor.Instance)),
             DtcStories(data, Table),
             Events(data, Table),
-            Conformance(data, Table),
+            Conformance(data, Table, !ReferenceEquals(r, NullRedactor.Instance)),
             Transfers(data, Table),
             Security(data, Table),
             Annotations(input, Table, r),
@@ -123,7 +123,8 @@ public static class DiagnosticReportBuilder
             foreach (var entry in ecu.Entries.Values.OrderBy(e => e.Did))
             {
                 var values = string.Join("; ", entry.Values.Select(v => r.RedactIdentifier(v.Did, v.Name, v.Text ?? "", v.IsSensitive)));
-                rows.Add([ecu.Label, "0x" + entry.Did.ToString("X4", Inv), entry.Name, values, N(entry.ReadCount),
+                rows.Add([ecu.Label, "0x" + entry.Did.ToString("X4", Inv),
+                    data.Insight.Catalog.DidText(entry.Did) is { Length: > 0 } catalogName ? catalogName : entry.Name, values, N(entry.ReadCount),
                     entry.Changed ? $"Value changed between reads ({entry.Values.Count} distinct values)" : ""]);
             }
         return Section("identity", "ECU identity", ["Identification values read with service 0x22."],
@@ -132,7 +133,7 @@ public static class DiagnosticReportBuilder
 
     // ---------------------------------------------------------------------------------------------- conversations
 
-    private static ReportSection Conversations(DiagnosticReportData data, TableFactory table)
+    private static ReportSection Conversations(DiagnosticReportData data, TableFactory table, bool redact)
     {
         var list = data.Conversations;
         if (list.Count == 0)
@@ -151,8 +152,17 @@ public static class DiagnosticReportBuilder
         var notable = table("Conversations that were not OK", ["Time [s]", "ECU", "Service", "Subject", "Outcome", "Frame"],
             list.Where(x => x.OutcomeKind != ConversationOutcomeKind.Ok).OrderBy(x => x.TimestampNanoseconds).ThenBy(x => x.Sequence)
                 .Select(x => new[] { Sec(x.TimestampNanoseconds), x.Ecu, x.Service, x.Subject, x.OutcomeText, Frame(x.FrameIndices.Count > 0 ? x.FrameIndices[0] : -1) }));
+        var readings = list.Where(x => x.CatalogText.Length > 0)
+            .GroupBy(x => AiTraceContextExport.CatalogReading(x, redact), StringComparer.Ordinal)
+            .OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal).ToList();
+        if (readings.Count == 0)
+            return Section("conversations", "Diagnostic conversations",
+                [$"{N(list.Count)} conversations (a request with its response, or a broadcast message)."], summary, notable);
+        // Names, decoded values and NRC meanings of the loaded CDD/ODX files, each item tagged with its source.
+        var catalogTable = table("Catalog-sourced interpretation (CDD/ODX; ISO items come from ISO 14229)", ["Count", "First at [s]", "Interpretation"],
+            readings.Select(g => new[] { N(g.Count()), Sec(g.Min(x => x.TimestampNanoseconds)), g.Key }));
         return Section("conversations", "Diagnostic conversations",
-            [$"{N(list.Count)} conversations (a request with its response, or a broadcast message)."], summary, notable);
+            [$"{N(list.Count)} conversations (a request with its response, or a broadcast message)."], summary, notable, catalogTable);
     }
 
     // ---------------------------------------------------------------------------------------------- DTC stories
@@ -164,11 +174,20 @@ public static class DiagnosticReportBuilder
             return Section("dtc", "DTC stories", ["No diagnostic trouble codes were read or cleared."]);
         var ordered = stories.OrderBy(s => s.FirstSeenNanoseconds).ThenBy(s => s.Ecu, StringComparer.Ordinal)
             .ThenBy(s => s.CodeText, StringComparer.Ordinal).ThenBy(s => s.Protocol).ToList();
-        var overview = table("DTCs", ["ECU", "DTC", "Protocol", "First seen [s]", "Last seen [s]", "Clears", "Reappeared", "Last status", "Summary"],
-            ordered.Select(s => new[]
+        var catalog = !data.Insight.Catalog.IsEmpty;
+        var overview = table("DTCs",
+            catalog
+                ? ["ECU", "DTC", "Protocol", "First seen [s]", "Last seen [s]", "Clears", "Reappeared", "Last status", "Summary", "Catalog description"]
+                : ["ECU", "DTC", "Protocol", "First seen [s]", "Last seen [s]", "Clears", "Reappeared", "Last status", "Summary"],
+            ordered.Select(s =>
             {
-                s.Ecu, s.CodeText, s.Protocol.ToString(), Sec(s.FirstSeenNanoseconds), Sec(s.LastSeenNanoseconds), N(s.ClearCount),
-                N(s.ReappearCount), s.LastStatus is { } st ? "0x" + st.ToString("X2", Inv) : "n/a", s.Summary
+                var cells = new List<string>
+                {
+                    s.Ecu, s.CodeText, s.Protocol.ToString(), Sec(s.FirstSeenNanoseconds), Sec(s.LastSeenNanoseconds), N(s.ClearCount),
+                    N(s.ReappearCount), s.LastStatus is { } st ? "0x" + st.ToString("X2", Inv) : "n/a", s.Summary
+                };
+                if (catalog) cells.Add(s.Protocol == DtcProtocol.Uds ? data.Insight.Catalog.DtcText(s.Code) : "");
+                return cells.ToArray();
             }));
         var steps = table("DTC lifecycle steps", ["DTC", "ECU", "Time [s]", "Step", "Detail", "Frame"],
             ordered.SelectMany(s => s.Steps.OrderBy(x => x.TimestampNanoseconds).Select(x => new[]
@@ -211,7 +230,7 @@ public static class DiagnosticReportBuilder
 
     // ---------------------------------------------------------------------------------------------- conformance
 
-    private static ReportSection Conformance(DiagnosticReportData data, TableFactory table)
+    private static ReportSection Conformance(DiagnosticReportData data, TableFactory table, bool redact)
     {
         var rows = data.Insight.StructuralConformance.Concat(data.SpecFindings)
             .OrderBy(c => c.Source).ThenBy(c => c.RuleId, StringComparer.Ordinal).ThenBy(c => c.TimestampNanoseconds)
@@ -227,11 +246,14 @@ public static class DiagnosticReportBuilder
             paragraphs.Add("No findings.");
             return Section("conformance", "Conformance findings", paragraphs.ToArray());
         }
-        var t = table("Findings", ["Source", "Rule", "Severity", "ECU", "Time [s]", "Count", "Frames", "Message"],
-            rows.Select(c => new[]
-            {
-                c.SourceText, c.RuleGroup, c.SeverityText, c.Ecu, c.TimeText, N(c.Count), c.FirstFramesText, c.Message
-            }));
+        var catalog = !data.Insight.Catalog.IsEmpty;
+        var t = table("Findings",
+            catalog
+                ? ["Source", "Rule", "Severity", "ECU", "Time [s]", "Count", "Frames", "Message", "Catalog reading"]
+                : ["Source", "Rule", "Severity", "ECU", "Time [s]", "Count", "Frames", "Message"],
+            rows.Select(c => catalog
+                ? new[] { c.SourceText, c.RuleGroup, c.SeverityText, c.Ecu, c.TimeText, N(c.Count), c.FirstFramesText, c.Message, AiTraceContextExport.CatalogReading(c.CatalogText, redact) }
+                : new[] { c.SourceText, c.RuleGroup, c.SeverityText, c.Ecu, c.TimeText, N(c.Count), c.FirstFramesText, c.Message }));
         return Section("conformance", "Conformance findings", paragraphs.ToArray(), t);
     }
 

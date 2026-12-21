@@ -172,10 +172,15 @@ public static partial class AiTraceContextExport
     /// gave to the conversations, each item tagged with its source. Omitted without a catalog.</summary>
     /// <summary>The catalog reading of a conversation. With identifier redaction on, the decoded value of an identification
     /// DID (0xF180-0xF19F: VIN, serial numbers) is replaced, whatever name the catalog gives the field.</summary>
-    internal static string CatalogReading(DiagnosticConversation x, AiTraceContextOptions o)
+    internal static string CatalogReading(DiagnosticConversation x, AiTraceContextOptions o) =>
+        CatalogReading(x, o.RedactIdentifiers);
+
+    internal static string CatalogReading(DiagnosticConversation x, bool redactIdentifiers) =>
+        CatalogReading(x.CatalogText, redactIdentifiers);
+
+    internal static string CatalogReading(string text, bool redactIdentifiers)
     {
-        var text = x.CatalogText;
-        if (!o.RedactIdentifiers || !text.Contains("DID 0xF18", StringComparison.Ordinal) && !text.Contains("DID 0xF19", StringComparison.Ordinal))
+        if (!redactIdentifiers || !text.Contains("DID 0xF18", StringComparison.Ordinal) && !text.Contains("DID 0xF19", StringComparison.Ordinal))
             return text;
         return System.Text.RegularExpressions.Regex.Replace(text, @" = [^\u00B7\[]*?(?= \[source:| \u00B7|$)", " = [redacted]");
     }
