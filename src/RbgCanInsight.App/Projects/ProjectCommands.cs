@@ -55,7 +55,7 @@ public static class ProjectCommands
             FileName = string.IsNullOrWhiteSpace(ProjectSession.Current.Name) ? "analysis" : ProjectSession.Current.Name,
         };
         if (ProjectSession.CurrentPath is { } existingPath && Directory.Exists(Path.GetDirectoryName(existingPath)))
-            dialog.InitialDirectory = Path.GetDirectoryName(existingPath);
+            dialog.InitialDirectory = Path.GetDirectoryName(existingPath)!;
         if (dialog.ShowDialog(owner) != true) return;
 
         try

@@ -250,7 +250,7 @@ public partial class MainWindow
                 AddExtension = true,
                 OverwritePrompt = true,
                 FileName = Path.GetFileNameWithoutExtension(dialog.FileName) + "-mapped.rbgconfig",
-                InitialDirectory = Path.GetDirectoryName(dialog.FileName)
+                InitialDirectory = Path.GetDirectoryName(dialog.FileName) ?? ""
             };
             if (save.ShowDialog(this) == true)
             {

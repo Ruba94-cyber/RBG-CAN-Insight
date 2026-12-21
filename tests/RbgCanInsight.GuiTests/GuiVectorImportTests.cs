@@ -91,7 +91,7 @@ public sealed class GuiVectorImportTests
 
     private static void OpenImportDialog(GuiSession ui, string path)
     {
-        var utilities = ui.Find("utilities.panel");
+        var utilities = ui.Find("utilities.panel")!;
         if (utilities.Patterns.ExpandCollapse.IsSupported &&
             utilities.Patterns.ExpandCollapse.Pattern.ExpandCollapseState.Value == ExpandCollapseState.Collapsed)
             utilities.Patterns.ExpandCollapse.Pattern.Expand();
