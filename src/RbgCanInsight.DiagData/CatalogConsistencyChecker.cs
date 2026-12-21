@@ -137,13 +137,17 @@ public static class CatalogConsistencyChecker
     public static readonly CatalogConsistencyRule DidWithoutName = R("CAT-026", "DID without name", CatalogSeverity.Review, "Completeness",
         "A DID has no name or long name.");
 
+    public static readonly CatalogConsistencyRule DanglingJobReference = R("CAT-027", "ECU job refers to an undefined element", CatalogSeverity.Warning, "References",
+        "An ECU job references a data object or diagnostic service that is not defined in the catalog.");
+
     public static readonly IReadOnlyList<CatalogConsistencyRule> Rules =
     [
         DuplicateDid, DuplicateDtc, DuplicateRoutine, DidWithoutType, FieldOverlap, FieldOutsideDid,
         InvalidFieldGeometry, InvertedLimits, ZeroFactor, EnumProblem, ConflictingDefinitions, DtcWithoutText,
         DtcCodeRange, IdentifierRange, DuplicateService, GuessedServiceId, ServiceWithoutCondition,
         DanglingCondition, ConnectionIdentifiers, DuplicateConnectionId, UnresolvedReference,
-        DuplicateFieldName, FieldWithoutDataType, NoPhysicalConversion, EmptyCatalog, DidWithoutName
+        DuplicateFieldName, FieldWithoutDataType, NoPhysicalConversion, EmptyCatalog, DidWithoutName,
+        DanglingJobReference
     ];
 
     public static CatalogConsistencyReport Check(DidCatalog catalog, CatalogConsistencyOptions? options = null) =>
@@ -179,6 +183,14 @@ public static class CatalogConsistencyChecker
         if (catalog.Parameters.Count == 0 && catalog.DtcDefinitions.Count == 0 &&
             catalog.RoutineDefinitions.Count == 0 && catalog.ServiceDefinitions.Count == 0)
             Add(EmptyCatalog, catalog.Ecu, catalog.Name, "Nothing could be read from this description file.");
+
+        foreach (var job in catalog.Jobs)
+        {
+            foreach (var p in job.InputParameters.Concat(job.OutputParameters).Concat(job.NegativeOutputParameters).Where(p => !p.DopResolved))
+                Add(DanglingJobReference, job.Ecu, $"Job {job.Name}", $"Parameter '{p.Name}' refers to undefined data object '{p.DopReference}'.");
+            foreach (var missing in job.UnresolvedDiagComms)
+                Add(DanglingJobReference, job.Ecu, $"Job {job.Name}", $"Refers to undefined diagnostic service '{missing}'.");
+        }
 
         // --- DIDs ---
         foreach (var group in catalog.Parameters.GroupBy(p => (p.Ecu.ToUpperInvariant(), p.Did)).Where(g => g.Count() > 1))

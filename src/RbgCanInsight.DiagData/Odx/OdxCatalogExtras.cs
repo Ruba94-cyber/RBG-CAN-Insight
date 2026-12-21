@@ -32,7 +32,8 @@ internal static class OdxCatalogExtras
             var references = chain.SelectMany(OdxCommParamReader.ReadRefs).ToArray();
             var parameters = OdxCommParamReader.Resolve(references, byId);
             var matches = leaf is null ? [] : ReadMatches(leaf, catalog);
-            return CopyExtras(catalog, parameters, matches, notes);
+            var jobs = OdxJobReader.Read(chain, byId, catalog);
+            return CopyExtras(catalog, parameters, matches, notes) with { Jobs = jobs };
         }).ToArray();
     }
 

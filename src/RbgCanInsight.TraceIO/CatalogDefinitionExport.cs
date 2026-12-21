@@ -246,6 +246,8 @@ public static class CatalogDefinitionExport
         var connections = new Builder("Transport",
             ["Source", "ECU", "Profile", "Request CAN ID", "Response CAN ID", "ID format", "Addressing"]);
         var variants = new Builder("Variants", ["Source", "ECU", "Name", "Type", "Description"]);
+        var jobs = new Builder("ECU Jobs",
+            ["Source", "ECU", "Job", "Kind", "Long name", "Functional class", "Direction", "Parameter", "Data object", "Data type", "Unit", "Services / program code"]);
 
         foreach (var catalog in catalogs
                      .Where(cat => string.IsNullOrWhiteSpace(ecuFilter) ||
@@ -400,13 +402,26 @@ public static class CatalogDefinitionExport
                 variants.Add(source, catalog.Ecu, variant.Name, variant.Type, variant.Description);
             }
         }
+        if (!engineeringOnly && selectedDid is null)
+            foreach (var catalog in catalogs)
+                foreach (var job in catalog.Jobs)
+                {
+                    var src = Path.GetFileName(catalog.SourcePath);
+                    jobs.Add(src, catalog.Ecu, job.Name, job.Kind, job.LongName, job.FunctionalClass, "", "", "", "", "",
+                        string.Join("; ", job.DiagCommNames) + (job.ProgramCodes.Count > 0 ? " | code (not executed): " + string.Join("; ", job.ProgramCodes) : ""));
+                    foreach (var (direction, list) in new[] { ("in", job.InputParameters), ("out", job.OutputParameters), ("neg-out", job.NegativeOutputParameters) })
+                        foreach (var p in list)
+                            jobs.Add(src, catalog.Ecu, job.Name, job.Kind, "", "", direction, p.Name, p.DopName, p.DataType, p.Unit, "");
+                }
         if (engineeringOnly)
             return [engineering.Sheet, engineeringCoverage.Sheet,
                 engineeringValues.Sheet];
-        return [dids.Sheet, didFields.Sheet, didEnums.Sheet, engineering.Sheet,
+        var sheets = new List<ExportSheet>([dids.Sheet, didFields.Sheet, didEnums.Sheet, engineering.Sheet,
             engineeringCoverage.Sheet, dtcs.Sheet, routines.Sheet, services.Sheet,
             otherFields.Sheet, connections.Sheet, variants.Sheet,
-            engineeringValues.Sheet];
+            engineeringValues.Sheet]);
+        if (jobs.Sheet.Rows.Count > 0) sheets.Add(jobs.Sheet);
+        return sheets;
     }
 
     private static void AddEngineeringParameters(string source, string ecu,

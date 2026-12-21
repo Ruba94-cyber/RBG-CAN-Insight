@@ -221,6 +221,26 @@ public sealed record DiagnosticServiceCondition(
 /// An empty declaration list never proves that no NRC is allowed.</summary>
 public sealed record DiagnosticNrcDeclaration(byte? ServiceId, byte Nrc, string Name = "");
 
+/// <summary>One INPUT / OUTPUT / NEG-OUTPUT parameter of an ODX ECU job. <see cref="DopResolved"/> is false when the
+/// DOP reference does not resolve (reported by the consistency checker).</summary>
+public sealed record DiagnosticJobParameter(
+    string Name, string LongName, string DopName, string DataType, string Unit, bool DopResolved, string DopReference);
+
+/// <summary>An ODX SINGLE-ECU-JOB or MULTIPLE-ECU-JOB. Program code is metadata only: it is never executed.</summary>
+public sealed record DiagnosticJob(
+    string Name, string LongName, bool IsMultiEcu, string FunctionalClass,
+    IReadOnlyList<DiagnosticJobParameter> InputParameters,
+    IReadOnlyList<DiagnosticJobParameter> OutputParameters,
+    IReadOnlyList<DiagnosticJobParameter> NegativeOutputParameters,
+    IReadOnlyList<string> ProgramCodes,
+    IReadOnlyList<string> DiagCommNames,
+    IReadOnlyList<string> UnresolvedDiagComms,
+    string Ecu, string SourceFile)
+{
+    public string Kind => IsMultiEcu ? "MULTIPLE-ECU-JOB" : "SINGLE-ECU-JOB";
+    public string DisplayName => string.IsNullOrWhiteSpace(LongName) ? Name : LongName;
+}
+
 /// <summary>A set of DID definitions loaded from one diagnostic description file.</summary>
 public sealed record DidCatalog(
     string Name,
@@ -239,6 +259,8 @@ public sealed record DidCatalog(
     public IReadOnlyList<DiagnosticSessionDefinition> SessionDefinitions => Sessions ?? [];
     public IReadOnlyList<DiagnosticSecurityLevelDefinition> SecurityLevelDefinitions => SecurityLevels ?? [];
 
+    /// <summary>ODX ECU jobs of the layer chain (empty for CDD). Metadata only.</summary>
+    public IReadOnlyList<DiagnosticJob> Jobs { get; init; } = [];
     /// <summary>Communication parameters (ODX COMPARAM-REFs) in effect for this ECU layer; empty when none.</summary>
     public IReadOnlyList<DiagnosticCommParam> CommunicationParameters { get; init; } = [];
     /// <summary>P2 / P2* / STmin limits from <see cref="CommunicationParameters"/> when their units are declared.</summary>
