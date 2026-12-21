@@ -221,6 +221,20 @@ public sealed record DiagnosticServiceCondition(
 /// An empty declaration list never proves that no NRC is allowed.</summary>
 public sealed record DiagnosticNrcDeclaration(byte? ServiceId, byte Nrc, string Name = "");
 
+/// <summary>An InputOutputControlByIdentifier (0x2F) definition for one DID: the layout of controlState (request, used by
+/// shortTermAdjustment, and the controlStatus record of the response) and of controlEnableMask (composite DIDs). Field bit
+/// offsets are relative to the start of their own record. Empty lists mean the source declares no layout, never "no data".</summary>
+public sealed record DiagnosticIoControl(
+    int Did, string Name, string Ecu, string SourceFile,
+    IReadOnlyList<DiagnosticFieldDefinition> ControlStateFields,
+    IReadOnlyList<DiagnosticFieldDefinition> EnableMaskFields,
+    IReadOnlyList<byte>? ControlParameters = null)
+{
+    public string DidHex => $"0x{Did:X4}";
+    /// <summary>Control parameters (inputOutputControlParameter values) the source names, empty when it does not.</summary>
+    public IReadOnlyList<byte> DeclaredControlParameters => ControlParameters ?? [];
+}
+
 /// <summary>One INPUT / OUTPUT / NEG-OUTPUT parameter of an ODX ECU job. <see cref="DopResolved"/> is false when the
 /// DOP reference does not resolve (reported by the consistency checker).</summary>
 public sealed record DiagnosticJobParameter(
@@ -259,6 +273,8 @@ public sealed record DidCatalog(
     public IReadOnlyList<DiagnosticSessionDefinition> SessionDefinitions => Sessions ?? [];
     public IReadOnlyList<DiagnosticSecurityLevelDefinition> SecurityLevelDefinitions => SecurityLevels ?? [];
 
+    /// <summary>0x2F IO-control layouts per DID (additive; empty when the source declares none).</summary>
+    public IReadOnlyList<DiagnosticIoControl> IoControls { get; init; } = [];
     /// <summary>ODX ECU jobs of the layer chain (empty for CDD). Metadata only.</summary>
     public IReadOnlyList<DiagnosticJob> Jobs { get; init; } = [];
     /// <summary>Communication parameters (ODX COMPARAM-REFs) in effect for this ECU layer; empty when none.</summary>

@@ -127,6 +127,19 @@ public sealed class CatalogUdsInterpreter(IReadOnlyList<DidCatalog> catalogs)
         return values;
     }
 
+    /// <summary>Decodes the record of a 0x2F request (<paramref name="isResponse"/> false: controlState and
+    /// controlEnableMask after the control parameter) or of a positive response (controlStatus), using the catalog's IO
+    /// definition of the DID. Empty when the catalog declares none.</summary>
+    public IReadOnlyList<CatalogDecodedValue> DecodeIoControl(int did, byte controlParameter, ReadOnlySpan<byte> record, bool isResponse, string? ecu = null)
+    {
+        var io = IoControlDecoding.Find(did, For(ecu).ToArray(), ecu);
+        if (io is null) return [];
+        var source = CatalogSources.Of(io.SourceFile);
+        var values = isResponse ? IoControlDecoding.DecodeResponse(io, record) : IoControlDecoding.DecodeRequest(io, controlParameter, record);
+        return values.Select(v => new CatalogDecodedValue($"IO 0x{did:X4}/{v.Role}/{v.Field.Name}", v.Field.DisplayName,
+            v.Raw, v.Physical, v.Field.Unit, v.Meaning, v.Numeric, source)).ToArray();
+    }
+
     public CatalogText RoutineName(int id, string? ecu = null) =>
         Pick(For(ecu).SelectMany(c => c.RoutineDefinitions.Where(r => r.Identifier == id).Select(r => (r.DisplayName, c))))
             is { IsCatalog: true } found ? found : new CatalogText($"routine 0x{id:X4}", CatalogSources.None);

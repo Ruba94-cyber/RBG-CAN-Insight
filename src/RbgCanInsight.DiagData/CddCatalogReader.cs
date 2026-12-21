@@ -212,6 +212,8 @@ public static class CddCatalogReader
 
         var troubleCodes = ParseTroubleCodes(document, ecuName, path, typeIndex);
         CddModelReader.AttachRoutineParameters(document, typeIndex, routines);
+        var ioIssues = new List<string>();
+        var ioControls = CddModelReader.ReadIoControls(document, typeIndex, ecuName, Path.GetFullPath(path), ioIssues);
         return new DidCatalog(
             Path.GetFileNameWithoutExtension(path),
             ecuName,
@@ -223,7 +225,11 @@ public static class CddCatalogReader
             ParseConnections(document, ecuName, path),
             ParseVariants(document),
             Sessions: CddModelReader.DeriveSessions(services),
-            SecurityLevels: CddModelReader.DeriveSecurityLevels(services));
+            SecurityLevels: CddModelReader.DeriveSecurityLevels(services))
+        {
+            IoControls = ioControls,
+            CapabilityNotes = ioIssues.Distinct(StringComparer.Ordinal).Select(i => "0x2F IO control: " + i).ToArray()
+        };
     }
 
     /// <summary>

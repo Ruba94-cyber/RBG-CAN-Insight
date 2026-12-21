@@ -81,7 +81,7 @@ public static class DiagnosticSymbolicDecoder
                 AddDidRecord(parameters, request, 1, 3, catalogs, ecu, "write");
                 break;
             case 0x2F when request.Length >= 4:
-                AddIoControl(parameters, request, catalogs, ecu);
+                AddIoControl(parameters, request, positive && response.Length > 0 && response[0] == 0x6F ? response : [], catalogs, ecu);
                 break;
             case 0x31 when request.Length >= 4:
                 {
@@ -119,7 +119,7 @@ public static class DiagnosticSymbolicDecoder
         }
     }
 
-    private static void AddIoControl(List<SymbolicParameter> parameters, byte[] request,
+    private static void AddIoControl(List<SymbolicParameter> parameters, byte[] request, byte[] response,
         IReadOnlyList<DidCatalog> catalogs, string ecu)
     {
         var did = (request[1] << 8) | request[2];
@@ -130,6 +130,15 @@ public static class DiagnosticSymbolicDecoder
             0x03 => "shortTermAdjustment", _ => $"controlParameter 0x{control:X2}"
         };
         parameters.Add(new SymbolicParameter($"io:0x{did:X4}", "Control", $"0x{control:X2}", name, "", ""));
+        if (IoControlDecoding.Find(did, catalogs, ecu) is { } io)
+        {
+            foreach (var v in IoControlDecoding.DecodeRequest(io, control, request.AsSpan(4)))
+                parameters.Add(new SymbolicParameter($"io:0x{did:X4}:{v.Role}:{v.Field.Name}", v.Field.DisplayName, v.Raw, v.Physical, v.Field.Unit, v.Meaning));
+            if (response.Length > 4)
+                foreach (var v in IoControlDecoding.DecodeResponse(io, response.AsSpan(4)))
+                    parameters.Add(new SymbolicParameter($"io:0x{did:X4}:{v.Role}:{v.Field.Name}", v.Field.DisplayName, v.Raw, v.Physical, v.Field.Unit, v.Meaning));
+            return;
+        }
         if (control == 0x03 && request.Length > 4)
             AddDidRecord(parameters, [.. request[..3], .. request[4..]], 1, 3, catalogs, ecu, "io");
     }

@@ -67,6 +67,8 @@ public sealed class CddBuilder
     private sealed record ParamRoutineSpec(int Id, string Name, IReadOnlyList<CddField> In, IReadOnlyList<CddField> Out);
     private sealed record DtcRecordSpec(int Code, string Name, string Text, IReadOnlyList<CddField> Snapshot,
         IReadOnlyList<CddField> Extended, string Severity, int? Mask);
+    private sealed record IoSpec(int Id, string Name, IReadOnlyList<CddField> State, IReadOnlyList<CddField> Mask);
+    private readonly List<IoSpec> _ioControls = [];
     private readonly List<RecordSpec> _records = [];
     private readonly List<ParamRoutineSpec> _paramRoutines = [];
     private readonly List<DtcRecordSpec> _dtcRecords = [];
@@ -115,6 +117,14 @@ public sealed class CddBuilder
     public CddBuilder RoutineWithParams(int id, string name, IReadOnlyList<CddField> input, IReadOnlyList<CddField> output)
     {
         _paramRoutines.Add(new ParamRoutineSpec(id, name, input, output));
+        return this;
+    }
+
+    /// <summary>An InputOutputControlByIdentifier (0x2F) DID with controlState (dir="in") and optional
+    /// controlEnableMask (dir="mask") record layouts.</summary>
+    public CddBuilder IoControl(int id, string name, IReadOnlyList<CddField> state, IReadOnlyList<CddField>? mask = null)
+    {
+        _ioControls.Add(new IoSpec(id, name, state, mask ?? []));
         return this;
     }
 
@@ -168,6 +178,8 @@ public sealed class CddBuilder
         // Protocol service templates: RDBI (0x22), RC (0x31) and one per extra service.
         sb.Append("    <PROTOCOLSERVICE id=\"_P22\"><QUAL>RDBI</QUAL><REQ><CONSTCOMP id=\"_c22\" spec=\"sid\" bl=\"8\" v=\"34\"/></REQ></PROTOCOLSERVICE>\n");
         sb.Append("    <PROTOCOLSERVICE id=\"_P31\"><QUAL>RC</QUAL><REQ><CONSTCOMP id=\"_c31\" spec=\"sid\" bl=\"8\" v=\"49\"/></REQ></PROTOCOLSERVICE>\n");
+        sb.Append("    <PROTOCOLSERVICE id=\"_P2F\"><QUAL>IOCBI</QUAL><REQ><CONSTCOMP id=\"_c2F\" spec=\"sid\" bl=\"8\" v=\"47\"/></REQ></PROTOCOLSERVICE>\n");
+        sb.Append("    <DCLSRVTMPL id=\"_D2F\" tmplref=\"_P2F\"><QUAL>Control</QUAL></DCLSRVTMPL>\n");
         sb.Append("    <DCLSRVTMPL id=\"_D22\" tmplref=\"_P22\"><QUAL>Read</QUAL></DCLSRVTMPL>\n");
         sb.Append("    <DCLSRVTMPL id=\"_D31\" tmplref=\"_P31\"><QUAL>Start</QUAL></DCLSRVTMPL>\n");
         for (var i = 0; i < _services.Count; i++)
@@ -201,6 +213,13 @@ public sealed class CddBuilder
             routineIn.Add(EmitObjects(sb, r.In));
             routineOut.Add(EmitObjects(sb, r.Out));
         }
+        var ioState = new List<string>();
+        var ioMask = new List<string>();
+        foreach (var r in _ioControls)
+        {
+            ioState.Add(EmitObjects(sb, r.State));
+            ioMask.Add(EmitObjects(sb, r.Mask));
+        }
         var dtcSnap = new List<string>();
         var dtcExt = new List<string>();
         foreach (var t in _dtcRecords)
@@ -232,6 +251,17 @@ public sealed class CddBuilder
               .Append("<STATICVALUE shstaticref=\"_SH\" v=\"").Append(r.Id.ToString(CultureInfo.InvariantCulture)).Append("\"/>")
               .Append("<SIMPLECOMPCONT dir=\"in\">").Append(routineIn[i]).Append("</SIMPLECOMPCONT>")
               .Append("<SIMPLECOMPCONT dir=\"out\">").Append(routineOut[i]).Append("</SIMPLECOMPCONT></DIAGINST>\n");
+        }
+        for (var i = 0; i < _ioControls.Count; i++)
+        {
+            var r = _ioControls[i];
+            sb.Append("      <DIAGINST id=\"_IO").Append(i).Append("\"><QUAL>").Append(Esc(r.Name)).Append("</QUAL>")
+              .Append("<SERVICE id=\"_IOS").Append(i).Append("\" tmplref=\"_D2F\"><QUAL>Control</QUAL><SHORTCUTQUAL>")
+              .Append(Esc(r.Name)).Append("</SHORTCUTQUAL></SERVICE>")
+              .Append("<STATICVALUE shstaticref=\"_SH\" v=\"").Append(r.Id.ToString(CultureInfo.InvariantCulture)).Append("\"/>")
+              .Append("<SIMPLECOMPCONT dir=\"in\">").Append(ioState[i]).Append("</SIMPLECOMPCONT>");
+            if (ioMask[i].Length > 0) sb.Append("<SIMPLECOMPCONT dir=\"mask\">").Append(ioMask[i]).Append("</SIMPLECOMPCONT>");
+            sb.Append("</DIAGINST>\n");
         }
         for (var i = 0; i < _dids.Count; i++)
         {

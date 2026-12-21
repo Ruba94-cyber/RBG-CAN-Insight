@@ -379,6 +379,7 @@ public static class OdxCatalogReader
         var services = new List<DiagnosticServiceDefinition>();
         var conditions = new List<DiagnosticServiceCondition>();
         var routines = new Dictionary<int, DiagnosticRoutine>();
+        var ioControls = new Dictionary<int, DiagnosticIoControl>();
         foreach (var service in serviceElements)
         {
             var requestRef = Child(service, "REQUEST-REF")?.Attribute("ID-REF")?.Value;
@@ -453,6 +454,10 @@ public static class OdxCatalogReader
                     RequiredSession: Required(DiagnosticConditionKind.Session),
                     RequiredSecurityLevel: Required(DiagnosticConditionKind.Security)));
             }
+
+            if (sidValue == 0x2F && fixedIdentifier is { } ioDid and <= 0xFFFF &&
+                ReadIoControl(service, request, (int)ioDid, shortName, ecuName, path, elementsById, shortNameIndex) is { } io)
+                ioControls.TryAdd(io.Did, io);
 
             // 0x22 parameters live in positive responses; 0x2E engineering
             // definitions generally live in the request payload. Both
@@ -548,7 +553,42 @@ public static class OdxCatalogReader
             services,
             connections,
             variants,
-            conditions);
+            conditions)
+        { IoControls = ioControls.Values.OrderBy(i => i.Did).ToArray() };
+    }
+
+    /// <summary>0x2F layout of one ODX service: request data PARAMs after the control parameter byte (byte 3) are the
+    /// controlState, a PARAM whose SEMANTIC contains "MASK" is the controlEnableMask; when the request declares no
+    /// state the positive response's data PARAMs give the (controlStatus) layout.</summary>
+    private static DiagnosticIoControl? ReadIoControl(
+        XElement service, XElement request, int did, string name, string ecu, string path,
+        IReadOnlyDictionary<string, XElement> elementsById, IReadOnlyDictionary<string, XElement?> shortNameIndex)
+    {
+        static bool IsMask(XElement p) => ((string?)p.Attribute("SEMANTIC"))?.Contains("MASK", StringComparison.OrdinalIgnoreCase) == true;
+        IReadOnlyList<DiagnosticFieldDefinition> Build(IEnumerable<XElement> parameters, int minOrigin)
+        {
+            var list = parameters.ToArray();
+            var positions = list.Select(p => TryParseInt(ChildValue(p, "BYTE-POSITION"))).Where(p => p is >= 0).Select(p => p!.Value).ToArray();
+            var origin = positions.Length > 0 && positions.Min() >= minOrigin ? minOrigin : 0;
+            return list.Select(p => BuildField(p, origin, elementsById, shortNameIndex)).Where(f => f is not null)
+                .Select(f => f!).OrderBy(f => f.BitOffset).ToArray();
+        }
+        var dataParams = request.Descendants().Where(e => e.Name.LocalName == "PARAM" && TryParseUnsigned(ChildValue(e, "CODED-VALUE")) is null).ToArray();
+        // Request header is SID + DID + controlParameter (4 bytes); a data PARAM is positioned at byte >= 4 when absolute.
+        var state = Build(dataParams.Where(p => !IsMask(p)), 4);
+        var mask = Build(dataParams.Where(IsMask), 4);
+        if (state.Count == 0)
+        {
+            foreach (var responseRef in service.Descendants().Where(e => e.Name.LocalName == "POS-RESPONSE-REF"))
+            {
+                var id = (string?)responseRef.Attribute("ID-REF");
+                if (id is null || !elementsById.TryGetValue(id, out var response)) continue;
+                state = Build(response.Descendants().Where(e => e.Name.LocalName == "PARAM" && IsResponseDataParameter(e) &&
+                    TryParseUnsigned(ChildValue(e, "CODED-VALUE")) is null && !IsMask(e)), 4);
+                if (state.Count > 0) break;
+            }
+        }
+        return new DiagnosticIoControl(did, name, ecu, Path.GetFullPath(path), state, mask);
     }
 
     /// <summary>ISO 22901 pre-condition states of a service: PRE-CONDITION-STATE-REF → STATE inside a

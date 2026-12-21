@@ -68,6 +68,34 @@ internal static class CddModelReader
         return routines;
     }
 
+    /// <summary>InputOutputControlByIdentifier (0x2F) layouts: a DIAGINST with an id (STATICVALUE) whose SERVICE
+    /// resolves structurally to SID 0x2F. Containers dir="in" give controlState (also the controlStatus layout),
+    /// dir="mask" the controlEnableMask; dir="out" is used for the state only when no "in" container exists. Record
+    /// offsets start at bit 0 of their own record (header = SID + DID + controlParameter = 32 bits).</summary>
+    public static IReadOnlyList<DiagnosticIoControl> ReadIoControls(
+        XDocument document, IReadOnlyDictionary<string, XElement> byId, string ecu, string sourceFile, List<string> issues)
+    {
+        var result = new Dictionary<int, DiagnosticIoControl>();
+        foreach (var instance in document.Descendants().Where(e => e.Name.LocalName == "DIAGINST"))
+        {
+            var value = instance.Elements().FirstOrDefault(e => e.Name.LocalName == "STATICVALUE");
+            var id = value is null ? null : CddCatalogReader.LongAttr(value, "v");
+            if (id is not (>= 0 and <= 0xFFFF)) continue;
+            var isIo = instance.Elements().Where(e => e.Name.LocalName == "SERVICE").Any(service =>
+                CddServiceStructureReader.Resolve(service, byId) is { ServiceId: 0x2F });
+            if (!isIo) continue;
+            var containers = instance.Elements().Where(e => e.Name.LocalName == "SIMPLECOMPCONT").ToArray();
+            var inContainers = containers.Where(c => Direction(c) == Dir.In).ToArray();
+            var state = CddRecordReader.Read(inContainers.Length > 0 ? inContainers : containers.Where(c => Direction(c) == Dir.Out), byId, 32);
+            var mask = CddRecordReader.Read(containers.Where(c => Direction(c) == Dir.Mask), byId, 32);
+            issues.AddRange(state.Issues);
+            issues.AddRange(mask.Issues);
+            var name = instance.Elements().FirstOrDefault(e => e.Name.LocalName == "QUAL")?.Value.Trim() ?? string.Empty;
+            result.TryAdd((int)id.Value, new DiagnosticIoControl((int)id.Value, name, ecu, sourceFile, state.Fields, mask.Fields));
+        }
+        return result.Values.OrderBy(i => i.Did).ToArray();
+    }
+
     private static readonly string[] SnapshotNames = ["SNAPSHOT", "SNAPSHOTREC", "FREEZEFRAME"];
     private static readonly string[] ExtendedNames = ["EXTDATA", "EXTENDEDDATA", "EXTDATAREC"];
     private static readonly string[] RecordNumberAttributes = ["rn", "recno", "recnum", "recordnumber", "number", "no"];
@@ -163,13 +191,14 @@ internal static class CddModelReader
         }).ToArray();
     }
 
-    private enum Dir { Unspecified, In, Out }
+    private enum Dir { Unspecified, In, Out, Mask }
 
     private static Dir Direction(XElement container) =>
         ((string?)container.Attribute("dir"))?.Trim().ToLowerInvariant() switch
         {
             "in" or "req" or "request" => Dir.In,
             "out" or "res" or "response" => Dir.Out,
+            "mask" or "enablemask" => Dir.Mask,
             _ => Dir.Unspecified
         };
 }
