@@ -38,6 +38,18 @@ public static class TrcImporter
                 continue;
             }
 
+            // Status rows (ER error frame, EC error counters, ST bus status): recognised by layout, otherwise counted.
+            if (TryReadStatusRow(line, columns, out var statusType, out var errorFrame, out var counters))
+            {
+                if (errorFrame is { } errorRow)
+                    yield return errorRow with { Sequence = ++sequence };
+                else if (counters is { } counterRow)
+                    diagnostics?.RecordLogged(counterRow);
+                else
+                    diagnostics?.RecordSkippedStatusRow(statusType);
+                continue;
+            }
+
             CanFrame? parsed;
             // Only the standard PEAK layout (offset + length columns) is parsed by column;
             // any other header keeps the tolerant heuristic parser.
@@ -136,6 +148,62 @@ public static class TrcImporter
         return new CanFrame(Math.Max(bus, 0), id, data,
             checked((long)Math.Round(milliseconds * 1_000_000d)), flags,
             declaredDataLength: isRemote ? (byte)length : null);
+    }
+
+    /// <summary>
+    /// Recognises PCAN-View status rows by their type column (ER, EC, ST). The exact column layout of these rows is NOT
+    /// verified against the PEAK specification (it cannot be checked offline); only the following conservative shape is
+    /// accepted, anything else is returned as an unrecognised status row so the importer counts it ("skipped N status
+    /// rows") instead of dropping it silently:
+    /// <list type="bullet">
+    /// <item>ER: message number, time offset [ms] and (when a bus column is declared) bus number parse; the remaining
+    /// columns are ignored. Result: an error frame (channel = bus, no identifier, no payload).</item>
+    /// <item>EC: as ER plus the last two tokens are non-negative integers, read as transmit and receive error counter in
+    /// that order (assumption, labelled in the state text). Result: a controller status record.</item>
+    /// <item>ST: always counted as skipped (bus status text is not interpreted).</item>
+    /// </list>
+    /// Returns false for ordinary data rows and comments.
+    /// </summary>
+    public static bool TryReadStatusRow(string line, string[]? columns, out string type, out CanFrame? errorFrame,
+        out LoggedControllerStatus? counters)
+    {
+        type = "";
+        errorFrame = null;
+        counters = null;
+        var tokens = line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        var columnMode = columns is not null && columns.Contains("T");
+        var typeIndex = columnMode ? Array.IndexOf(columns!, "T") : 2;
+        if (tokens.Length <= typeIndex || typeIndex < 0) return false;
+        var candidate = tokens[typeIndex];
+        if (candidate is not ("ER" or "EC" or "ST")) return false;
+        type = candidate;
+        if (candidate == "ST") return true;
+
+        // Message number and time offset must be where the declared (or classic) layout puts them.
+        var numberIndex = columnMode ? Array.IndexOf(columns!, "N") : 0;
+        var offsetIndex = columnMode ? Array.IndexOf(columns!, "O") : 1;
+        if (numberIndex < 0 || offsetIndex < 0 || numberIndex >= tokens.Length || offsetIndex >= tokens.Length) return true;
+        if (!long.TryParse(tokens[numberIndex].TrimEnd(')'), NumberStyles.Integer, CultureInfo.InvariantCulture, out _) ||
+            !double.TryParse(tokens[offsetIndex], NumberStyles.Float, CultureInfo.InvariantCulture, out var milliseconds) ||
+            double.IsNaN(milliseconds) || double.IsInfinity(milliseconds) || milliseconds < 0 || milliseconds > 1e13)
+            return true;
+        var bus = 0;
+        var busIndex = columnMode ? Array.IndexOf(columns!, "B") : -1;
+        if (busIndex >= 0 && (busIndex >= tokens.Length ||
+                              !int.TryParse(tokens[busIndex], NumberStyles.Integer, CultureInfo.InvariantCulture, out bus) || bus < 0))
+            return true;
+        var timestamp = checked((long)Math.Round(milliseconds * 1_000_000d));
+        if (candidate == "ER")
+        {
+            errorFrame = new CanFrame(bus, 0, [], timestamp, CanFrameFlags.Error);
+            return true;
+        }
+        if (tokens.Length >= 2 &&
+            int.TryParse(tokens[^2], NumberStyles.None, CultureInfo.InvariantCulture, out var tx) &&
+            int.TryParse(tokens[^1], NumberStyles.None, CultureInfo.InvariantCulture, out var rx) &&
+            tokens.Length - 2 > typeIndex)
+            counters = new LoggedControllerStatus(timestamp, bus, "TRC error counters (Tx, Rx order assumed)", tx, rx);
+        return true;
     }
 
     private static int DlcToLength(int dlc) => dlc switch
