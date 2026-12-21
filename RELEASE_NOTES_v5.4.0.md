@@ -22,6 +22,12 @@ Usability, diagnostics and logger-integration release. Draft: the version number
 - **Next steps** suggests the conformance report, DTC stories and the events timeline when the trace has something to show.
 - **Export for AI**: masked VINs use a bullet character, so the Markdown table no longer shows escaped asterisks.
 
+## Catalog-driven UDS interpretation
+
+- A loaded **CDD, ODX/PDX or DTC table** now drives the reading of UDS everywhere, with a source tag on every item (`CDD`, `ODX`, `DTC table`, `ISO`): the Conversations detail, the Trace UDS column, event and conformance details, DTC stories, ECU identity, security and state lanes, **Export for AI**, the **HTML/PDF report** and the CLI tables. It shows service, DID and routine names, scaled values with units, DTC texts, the per-service negative-response meaning, session and security-level names and possible ECU jobs. Redaction also hides decoded identification values.
+- **Open demo** now also loads a synthetic `demo.cdd` that matches the demo capture's diagnostic traffic.
+- DTC snapshot and extended-data records are decoded with the layout declared for their record number.
+
 ## Plot and trace
 
 - **Event strip** above the signals plot: diagnostic requests and responses, negative responses, DTCs, bus error frames, traffic gaps and bookmarks, grouped when close together, with type filters and click-to-navigate.

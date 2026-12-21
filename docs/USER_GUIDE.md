@@ -26,7 +26,7 @@ applicable Store and developer terms; consult the terms of the version used.
 
 The first time the app starts it shows a short **Welcome** window with three choices:
 
-- **Open demo** loads a small synthetic recording (`demo.asc`) and its DBC (`demo.dbc`) that ship with the app. Everything in them is invented. The demo contains several periodic messages with units and value tables (engine, vehicle and body signals), gear changes you can follow in the Trace "Latest per ID" ghost rows, a diagnostic session with a positive answer, a multi-frame VIN read, a stored fault code, two negative responses and a 29-bit addressed request, a J1939 DM1 fault message, a few bus error frames and a bus silence of about one and a half seconds.
+- **Open demo** loads a small synthetic recording (`demo.asc`), its DBC (`demo.dbc`) and a matching diagnostic description (`demo.cdd`) that ship with the app. The CDD names the DIDs, the routine, the DTC and the sessions the demo's diagnostic conversations use, so the diagnostic views show catalog names right away. Everything in them is invented. The demo contains several periodic messages with units and value tables (engine, vehicle and body signals), gear changes you can follow in the Trace "Latest per ID" ghost rows, a diagnostic session with a positive answer, a multi-frame VIN read, a stored fault code, two negative responses and a 29-bit addressed request, a J1939 DM1 fault message, a few bus error frames and a bus silence of about one and a half seconds.
 - **Open my file...** opens the normal file dialog.
 - **Skip** closes the window.
 
@@ -464,6 +464,20 @@ An advanced view (turn on **Show advanced views**) that gathers what the trace a
 - **ECU identity**: one card per ECU (VIN, part and software numbers, calibration identifiers...) built from the recorded identification reads. **Mask VINs** is on by default.
 - **Flash, security and state**: transfer sessions (blocks, throughput, outcome), the SecurityAccess timeline and the ECU state lanes (session and security level over time). Seeds and keys are never shown; only their lengths and the outcome are listed.
 - **Conformance**: UDS, ISO-TP and declared-versus-observed findings in one grid grouped by rule, with a severity filter, a source filter, a search box and a catalog selector (it lists the catalogs you already loaded). The detail text shows the caveat of the rule and the first frames involved. **Export CSV...** saves the filtered list.
+
+#### Catalog-driven interpretation (CDD / ODX / DTC tables)
+
+When a CDD, ODX/PDX or DTC table is loaded, every UDS surface reads it through one facade and shows the result with a **source tag** (`[source: CDD]`, `[source: ODX]`, `[source: DTC table]`, or `[source: ISO]` when the text comes from ISO 14229 itself; nothing is guessed when no source explains a value):
+
+- **Conversations**: the detail strip gains a `Catalog:` line with the service name, DID and routine names, scaled values with units (a single-DID read is decoded; structured ODX records are walked field by field), DTC texts, the meaning of a negative response code for that very service (the ISO name always stays next to a catalog text), session and security-level names, and "possible ECU job" when the observed services equal the declared sequence of an ODX job (observed evidence only). The search box also matches catalog text.
+- **Trace, UDS column**: DID, routine, session, security-level and reset names, and negative response meanings, with the same tags.
+- **Events and Conformance**: an event or finding whose frames belong to a diagnostic conversation shows that conversation's catalog reading (`Catalog:` line of the detail text; searchable).
+- **DTC stories**: a *Description* column and a `Catalog:` line with the DTC text of the loaded catalog.
+- **ECU identity**: a DID that a loaded catalog defines is shown with the catalog name instead of the standard name.
+- **Flash, security and state**: security attempts show the level name; session and security lanes show the catalog name next to the state.
+- **Export for AI**, the **HTML/PDF report** and the **CLI tables** (`conversations`, `events`, `dtc-story`, `conformance`, `identity`, and `report faults --catalog`) add the same readings, tagged. With redaction on, the decoded value of an identification DID (VIN, serial numbers) is replaced by `[redacted]`. Without a catalog nothing changes: no extra column or section appears.
+
+If two loaded catalogs give different names for the same item, none is chosen: the item stays unnamed rather than depending on load order. A DTC snapshot or extended-data record is decoded with the layout declared for its record number.
 
 **Event settings...** (top right of the workspace) edits the thresholds the event detectors use: bus-error bursts, error-passive and bus-off levels, network management frames, the power-state silence, and signal level rules (name, signal key, threshold, direction, hysteresis, minimum duration, severity). Invalid values are listed in red and keep **Apply** disabled. Applying re-runs the event detection on the loaded trace and marks the project as changed.
 
