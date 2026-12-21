@@ -48,6 +48,19 @@ public sealed record DtcStoryRow(DtcStory Story)
     public int FirstFrameIndex => Story.Steps.SelectMany(s => s.FrameIndices).Where(i => i >= 0).DefaultIfEmpty(-1).Min();
     public string Summary => Story.Summary;
 
+    /// <summary>1-based drive cycle in which the code was first reported (see <see cref="DriveCycleSegmenter"/>);
+    /// 0 when unknown or no cycle model was supplied.</summary>
+    public int CycleNumber { get; init; }
+    /// <summary>Cycles observed in this trace after the last report of the code; -1 when no cycle model was supplied.</summary>
+    public int CyclesSinceLastReport { get; init; } = -1;
+    /// <summary>Of those, the cycles in which the engine was seen running.</summary>
+    public int WarmUpCyclesSinceLastReport { get; init; } = -1;
+    public string CycleText => CycleNumber > 0 ? "cycle " + CycleNumber.ToString(CultureInfo.InvariantCulture) : "";
+
+    /// <summary>Observed cycle counts only; a trace cannot show how many cycles a code needs to age out.</summary>
+    public string AgingHint => CyclesSinceLastReport < 0 ? "" : string.Create(CultureInfo.InvariantCulture,
+        $"{CyclesSinceLastReport} later drive cycle(s) in this trace, {WarmUpCyclesSinceLastReport} with the engine running (observed only)");
+
     /// <summary>The lifecycle step by step: time, what happened and the frames that prove it.</summary>
     public string DetailText
     {
@@ -64,6 +77,19 @@ public sealed record DtcStoryRow(DtcStory Story)
     public static IReadOnlyList<DtcStoryRow> Build(IEnumerable<DtcStory> stories) =>
         stories.Select(s => new DtcStoryRow(s)).OrderBy(r => r.Story.FirstSeenNanoseconds).ThenBy(r => r.Ecu, StringComparer.Ordinal)
             .ThenBy(r => r.Code, StringComparer.Ordinal).ToArray();
+
+    /// <summary>As <see cref="Build"/>, with the drive cycle of each story and the observed cycle counts after it.</summary>
+    public static IReadOnlyList<DtcStoryRow> Build(IEnumerable<DtcStory> stories, DriveCycleModel? cycles)
+    {
+        var rows = Build(stories);
+        if (cycles is null || cycles.Cycles.Count == 0) return rows;
+        return rows.Select(r => r with
+        {
+            CycleNumber = cycles.CycleNumberAt(r.FirstFrameIndex),
+            CyclesSinceLastReport = cycles.CyclesAfter(r.Story.LastSeenNanoseconds),
+            WarmUpCyclesSinceLastReport = cycles.CyclesAfter(r.Story.LastSeenNanoseconds, engineRanOnly: true)
+        }).ToArray();
+    }
 
     public static string SummaryText(IReadOnlyList<DtcStoryRow> rows) => rows.Count == 0
         ? "No DTC reports were found in this trace."

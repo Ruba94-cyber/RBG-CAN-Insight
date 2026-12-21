@@ -42,6 +42,13 @@ public static class VehicleEventSlots
     // CDD / ODX.
     public const string SpecConformance = "C4.spec-conformance";
 
+    // Roadmap 2, vehicle events (batch C1). The slots below are listed with the vehicle events in run order.
+    public const string CycleTiming = "T1.cycle-timing";
+    public const string SignalPlausibility = "T4.signal-plausibility";
+    public const string E2e = "T2.e2e";
+    public const string Gateway = "T3.gateway";
+    public const string DriveCycle = "T5.drive-cycle";
+
     private static readonly VehicleEventCategory[] DtcOnly = [VehicleEventCategory.Dtc];
 
     /// <summary>Every slot in run order.</summary>
@@ -57,7 +64,13 @@ public static class VehicleEventSlots
         new(BusError, 100, "Bus errors, error-passive and bus-off", "B1 (V1)", [VehicleEventCategory.BusState]),
         new(NetworkManagement, 110, "Network management states", "B1 (V2)", [VehicleEventCategory.NetworkManagement]),
         new(PowerState, 120, "Wake, sleep and ignition state", "B1 (V3)", [VehicleEventCategory.PowerState]),
+        new(DriveCycle, 125, "Drive cycles (ignition, engine run, bus activity)", "R2-15", [VehicleEventCategory.PowerState]),
         new(SignalRule, 130, "Signal threshold rules", "B1 (V4)", [VehicleEventCategory.SignalRule]),
+        new(CycleTiming, 140, "Cycle-time, timeout and message-loss events", "R2-12", [VehicleEventCategory.BusState]),
+        new(SignalPlausibility, 150, "Signal plausibility (stuck, frozen, range, rate of change)", "R2-16",
+            [VehicleEventCategory.SignalRule]),
+        new(E2e, 160, "E2E protection failures (CRC, counter, data ID, timeout)", "R2-13", [VehicleEventCategory.Conformance]),
+        new(Gateway, 170, "Gateway routing latency and loss", "R2-14", [VehicleEventCategory.BusState]),
         new(J1939Lifecycle, 200, "J1939 DM lifecycle", "B2 (V5)", DtcOnly),
         new(DtcStory, 210, "DTC story across protocols", "B2 (V6)", DtcOnly),
 

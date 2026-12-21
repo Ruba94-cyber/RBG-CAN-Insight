@@ -1,6 +1,12 @@
 namespace RbgCanInsight.Analysis.E2E;
 
-public enum E2eProfile { P01, P02, P05 }
+/// <summary>AUTOSAR E2E profiles (PRS_E2EProtocol). P04, P06, P07 and P11 were added after P01/P02/P05, so their
+/// numeric values come last and stored values of the older profiles stay valid.</summary>
+public enum E2eProfile { P01, P02, P05, P04, P06, P07, P11 }
+
+/// <summary>Profile 11 data-ID inclusion: both bytes of the 16-bit ID feed the CRC, or only the low byte (the high
+/// nibble of the ID travels in the upper half of the counter byte).</summary>
+public enum E2eP11DataIdMode { Both, Nibble }
 
 /// <summary>Profile 1 data-ID inclusion in the CRC (16-bit data ID).</summary>
 public enum E2eP1DataIdMode
@@ -25,8 +31,12 @@ public enum E2eStatus
     OkSomeLost,
     /// <summary>Frame is shorter than the configured payload length (offline-only state).</summary>
     WrongLength,
-    /// <summary>P1 counter value 15 is invalid (offline-only state).</summary>
-    InvalidCounter
+    /// <summary>P1/P11 counter value 15 is invalid (offline-only state).</summary>
+    InvalidCounter,
+    /// <summary>The data ID carried in the header (P04, P07) or its nibble (P11) differs from the configured one.</summary>
+    WrongDataId,
+    /// <summary>The length carried in the header (P04, P06, P07) differs from the configured payload length.</summary>
+    WrongHeaderLength
 }
 
 /// <summary>A recorded frame as seen by the E2E checker (independent of the trace model).</summary>
@@ -54,6 +64,16 @@ public sealed record E2eConfig
     public double? CycleTimeSeconds { get; init; }
     /// <summary>Gap larger than cycle * factor counts as a timeout (AUTOSAR NONEWDATA equivalent).</summary>
     public double TimeoutFactor { get; init; } = 2.0;
+    /// <summary>Profiles 4 and 7 carry a 32-bit data ID; when set it replaces <see cref="DataId"/> for them.</summary>
+    public uint? DataId32 { get; init; }
+    /// <summary>Profile 11 data-ID mode.</summary>
+    public E2eP11DataIdMode P11DataIdMode { get; init; } = E2eP11DataIdMode.Both;
+    /// <summary>Profiles 4, 6 and 7: first byte of the E2E header inside the payload (their fixed header layout
+    /// replaces <see cref="CrcBitOffset"/> and <see cref="CounterBitOffset"/>).</summary>
+    public int HeaderByteOffset { get; init; }
+
+    /// <summary>The data ID of the profile (32-bit for P04/P07).</summary>
+    public uint EffectiveDataId => DataId32 ?? DataId;
 
     /// <summary>Default layout: CRC byte 0, counter low nibble of byte 1.</summary>
     public static E2eConfig P01(int channel, uint id, bool extended, ushort dataId, int length = 8) => new()
@@ -75,12 +95,50 @@ public sealed record E2eConfig
         Channel = channel, Id = id, Extended = extended, Profile = E2eProfile.P05, DataId = dataId,
         CrcBitOffset = 0, CounterBitOffset = 16, PayloadLength = length
     };
+
+    /// <summary>Profile 4: 12-byte header (length, 16-bit counter, 32-bit data ID, CRC-32P4), big endian.</summary>
+    public static E2eConfig P04(int channel, uint id, bool extended, uint dataId, int length = 16, int headerByteOffset = 0) => new()
+    {
+        Channel = channel, Id = id, Extended = extended, Profile = E2eProfile.P04, DataId32 = dataId,
+        PayloadLength = length, HeaderByteOffset = headerByteOffset
+    };
+
+    /// <summary>Profile 6: 5-byte header (CRC-16, length, 8-bit counter), big endian; the 16-bit data ID is not transmitted.</summary>
+    public static E2eConfig P06(int channel, uint id, bool extended, ushort dataId, int length = 8, int headerByteOffset = 0) => new()
+    {
+        Channel = channel, Id = id, Extended = extended, Profile = E2eProfile.P06, DataId = dataId,
+        PayloadLength = length, HeaderByteOffset = headerByteOffset
+    };
+
+    /// <summary>Profile 7: 20-byte header (CRC-64, length, 32-bit counter, 32-bit data ID), big endian.</summary>
+    public static E2eConfig P07(int channel, uint id, bool extended, uint dataId, int length = 24, int headerByteOffset = 0) => new()
+    {
+        Channel = channel, Id = id, Extended = extended, Profile = E2eProfile.P07, DataId32 = dataId,
+        PayloadLength = length, HeaderByteOffset = headerByteOffset
+    };
+
+    /// <summary>Default layout: CRC byte 0, 4-bit counter in the low nibble of byte 1.</summary>
+    public static E2eConfig P11(int channel, uint id, bool extended, ushort dataId, E2eP11DataIdMode mode = E2eP11DataIdMode.Both,
+        int length = 8) => new()
+    {
+        Channel = channel, Id = id, Extended = extended, Profile = E2eProfile.P11, DataId = dataId, P11DataIdMode = mode,
+        CrcBitOffset = 0, CounterBitOffset = 8, PayloadLength = length
+    };
+
+    public bool IsWideProfile => Profile is E2eProfile.P04 or E2eProfile.P06 or E2eProfile.P07;
 }
 
 /// <param name="TimeoutBefore">True when the gap to the previous frame of this stream exceeded the timeout.</param>
 public sealed record E2eFrameResult(
     int FrameIndex, double TimestampSeconds, E2eStatus Status, int LostFrames,
-    int Counter, uint ReceivedCrc, uint ExpectedCrc, bool TimeoutBefore, double? GapSeconds);
+    int Counter, uint ReceivedCrc, uint ExpectedCrc, bool TimeoutBefore, double? GapSeconds)
+{
+    /// <summary>Full-width counter (P07 has 32 bits; <see cref="Counter"/> is clamped to int).</summary>
+    public long CounterWide { get; init; } = Counter;
+    /// <summary>Full-width CRCs (P07 has 64 bits; <see cref="ReceivedCrc"/> holds the low 32 bits).</summary>
+    public ulong ReceivedCrcWide { get; init; } = ReceivedCrc;
+    public ulong ExpectedCrcWide { get; init; } = ExpectedCrc;
+}
 
 /// <param name="LongestOkRun">Longest run of consecutive frames with status Ok (any other status ends a run).</param>
 public sealed record E2eSummary(

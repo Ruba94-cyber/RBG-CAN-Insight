@@ -30,6 +30,16 @@ public sealed record VehicleEventSettings
     public IReadOnlyList<SignalRuleDefinition> SignalRules { get; init; } = [];
     public IReadOnlyList<SignalLevelRule> LevelRules { get; init; } = [];
     public IReadOnlyList<SignalSequenceDefinition> SignalSequences { get; init; } = [];
+    /// <summary>Cycle-time / timeout detector options (R2-12).</summary>
+    public CycleTimingSettings CycleTiming { get; init; } = new();
+    /// <summary>E2E check configuration (R2-13).</summary>
+    public E2eEventSettings E2e { get; init; } = new();
+    /// <summary>Gateway routes and limits (R2-14).</summary>
+    public GatewayEventSettings Gateway { get; init; } = new();
+    /// <summary>Ignition / engine signals and thresholds of the drive-cycle segmentation (R2-15).</summary>
+    public DriveCycleSettings DriveCycle { get; init; } = new();
+    /// <summary>Signal plausibility checks (R2-16).</summary>
+    public PlausibilitySettings Plausibility { get; init; } = new();
 }
 
 /// <summary>Builds the <see cref="VehicleEventServices"/> bag for a trace session from the user settings and the loaded
@@ -66,6 +76,24 @@ public static class VehicleEventServicesComposer
         {
             services = services.With(new SignalRuleEventInputs(timelines, settings.SignalRules,
                 settings.LevelRules, settings.SignalSequences));
+        }
+
+        services = services.With(settings.CycleTiming is { IsValid: true } ? settings.CycleTiming : new CycleTimingSettings());
+
+        services = services.With(settings.E2e is { IsValid: true } ? settings.E2e : new E2eEventSettings());
+
+        services = services.With(settings.Gateway is { IsValid: true } ? settings.Gateway : new GatewayEventSettings());
+
+        services = services.With(settings.Plausibility is { IsValid: true } ? settings.Plausibility : new PlausibilitySettings());
+
+        var cycleSettings = settings.DriveCycle is { IsValid: true } ? settings.DriveCycle : new DriveCycleSettings();
+        services = services.With(cycleSettings);
+        if (cycleSettings.IgnitionSignalKeys.Count > 0 || cycleSettings.EngineSignalKeys.Count > 0)
+        {
+            IReadOnlyList<SignalTimeline> Resolve(IReadOnlyList<string> wanted) => wanted.Count == 0 ? [] :
+                timelines.Where(t => wanted.Contains(t.Key, StringComparer.Ordinal)).DistinctBy(t => t.Key)
+                    .OrderBy(t => t.Key, StringComparer.Ordinal).ToArray();
+            services = services.With(new DriveCycleInputs(Resolve(cycleSettings.IgnitionSignalKeys), Resolve(cycleSettings.EngineSignalKeys)));
         }
 
         if (catalogs.Count > 0) services = services.With(new SpecConformanceCatalogs(catalogs));
