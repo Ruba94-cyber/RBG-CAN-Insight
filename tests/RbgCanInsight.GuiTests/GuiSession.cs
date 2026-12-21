@@ -283,7 +283,29 @@ internal sealed class GuiSession : IDisposable
         catch (Exception) { /* not scrollable, element gone or peer re-created: the caller's wait retries */ }
     }
 
-    public void Navigate(string id) => Visible(id).Press();
+    public void Navigate(string id)
+    {
+        var button = Visible(id);
+        button.Press();
+        if (IsSelected(button)) return;
+        // A late automatic view switch or a click before the navigation was ready can lose the click: retry once.
+        Thread.Sleep(500);
+        button = Visible(id);
+        if (!IsSelected(button)) button.Press();
+        Until(() => IsSelected(Visible(id)) ? id : null, $"navigation {id} selected");
+    }
+
+    private static bool IsSelected(AutomationElement element)
+    {
+        try
+        {
+            var p = element.Patterns;
+            if (p.SelectionItem.IsSupported) return p.SelectionItem.Pattern.IsSelected.Value;
+            if (p.Toggle.IsSupported) return p.Toggle.Pattern.ToggleState.Value == ToggleState.On;
+        }
+        catch (Exception) { }
+        return true;
+    }
     public void Click(string id) => Visible(id).Press();
     public void ShowInvestigationAdvanced()
     {

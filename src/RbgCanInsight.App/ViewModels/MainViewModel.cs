@@ -2178,6 +2178,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             "The navigation now shows the essential views. Advanced views (Data Studio, UDS Analysis, matrices, statistics, mapping) are one click away.",
             "Show advanced views", () => ShowAdvancedViews = true);
 
+    private readonly AutoNavigationGuard _autoNavigation = new();
+
     public int SelectedNavIndex
     {
         get => _selectedNavIndex;
@@ -2190,6 +2192,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 NavAvailabilityVersion++;
             if (SetProperty(ref _selectedNavIndex, value))
             {
+                _autoNavigation.NoteNavigation();
                 // Opening another page drops an old failure/prompt that no longer applies to it.
                 ClearStaleStatus(TimeSpan.FromSeconds(2));
                 if (value == 3 && Signals.PlotWindowEndNanoseconds >= 0)
@@ -2644,6 +2647,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public async Task OpenDemoAsync()
     {
         ClearStaleStatus();
+        var navToken = _autoNavigation.Begin();
         var demo = DemoLocator.Find();
         if (demo is null)
         {
@@ -2657,7 +2661,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         // The synthetic CDD names the DIDs, routine, DTC and sessions the demo's UDS conversations use.
         if (demo.CddPath is not null)
             await Mapping.LoadCatalogsAsync([demo.CddPath]);
-        SelectedNavIndex = NavigationProfile.TraceIndex;
+        // Only jump to Trace if nobody navigated while the demo was loading.
+        if (_autoNavigation.CanSwitch(navToken))
+            SelectedNavIndex = NavigationProfile.TraceIndex;
     }
 
     public AsyncCommand OpenTraceCommand => _openTraceCommand ??= new AsyncCommand(async () =>
