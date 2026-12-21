@@ -58,7 +58,11 @@ public sealed class ParserFuzz2Tests : IDisposable
             var rng = new Random(unchecked(seedBase * 100_003 + i));
             var seed = seeds[rng.Next(seeds.Count)];
             var input = ParserFuzzTests.Mutate(seed.Data, rng, seed.Kind);
-            var path = Path.Combine(_dir, $"{parser}-{i}{seed.Extension}");
+            // One folder per iteration: some importers (e.g. Vector configuration) read sibling files in the
+            // same directory, so a shared folder lets parallel iterations open each other's files.
+            var iterDir = Path.Combine(_dir, $"{parser}-{i}");
+            Directory.CreateDirectory(iterDir);
+            var path = Path.Combine(iterDir, $"{parser}-{i}{seed.Extension}");
             File.WriteAllBytes(path, input);
             var allocBefore = GC.GetTotalAllocatedBytes(false);
             using var cts = new CancellationTokenSource(ParseTimeout);
@@ -86,7 +90,8 @@ public sealed class ParserFuzz2Tests : IDisposable
                 if (allocated > MaxAllocatedBytes) key = "RUNAWAY ALLOCATION";
             }
             if (key is not null) failures.TryAdd(parser + ": " + key, error?.Message ?? "");
-            File.Delete(path);
+            if (finished)
+                Directory.Delete(iterDir, recursive: true);
         });
         _output.WriteLine($"{parser}: {iterations} iterations in {sw.ElapsedMilliseconds} ms, {failures.Count} failure class(es)");
         Assert.True(failures.IsEmpty, "Fuzz failures:\n" + string.Join("\n", failures.Select(f => $"  {f.Key} - {f.Value}")));
