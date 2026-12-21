@@ -23,6 +23,8 @@ public sealed class ProjectVehicleEventSettings
     public ProjectGatewaySettings? Gateway { get; set; }
     /// <summary>Drive-cycle signals (R2-15); absent in older projects.</summary>
     public ProjectDriveCycleSettings? DriveCycle { get; set; }
+    /// <summary>Signal plausibility options (R2-16); absent in older projects.</summary>
+    public ProjectPlausibilitySettings? Plausibility { get; set; }
     [JsonExtensionData] public SortedDictionary<string, JsonElement>? ExtensionData { get; set; }
 
     public static ProjectVehicleEventSettings FromSettings(VehicleEventSettings settings)
@@ -61,6 +63,7 @@ public sealed class ProjectVehicleEventSettings
         d.E2e = ProjectE2eSettings.From(settings.E2e);
         d.Gateway = ProjectGatewaySettings.From(settings.Gateway);
         d.DriveCycle = ProjectDriveCycleSettings.From(settings.DriveCycle);
+        d.Plausibility = ProjectPlausibilitySettings.From(settings.Plausibility);
         return d;
     }
 
@@ -124,7 +127,8 @@ public sealed class ProjectVehicleEventSettings
             CycleTiming = stored.CycleTiming?.ToSettings() ?? new CycleTimingSettings(),
             E2e = stored.E2e?.ToSettings() ?? new E2eEventSettings(),
             Gateway = stored.Gateway?.ToSettings() ?? new GatewayEventSettings(),
-            DriveCycle = stored.DriveCycle?.ToSettings() ?? new DriveCycleSettings()
+            DriveCycle = stored.DriveCycle?.ToSettings() ?? new DriveCycleSettings(),
+            Plausibility = stored.Plausibility?.ToSettings() ?? new PlausibilitySettings()
         };
     }
 
@@ -371,5 +375,60 @@ public sealed class ProjectDriveCycleSettings
         {
             IgnitionSignalKeys = candidate.IgnitionSignalKeys, EngineSignalKeys = candidate.EngineSignalKeys
         };
+    }
+}
+
+/// <summary>Stored plausibility options; invalid values fall back to the defaults (the include/exclude lists are kept).</summary>
+public sealed class ProjectPlausibilitySettings
+{
+    public bool Enabled { get; set; } = true;
+    public bool CheckDbcRange { get; set; } = true;
+    public bool CheckValueTable { get; set; } = true;
+    public bool CheckJ1939States { get; set; } = true;
+    public bool CheckStuck { get; set; } = true;
+    public bool CheckRateOfChange { get; set; } = true;
+    public bool CheckDropout { get; set; } = true;
+    public bool CheckStaticCounters { get; set; } = true;
+    public long StuckNanoseconds { get; set; } = 10_000_000_000L;
+    public int StuckMinSiblingChanges { get; set; } = 5;
+    public double RateMadFactor { get; set; } = 10;
+    public double RateMinStepFraction { get; set; } = 0.05;
+    public int RateWarmupSamples { get; set; } = 64;
+    public double DropoutMinFraction { get; set; } = 0.10;
+    public int StaticCounterMinFrames { get; set; } = 20;
+    public int MaxEventsPerSignal { get; set; } = 20;
+    public int MaxEventsTotal { get; set; } = 2000;
+    public List<string> IncludeSignals { get; set; } = new();
+    public List<string> ExcludeSignals { get; set; } = new();
+    [JsonExtensionData] public SortedDictionary<string, JsonElement>? ExtensionData { get; set; }
+
+    public static ProjectPlausibilitySettings From(PlausibilitySettings s) => new()
+    {
+        Enabled = s.Enabled, CheckDbcRange = s.CheckDbcRange, CheckValueTable = s.CheckValueTable,
+        CheckJ1939States = s.CheckJ1939States, CheckStuck = s.CheckStuck, CheckRateOfChange = s.CheckRateOfChange,
+        CheckDropout = s.CheckDropout, CheckStaticCounters = s.CheckStaticCounters, StuckNanoseconds = s.StuckNanoseconds,
+        StuckMinSiblingChanges = s.StuckMinSiblingChanges, RateMadFactor = s.RateMadFactor,
+        RateMinStepFraction = s.RateMinStepFraction, RateWarmupSamples = s.RateWarmupSamples,
+        DropoutMinFraction = s.DropoutMinFraction, StaticCounterMinFrames = s.StaticCounterMinFrames,
+        MaxEventsPerSignal = s.MaxEventsPerSignal, MaxEventsTotal = s.MaxEventsTotal,
+        IncludeSignals = s.IncludeSignals.ToList(), ExcludeSignals = s.ExcludeSignals.ToList()
+    };
+
+    public PlausibilitySettings ToSettings()
+    {
+        var include = (IncludeSignals ?? []).Where(x => !string.IsNullOrWhiteSpace(x)).ToList();
+        var exclude = (ExcludeSignals ?? []).Where(x => !string.IsNullOrWhiteSpace(x)).ToList();
+        var candidate = new PlausibilitySettings
+        {
+            Enabled = Enabled, CheckDbcRange = CheckDbcRange, CheckValueTable = CheckValueTable,
+            CheckJ1939States = CheckJ1939States, CheckStuck = CheckStuck, CheckRateOfChange = CheckRateOfChange,
+            CheckDropout = CheckDropout, CheckStaticCounters = CheckStaticCounters, StuckNanoseconds = StuckNanoseconds,
+            StuckMinSiblingChanges = StuckMinSiblingChanges, RateMadFactor = RateMadFactor,
+            RateMinStepFraction = RateMinStepFraction, RateWarmupSamples = RateWarmupSamples,
+            DropoutMinFraction = DropoutMinFraction, StaticCounterMinFrames = StaticCounterMinFrames,
+            MaxEventsPerSignal = MaxEventsPerSignal, MaxEventsTotal = MaxEventsTotal,
+            IncludeSignals = include, ExcludeSignals = exclude
+        };
+        return candidate.IsValid ? candidate : new PlausibilitySettings { IncludeSignals = include, ExcludeSignals = exclude };
     }
 }
