@@ -70,7 +70,7 @@ public static partial class CliCommands
 
     private static async Task<int> ReportDocumentAsync(string kind, string[] rest, TextWriter o, CancellationToken ct)
     {
-        var (pos, opts) = Parse(rest, 2, 2, ["--dbc", "--catalog", "--project", "--redact", "--stamp", "--max-rows", "--title"],
+        var (pos, opts) = Parse(rest, 2, 2, ["--dbc", "--catalog", "--project", "--redact", "--stamp", "--max-rows", "--title", "--j1939-uds-pgns"],
             multi: ["--dbc", "--catalog"], flags: ["--redact"]);
         var maxRows = 200;
         if (opts.TryGetValue("--max-rows", out var mr))
@@ -79,7 +79,7 @@ public static partial class CliCommands
 
         var trace = await LoadTraceAsync(pos[0], opts.GetValueOrDefault("--dbc"), opts.GetValueOrDefault("--catalog"),
             opts.TryGetValue("--project", out var pj) ? pj[0] : null, ct);
-        var data = DiagnosticReportData.Compute(trace.Frames, trace.Catalogs, ComposeServices(trace), ct);
+        var data = ComputeWithJ1939Uds(trace, opts, ct);
 
         var settings = new List<KeyValuePair<string, string>>();
         settings.AddRange(opts.GetValueOrDefault("--dbc")?.Select(p => new KeyValuePair<string, string>("DBC", Path.GetFileName(p))) ?? []);

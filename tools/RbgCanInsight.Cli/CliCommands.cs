@@ -40,7 +40,7 @@ public static partial class CliCommands
           report signal-stats <trace> <dbc> <out.csv> --signal Message.Signal   statistics, histogram, spectrum of one signal
           check-dbc <dbc> [--out report.csv] [--fail-on error|warning|review]   DBC consistency check (DBC-0xx rules); exit 1 when a finding at or above the level exists (default error)
           check-cdd <cdd|odx|pdx> [--out report.csv] [--fail-on error|warning|review]   catalog consistency check (CAT-0xx rules), same exit codes
-          diag-check <trace> --catalog <cdd|odx|pdx> [--catalog ...] [--csv report.csv] [--fail-on error|warning|review]   check the UDS traffic against the CDD/ODX specification (SPC-0xx rules); exit 1 when a finding at or above the level exists (default warning)
+          diag-check <trace> --catalog <cdd|odx|pdx> [--catalog ...] [--csv report.csv] [--fail-on error|warning|review] [--j1939-uds-pgns auto|none|<hex,...>]   check the UDS traffic against the CDD/ODX specification (SPC-0xx rules); exit 1 when a finding at or above the level exists (default warning)
           compare <a> <b> [--out report.csv]         compare two DBCs or two CDD/ODX/PDX descriptions (same kind); exit 1 when they differ
           export-odx <cdd|odx|pdx> <out.odx> [--ecu <name>]   write the catalog as ODX 2.2 and structurally validate it; exit 1 on problems
           import-vector <in> [--out project.rbgproj] [--report summary.json]   non-destructively import Vector snapshot/XVP/sysvar/CFG folder metadata
@@ -48,11 +48,11 @@ public static partial class CliCommands
           report faults <trace> <out.csv> [--catalog <cdd|odx>]...  per-ECU fault memory table with status bits and decoded snapshot / extended data (DTC text and layouts from the catalogs)
           report html|pdf <trace> <out> [--dbc a.dbc ...] [--catalog c.odx ...] [--project p.rbgproj] [--redact] [--stamp <text>] [--max-rows <n>] [--title <text>]
                                                      self-contained diagnostic report (summary, ECU identity, conversations, DTC stories, events, conformance, transfers, security, annotations); --redact masks VIN, serial numbers, paths and authors; no timestamp unless --stamp is given, so repeated runs are byte-identical
-          conversations|events|dtc-story|conformance|identity <trace> <out|-> [--dbc a.dbc ...] [--catalog c.odx ...] [--project p.rbgproj] [--assert "<expr>" ...]
+          conversations|events|dtc-story|conformance|identity <trace> <out|-> [--dbc a.dbc ...] [--catalog c.odx ...] [--project p.rbgproj] [--j1939-uds-pgns auto|none|<hex,...>] [--assert "<expr>" ...]
                                                      decoded diagnostic tables; "-" writes the table to stdout (the summary line then goes to stderr); dtc-story takes --steps,
                                                      conformance takes --fail-on error|warning|review and --xlsx <file.xlsx> (Summary, Findings and Rules sheets; --redact masks VINs and paths), identity takes --redact;
                                                      --assert is a pass/fail check such as "events.count(BusState) == 0 && conversations.problems <= 2" (exit 1 when false)
-          query <trace> "<expr>" [<out|->] [--frames] [--dbc ...] [--catalog ...] [--project p] [--assert "<expr>" ...]
+          query <trace> "<expr>" [<out|->] [--frames] [--dbc ...] [--catalog ...] [--project p] [--j1939-uds-pgns auto|none|<hex,...>] [--assert "<expr>" ...]
                                                      diagnostic query, e.g. "svc=22 did=F190|F18C", "nrc=31|78 OR dur>50ms", "dtc=P0420 -ecu=0x7E1", "text~\"vin\"";
                                                      terms: svc sub did rid nrc dtc ecu kind dur t cert proto text; catalog names work (did=EngineSpeed); prints the matching
                                                      conversations (or with --frames the frame numbers); exit 2 with position and suggestions when the query is invalid

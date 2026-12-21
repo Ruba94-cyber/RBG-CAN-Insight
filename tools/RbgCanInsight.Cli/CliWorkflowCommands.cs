@@ -15,10 +15,32 @@ public static partial class CliCommands
 {
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
+    /// <summary>Resolves <c>--j1939-uds-pgns</c>: absent or <c>auto</c> uses the Probable candidates found in the trace,
+    /// <c>none</c> turns J1939 UDS off, otherwise a list of hexadecimal PGNs the analyst confirmed.</summary>
+    internal static IReadOnlyList<uint> ResolveJ1939UdsPgns(IReadOnlyList<RbgCanInsight.Domain.CanFrame> frames, Dictionary<string, List<string>> opts)
+    {
+        var value = opts.TryGetValue("--j1939-uds-pgns", out var v) ? v[0].Trim() : "auto";
+        if (value.Equals("none", StringComparison.OrdinalIgnoreCase)) return [];
+        if (value.Equals("auto", StringComparison.OrdinalIgnoreCase) || value.Length == 0)
+            return J1939UdsRecognizer.Analyze(frames).EffectivePgns;
+        var (pgns, errors) = J1939UdsPgnList.Parse(value);
+        if (errors.Count > 0) throw new UsageException("--j1939-uds-pgns: " + errors[0]);
+        return pgns;
+    }
+
+    private static DiagnosticReportData ComputeWithJ1939Uds(LoadedTrace trace, Dictionary<string, List<string>> opts, CancellationToken ct)
+    {
+        var data = DiagnosticReportData.Compute(trace.Frames, trace.Catalogs, ComposeServices(trace), ct);
+        var pgns = ResolveJ1939UdsPgns(trace.Frames, opts);
+        if (pgns.Count == 0) return data;
+        var extra = J1939UdsDiagnostics.Analyze(trace.Frames, pgns, trace.Catalogs, null, ct);
+        return extra.Count == 0 ? data : data with { Conversations = J1939UdsDiagnostics.Merge(data.Conversations, extra) };
+    }
+
     private static async Task<int> WorkflowAsync(string command, string[] rest, TextWriter o, CancellationToken ct)
     {
         var (pos, opts) = Parse(rest, 2, 2,
-            ["--dbc", "--catalog", "--project", "--assert", "--steps", "--fail-on", "--redact", "--xlsx"],
+            ["--dbc", "--catalog", "--project", "--assert", "--steps", "--fail-on", "--redact", "--xlsx", "--j1939-uds-pgns"],
             multi: ["--dbc", "--catalog", "--assert"], flags: ["--steps", "--redact"]);
         if (command != "dtc-story" && opts.ContainsKey("--steps")) throw new UsageException("--steps only applies to 'dtc-story'.");
         if (command != "conformance" && opts.ContainsKey("--fail-on")) throw new UsageException("--fail-on only applies to 'conformance'.");
@@ -29,7 +51,7 @@ public static partial class CliCommands
 
         var trace = await LoadTraceAsync(pos[0], opts.GetValueOrDefault("--dbc"), opts.GetValueOrDefault("--catalog"),
             opts.TryGetValue("--project", out var pj) ? pj[0] : null, ct);
-        var data = DiagnosticReportData.Compute(trace.Frames, trace.Catalogs, ComposeServices(trace), ct);
+        var data = ComputeWithJ1939Uds(trace, opts, ct);
 
         ReportTable table = command switch
         {
@@ -66,7 +88,7 @@ public static partial class CliCommands
 
     private static async Task<int> QueryAsync(string[] rest, TextWriter o, CancellationToken ct)
     {
-        var (pos, opts) = Parse(rest, 2, 3, ["--dbc", "--catalog", "--project", "--assert", "--frames"],
+        var (pos, opts) = Parse(rest, 2, 3, ["--dbc", "--catalog", "--project", "--assert", "--frames", "--j1939-uds-pgns"],
             multi: ["--dbc", "--catalog", "--assert"], flags: ["--frames"]);
         var assertions = ParseAssertions(opts);
         var trace = await LoadTraceAsync(pos[0], opts.GetValueOrDefault("--dbc"), opts.GetValueOrDefault("--catalog"),
@@ -80,7 +102,7 @@ public static partial class CliCommands
             throw new UsageException($"query: {e.Message} (position {e.Position + 1}, \"{pos[1]}\")" +
                 (e.Suggestions.Count > 0 ? " Try: " + string.Join(", ", e.Suggestions) : ""));
         }
-        var data = DiagnosticReportData.Compute(trace.Frames, trace.Catalogs, ComposeServices(trace), ct);
+        var data = ComputeWithJ1939Uds(trace, opts, ct);
         var rows = DiagnosticConversationRows.Build(data.Conversations);
         var matches = parsed.Query!.Filter(rows, ct);
         ReportTable table;

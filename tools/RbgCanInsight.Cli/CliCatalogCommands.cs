@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using RbgCanInsight.Analysis;
 using RbgCanInsight.Dbc;
 using RbgCanInsight.DiagData;
 using RbgCanInsight.Diagnostics;
@@ -60,13 +61,21 @@ public static partial class CliCommands
 
     private static async Task<int> DiagCheckAsync(string[] a, TextWriter o, CancellationToken ct)
     {
-        var (pos, opts) = Parse(a, 1, 1, ["--catalog", "--csv", "--fail-on"], multi: ["--catalog"]);
+        var (pos, opts) = Parse(a, 1, 1, ["--catalog", "--csv", "--fail-on", "--j1939-uds-pgns"], multi: ["--catalog"]);
         var failOn = opts.ContainsKey("--fail-on") ? ParseFailOn(opts) : 1; // specification findings are warnings: fail on them by default
         if (!opts.TryGetValue("--catalog", out var catalogPaths))
             throw new UsageException("diag-check needs at least one --catalog <cdd|odx|pdx>.");
         var catalogs = catalogPaths.SelectMany(LoadCatalogs).ToArray();
         var frames = await LoadAsync(pos[0], ct);
         var transactions = UdsTransactionAnalyzer.Analyze(frames, catalogs, null, ct);
+        var j1939Pgns = ResolveJ1939UdsPgns(frames, opts);
+        if (j1939Pgns.Count > 0)
+        {
+            var messages = J1939UdsAdapter.ToIsoTpMessages(J1939TransportAnalyzer.Reassemble(frames, null), j1939Pgns);
+            if (messages.Count > 0)
+                transactions = transactions.Concat(UdsTransactionAnalyzer.AnalyzeMessages(messages, catalogs, ct))
+                    .OrderBy(t => t.StartTimestampNanoseconds).ToArray();
+        }
         var report = SpecConformanceChecker.Check(transactions, catalogs, ct);
         if (opts.TryGetValue("--csv", out var csvPath))
             await File.WriteAllTextAsync(csvPath[0], report.ToCsv(), new UTF8Encoding(true), ct);
