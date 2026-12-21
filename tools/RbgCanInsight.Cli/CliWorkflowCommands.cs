@@ -51,6 +51,52 @@ public static partial class CliCommands
         return Math.Max(code, await EvaluateAssertionsAsync(assertions, new TraceMetrics(trace.Frames.Count, data, table.Rows.Count), o));
     }
 
+    private static async Task<int> QueryAsync(string[] rest, TextWriter o, CancellationToken ct)
+    {
+        var (pos, opts) = Parse(rest, 2, 3, ["--dbc", "--catalog", "--project", "--assert", "--frames"],
+            multi: ["--dbc", "--catalog", "--assert"], flags: ["--frames"]);
+        var assertions = ParseAssertions(opts);
+        var trace = await LoadTraceAsync(pos[0], opts.GetValueOrDefault("--dbc"), opts.GetValueOrDefault("--catalog"),
+            opts.TryGetValue("--project", out var pj) ? pj[0] : null, ct);
+        var origin = trace.Frames.Count > 0 ? trace.Frames.Min(f => f.TimestampNanoseconds) : 0;
+        var parsed = RbgCanInsight.Analysis.Query.DiagnosticQuery.Parse(pos[1],
+            new RbgCanInsight.Analysis.Query.DiagnosticQueryOptions { OriginNanoseconds = origin, Catalogs = trace.Catalogs });
+        if (!parsed.IsValid)
+        {
+            var e = parsed.Errors[0];
+            throw new UsageException($"query: {e.Message} (position {e.Position + 1}, \"{pos[1]}\")" +
+                (e.Suggestions.Count > 0 ? " Try: " + string.Join(", ", e.Suggestions) : ""));
+        }
+        var data = DiagnosticReportData.Compute(trace.Frames, trace.Catalogs, ComposeServices(trace), ct);
+        var rows = DiagnosticConversationRows.Build(data.Conversations);
+        var matches = parsed.Query!.Filter(rows, ct);
+        ReportTable table;
+        if (opts.ContainsKey("--frames"))
+        {
+            table = new ReportTable("Frame", "Time [s]", "Channel", "ID", "Conversation");
+            var owner = new Dictionary<int, int>();
+            foreach (var m in matches)
+                foreach (var f in m.Conversation.FrameIndices) owner.TryAdd(f, m.Sequence);
+            foreach (var (index, seq) in owner.OrderBy(k => k.Key))
+            {
+                if (index < 0 || index >= trace.Frames.Count) continue;
+                var f = trace.Frames[index];
+                table.Add(index + 1, T(f.TimestampNanoseconds), f.Channel, "0x" + f.Identifier.ToString("X", Inv), seq);
+            }
+        }
+        else
+        {
+            table = new ReportTable("Seq", "Time [s]", "Protocol", "ECU", "Service", "Subject", "Request", "Response", "NRC", "Timing", "Outcome", "Certainty", "Frame");
+            foreach (var r in matches)
+                table.Add(r.Sequence, r.TimeText, r.ProtocolText, r.Ecu, r.Service, r.Subject, r.RequestText, r.ResponseText, r.NrcText, r.TimingText,
+                    r.OutcomeText, r.Confidence, FrameNo(r.FirstFrameIndex));
+        }
+        var outPath = pos.Count > 2 ? pos[2] : "-";
+        await WriteTableAsync(outPath, table, ct);
+        await o.WriteLineAsync($"query: {matches.Count} of {rows.Count} conversation(s) match; {table.Rows.Count} rows written to {(outPath == "-" ? "stdout" : Path.GetFileName(outPath))}.");
+        return await EvaluateAssertionsAsync(assertions, new TraceMetrics(trace.Frames.Count, data, table.Rows.Count), o);
+    }
+
     internal static List<AssertionExpression> ParseAssertions(Dictionary<string, List<string>> opts)
     {
         var list = new List<AssertionExpression>();

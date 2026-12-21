@@ -52,6 +52,10 @@ public static partial class CliCommands
                                                      decoded diagnostic tables; "-" writes the table to stdout (the summary line then goes to stderr); dtc-story takes --steps,
                                                      conformance takes --fail-on error|warning|review, identity takes --redact;
                                                      --assert is a pass/fail check such as "events.count(BusState) == 0 && conversations.problems <= 2" (exit 1 when false)
+          query <trace> "<expr>" [<out|->] [--frames] [--dbc ...] [--catalog ...] [--project p] [--assert "<expr>" ...]
+                                                     diagnostic query, e.g. "svc=22 did=F190|F18C", "nrc=31|78 OR dur>50ms", "dtc=P0420 -ecu=0x7E1", "text~\"vin\"";
+                                                     terms: svc sub did rid nrc dtc ecu kind dur t cert proto text; catalog names work (did=EngineSpeed); prints the matching
+                                                     conversations (or with --frames the frame numbers); exit 2 with position and suggestions when the query is invalid
           batch <script.rbgbatch.json> [--var name=value ...] [--summary <out.json|->] [--continue-on-error]
                                                      run the steps of a JSON script ({"vars":{..},"steps":[{"command":"report","args":["busload","${trace}","out.csv","--kbps","500"]}]});
                                                      ${name} substitution, stop on the first failing step unless continueOnError, "parallel":true steps run together up to --threads
@@ -97,6 +101,7 @@ public static partial class CliCommands
                 case "dtc-story":
                 case "conformance":
                 case "identity": code = await WorkflowAsync(args[0], rest, stdout, ct); break;
+                case "query": code = await QueryAsync(rest, stdout, ct); break;
                 case "batch": code = await BatchAsync(rest, stdout, ct); break;
                 default: throw new UsageException($"Unknown command '{args[0]}'.");
             }

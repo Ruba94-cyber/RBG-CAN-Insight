@@ -99,11 +99,21 @@ public sealed class CatalogFileRef : ProjectFileRef
     [JsonPropertyOrder(10)] public string Kind { get; set; } = "";
 }
 
+public static class SavedFilterKinds
+{
+    public const string Frame = "Frame";
+    public const string Diagnostic = "Diagnostic";
+}
+
 public sealed class SavedFilter
 {
     public string Name { get; set; } = "";
     public string? SearchText { get; set; }
     public string? FilterExpression { get; set; }
+    /// <summary>Which language <see cref="SearchText"/> / <see cref="FilterExpression"/> is written in: null or
+    /// "Frame" (the Trace filter, all projects written before this field existed) or "Diagnostic" (see
+    /// <see cref="SavedFilterKinds"/>). Unknown values are preserved.</summary>
+    public string? Kind { get; set; }
     [JsonExtensionData] public SortedDictionary<string, JsonElement>? ExtensionData { get; set; }
 }
 
