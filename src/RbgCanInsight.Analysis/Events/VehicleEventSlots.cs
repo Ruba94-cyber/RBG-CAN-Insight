@@ -47,6 +47,7 @@ public static class VehicleEventSlots
     public const string SignalPlausibility = "T4.signal-plausibility";
     public const string E2e = "T2.e2e";
     public const string Gateway = "T3.gateway";
+    public const string DriveCycle = "T5.drive-cycle";
 
     private static readonly VehicleEventCategory[] DtcOnly = [VehicleEventCategory.Dtc];
 
@@ -63,6 +64,7 @@ public static class VehicleEventSlots
         new(BusError, 100, "Bus errors, error-passive and bus-off", "B1 (V1)", [VehicleEventCategory.BusState]),
         new(NetworkManagement, 110, "Network management states", "B1 (V2)", [VehicleEventCategory.NetworkManagement]),
         new(PowerState, 120, "Wake, sleep and ignition state", "B1 (V3)", [VehicleEventCategory.PowerState]),
+        new(DriveCycle, 125, "Drive cycles (ignition, engine run, bus activity)", "R2-15", [VehicleEventCategory.PowerState]),
         new(SignalRule, 130, "Signal threshold rules", "B1 (V4)", [VehicleEventCategory.SignalRule]),
         new(CycleTiming, 140, "Cycle-time, timeout and message-loss events", "R2-12", [VehicleEventCategory.BusState]),
         new(SignalPlausibility, 150, "Signal plausibility (stuck, frozen, range, rate of change)", "R2-16",

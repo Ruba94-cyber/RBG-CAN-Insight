@@ -23,6 +23,12 @@ public sealed class DtcStoryDetector : IVehicleEventDetector
         if (observations.Count == 0) return [];
 
         var report = DtcLifecycleBuilder.Build(observations, cancellationToken);
+        // "Drive cycle N" is only added when the user confirmed ignition or engine signals; bus-silence cycles stay out
+        // of the DTC wording so existing event text does not change.
+        var cycles = context.Services.Has<DriveCycleInputs>()
+            ? DriveCycleSegmenter.Build(context.Frames, context.Conversations, context.Services.Get<DriveCycleSettings>(),
+                context.Services.Get<DriveCycleInputs>(), cancellationToken)
+            : null;
         var events = new List<VehicleEvent>();
         foreach (var story in report.Stories)
         {
@@ -41,7 +47,8 @@ public sealed class DtcStoryDetector : IVehicleEventDetector
                 var evidence = step.FrameIndices.Where(i => i >= 0 && i < context.Frames.Count)
                     .Distinct().Take(MaxEvidenceFrames).ToArray();
                 if (evidence.Length == 0) continue;
-                var text = $"DTC {story.CodeText} on {story.Ecu}: {Describe(step)}";
+                var cycle = cycles is null ? 0 : cycles.CycleNumberAt(evidence[0]);
+                var text = $"DTC {story.CodeText} on {story.Ecu}: {Describe(step)}" + (cycle > 0 ? $" (drive cycle {cycle})" : "");
                 events.Add(new VehicleEvent(step.TimestampNanoseconds, kind, VehicleEventCategory.Dtc, severity, text,
                     evidence, story.Ecu));
             }

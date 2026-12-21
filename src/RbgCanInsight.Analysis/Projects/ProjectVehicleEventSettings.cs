@@ -21,6 +21,8 @@ public sealed class ProjectVehicleEventSettings
     public ProjectE2eSettings? E2e { get; set; }
     /// <summary>Gateway routes (R2-14); absent in older projects.</summary>
     public ProjectGatewaySettings? Gateway { get; set; }
+    /// <summary>Drive-cycle signals (R2-15); absent in older projects.</summary>
+    public ProjectDriveCycleSettings? DriveCycle { get; set; }
     [JsonExtensionData] public SortedDictionary<string, JsonElement>? ExtensionData { get; set; }
 
     public static ProjectVehicleEventSettings FromSettings(VehicleEventSettings settings)
@@ -58,6 +60,7 @@ public sealed class ProjectVehicleEventSettings
         d.CycleTiming = ProjectCycleTimingSettings.From(settings.CycleTiming);
         d.E2e = ProjectE2eSettings.From(settings.E2e);
         d.Gateway = ProjectGatewaySettings.From(settings.Gateway);
+        d.DriveCycle = ProjectDriveCycleSettings.From(settings.DriveCycle);
         return d;
     }
 
@@ -120,7 +123,8 @@ public sealed class ProjectVehicleEventSettings
             NetworkManagement = nm, PowerState = power, PowerStateSignalKeys = keys, SignalRules = rules, LevelRules = levels,
             CycleTiming = stored.CycleTiming?.ToSettings() ?? new CycleTimingSettings(),
             E2e = stored.E2e?.ToSettings() ?? new E2eEventSettings(),
-            Gateway = stored.Gateway?.ToSettings() ?? new GatewayEventSettings()
+            Gateway = stored.Gateway?.ToSettings() ?? new GatewayEventSettings(),
+            DriveCycle = stored.DriveCycle?.ToSettings() ?? new DriveCycleSettings()
         };
     }
 
@@ -333,4 +337,39 @@ public sealed class ProjectGatewayRoute
     public bool Inferred { get; set; }
     public List<int>? ComparedBytes { get; set; }
     [JsonExtensionData] public SortedDictionary<string, JsonElement>? ExtensionData { get; set; }
+}
+
+/// <summary>Stored drive-cycle options; invalid values fall back to the defaults.</summary>
+public sealed class ProjectDriveCycleSettings
+{
+    public List<string> IgnitionSignalKeys { get; set; } = new();
+    public double IgnitionOnMinimum { get; set; } = 1;
+    public List<string> EngineSignalKeys { get; set; } = new();
+    public double EngineRunningThreshold { get; set; } = 300;
+    public long EngineMinOffNanoseconds { get; set; } = 2_000_000_000L;
+    public long BusSilenceNanoseconds { get; set; } = 5_000_000_000L;
+    [JsonExtensionData] public SortedDictionary<string, JsonElement>? ExtensionData { get; set; }
+
+    public static ProjectDriveCycleSettings From(DriveCycleSettings s) => new()
+    {
+        IgnitionSignalKeys = s.IgnitionSignalKeys.ToList(), IgnitionOnMinimum = s.IgnitionOnMinimum,
+        EngineSignalKeys = s.EngineSignalKeys.ToList(), EngineRunningThreshold = s.EngineRunningThreshold,
+        EngineMinOffNanoseconds = s.EngineMinOffNanoseconds, BusSilenceNanoseconds = s.BusSilenceNanoseconds
+    };
+
+    public DriveCycleSettings ToSettings()
+    {
+        var candidate = new DriveCycleSettings
+        {
+            IgnitionSignalKeys = (IgnitionSignalKeys ?? []).Where(k => !string.IsNullOrWhiteSpace(k)).ToList(),
+            IgnitionOnMinimum = IgnitionOnMinimum,
+            EngineSignalKeys = (EngineSignalKeys ?? []).Where(k => !string.IsNullOrWhiteSpace(k)).ToList(),
+            EngineRunningThreshold = EngineRunningThreshold, EngineMinOffNanoseconds = EngineMinOffNanoseconds,
+            BusSilenceNanoseconds = BusSilenceNanoseconds
+        };
+        return candidate.IsValid ? candidate : new DriveCycleSettings
+        {
+            IgnitionSignalKeys = candidate.IgnitionSignalKeys, EngineSignalKeys = candidate.EngineSignalKeys
+        };
+    }
 }
