@@ -2388,7 +2388,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 return "No trace loaded";
             }
 
-            var duration = (_frames[^1].TimestampNanoseconds - _frames[0].TimestampNanoseconds) / 1_000_000_000d;
+            // A DoIP-only capture has no CAN frames, so there is no CAN time span to report.
+            var duration = _frames.Count == 0 ? 0d : (_frames[^1].TimestampNanoseconds - _frames[0].TimestampNanoseconds) / 1_000_000_000d;
             // ImportHealth is an immutable snapshot calculated during ingestion.
             // Do not re-enumerate 10M frames every time a status/summary binding
             // repaints on the WPF UI thread.
