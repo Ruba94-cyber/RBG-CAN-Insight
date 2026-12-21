@@ -7,6 +7,15 @@ public sealed record J1939PgnInfo(uint Pgn, string Acronym, string Name, bool Is
 /// user data). PGNs not listed are simply unknown: the catalog never guesses a name.</summary>
 public static class J1939Catalog
 {
+    // Single source of truth for the memory-access and readiness PGNs decoded by J1939MemoryAccessDecoders and
+    // J1939ReadinessDecoders (SAE J1939-73 PGN assignments; the decoders reference these constants, not copies).
+    public const uint Dm14Pgn = 55552;
+    public const uint Dm15Pgn = 55296;
+    public const uint Dm16Pgn = 55040;
+    public const uint Dm24Pgn = 64950;
+    public const uint Dm25Pgn = 64951;
+    public const uint Dm26Pgn = 64952;
+
     private static readonly Dictionary<uint, J1939PgnInfo> Known = Build();
 
     public static IReadOnlyCollection<J1939PgnInfo> All => Known.Values;
@@ -60,17 +69,17 @@ public static class J1939Catalog
         Add(65235, "DM11", "Diagnostic Data Clear/Reset for Active DTCs");
         Add(65236, "DM12", "Emissions Related Active DTCs");
         Add(57088, "DM13", "Stop Start Broadcast");
-        Add(55552, "DM14", "Memory Access Request");
-        Add(55296, "DM15", "Memory Access Response");
-        Add(55040, "DM16", "Binary Data Transfer");
+        Add(Dm14Pgn, "DM14", "Memory Access Request");
+        Add(Dm15Pgn, "DM15", "Memory Access Response");
+        Add(Dm16Pgn, "DM16", "Binary Data Transfer");
         Add(54016, "DM19", "Calibration Information");
         Add(49664, "DM20", "Monitor Performance Ratio");
         Add(49408, "DM21", "Diagnostic Readiness 2");
         Add(49920, "DM22", "Individual Clear/Reset of Active and Previously Active DTC");
         Add(64949, "DM23", "Emission Related Previously Active DTCs");
-        Add(64950, "DM24", "SPN Support");
-        Add(64951, "DM25", "Expanded Freeze Frame");
-        Add(64952, "DM26", "Diagnostic Readiness 3");
+        Add(Dm24Pgn, "DM24", "SPN Support");
+        Add(Dm25Pgn, "DM25", "Expanded Freeze Frame");
+        Add(Dm26Pgn, "DM26", "Diagnostic Readiness 3");
         Add(64898, "DM27", "All Pending DTCs");
         Add(64965, "ECUID", "ECU Identification Information");
         Add(65242, "SOFT", "Software Identification");
