@@ -24,7 +24,7 @@ public sealed class J1939DmLifecycleDetector : IVehicleEventDetector
         var events = new List<VehicleEvent>(result.Events.Count);
         foreach (var e in result.Events)
         {
-            var evidence = e.FrameIndices.Where(i => i >= 0 && i < frames.Count).Distinct().ToArray();
+            var evidence = VehicleEventEvidence.ValidFrameIndices(e.FrameIndices, frames.Count);
             if (evidence.Length == 0) continue;
             var (kind, severity) = Map(e);
             events.Add(new VehicleEvent(e.TimestampNanoseconds, kind, VehicleEventCategory.Dtc, severity,

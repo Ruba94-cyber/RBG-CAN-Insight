@@ -58,3 +58,14 @@ public sealed class VehicleEventContext
     public long GapThresholdNanoseconds { get; }
     public VehicleEventServices Services { get; }
 }
+
+/// <summary>Evidence-index helper shared by the detectors: keeps only indices that address a real frame
+/// (<c>0 &lt;= i &lt; frameCount</c>), drops duplicates in first-seen order and optionally caps the count.</summary>
+public static class VehicleEventEvidence
+{
+    public static int[] ValidFrameIndices(IEnumerable<int> indices, int frameCount, int max = int.MaxValue)
+    {
+        ArgumentNullException.ThrowIfNull(indices);
+        return indices.Where(i => i >= 0 && i < frameCount).Distinct().Take(max).ToArray();
+    }
+}

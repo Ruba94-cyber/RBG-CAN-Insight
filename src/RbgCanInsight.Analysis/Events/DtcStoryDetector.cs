@@ -44,8 +44,7 @@ public sealed class DtcStoryDetector : IVehicleEventDetector
                     _ => (null, VehicleEventSeverity.Info)
                 };
                 if (kind is null) continue;
-                var evidence = step.FrameIndices.Where(i => i >= 0 && i < context.Frames.Count)
-                    .Distinct().Take(MaxEvidenceFrames).ToArray();
+                var evidence = VehicleEventEvidence.ValidFrameIndices(step.FrameIndices, context.Frames.Count, MaxEvidenceFrames);
                 if (evidence.Length == 0) continue;
                 var cycle = cycles is null ? 0 : cycles.CycleNumberAt(evidence[0]);
                 var text = $"DTC {story.CodeText} on {story.Ecu}: {Describe(step)}" + (cycle > 0 ? $" (drive cycle {cycle})" : "");

@@ -33,5 +33,5 @@ internal static class UdsEventInputs
     };
 
     public static IReadOnlyList<int> Evidence(IReadOnlyList<int> indices, int frameCount, int max = 16) =>
-        indices.Where(i => i >= 0 && i < frameCount).Distinct().Take(max).ToArray();
+        VehicleEventEvidence.ValidFrameIndices(indices, frameCount, max);
 }
