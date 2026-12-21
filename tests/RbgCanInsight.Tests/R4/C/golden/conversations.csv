@@ -1,0 +1,11 @@
+Seq,Time [s],Protocol,ECU,Service,Subject,Request,Response,NRC,Timing,Outcome,Certainty,Frame
+1,0.100000,UDS,ECU 0,ReadDataByIdentifier,DID 0xF190 · VIN,Read DID 0xF190 · VIN,DID 0xF190 · VIN = 53 59 4E 54 48 30 30 30 30 54 45 53 54 31 32 33 34,,8.50 ms,OK,Confirmed,1
+2,0.131200,UDS,ECU 0,ReadDataByIdentifier,DID 0xF191 · EcuHardwareNumber,Read DID 0xF191 · EcuHardwareNumber,Negative response: requestOutOfRange,0x31 requestOutOfRange,8.50 ms,Negative: requestOutOfRange,Confirmed,6
+3,0.160200,UDS,ECU 0,ReadDTCInformation,reportDTCByStatusMask · 1 DTC(s): 0x042000,"reportDTCByStatusMask · status mask 0xFF (testFailed, testFailedThisOperationCycle, pendingDTC, confirmedDTC, testNotCompletedSinceLastClear, testFailedSinceLastClear, testNotCompletedThisOperationCycle, warningIndicatorRequested)",reportDTCByStatusMask: 1 DTC(s) · 0x042000,,8.50 ms,OK,Confirmed,8
+4,0.189200,UDS,ECU 0,SecurityAccess,level 0x01,Request seed level 0x01,Security data AA BB,,8.50 ms,OK,Confirmed,10
+5,0.203200,UDS,ECU 0,SecurityAccess,level 0x02,Send key level 0x02,Negative response: invalidKey,0x35 invalidKey,8.50 ms,Negative: invalidKey,Confirmed,12
+6,0.232200,UDS,ECU 0,RequestDownload,address 0x00001000,dataFormat 0x00 · address 0x00001000 · size 256 byte(s),maxNumberOfBlockLength 256 byte(s) (incl. SID and block counter),,9.00 ms,OK,Confirmed,14
+7,0.247400,UDS,ECU 0,TransferData,block 0x01,Transfer block 0x01 · 4 data byte(s),block 0x01 acknowledged,,8.50 ms,OK,Confirmed,18
+8,0.261400,UDS,ECU 0,RequestTransferExit,RequestTransferExit,RequestTransferExit,Transfer exit accepted,,8.50 ms,OK,Confirmed,20
+9,0.290400,UDS,ECU 0,ReadDataByIdentifier,DID 0xF192,Read DID 0xF192,Negative response: requestSequenceError,0x24 requestSequenceError,8.50 ms,Negative: requestSequenceError,Confirmed,22
+10,0.319400,UDS,ECU 1,ReadDataByIdentifier,DID 0xF189 · EcuSoftwareVersion,Read DID 0xF189 · EcuSoftwareVersion,DID 0xF189 · EcuSoftwareVersion = 53 57 2D 31 2E 32 2E 33,,8.50 ms,OK,Confirmed,24

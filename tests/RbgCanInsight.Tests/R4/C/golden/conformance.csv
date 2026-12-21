@@ -1,0 +1,2 @@
+Source,Rule,Title,Severity,ECU,Time [s],Count,Frames,Message
+UDS,CNF-001,NRC not allowed for this service,Warning,ECU 0,0.298900,1,"22, 23",NRC 0x24 (requestSequenceError) is not listed for service 0x22.
