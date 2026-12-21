@@ -69,7 +69,7 @@ public static class E2eProtector
     {
         var index = c.CounterBitOffset / 8;
         if (c.Profile == E2eProfile.P05) p[index] = (byte)counter;
-        else if (c.CounterBitOffset % 8 == 0) p[index] = (byte)((p[index] & 0xF0) | (counter & 0x0F));
-        else p[index] = (byte)((p[index] & 0x0F) | ((counter & 0x0F) << 4));
+        else if (c.CounterBitOffset % 8 == 0) p[index] = (byte)((p[index] & 0xF0) | (int)(counter & 0x0F));
+        else p[index] = (byte)((p[index] & 0x0F) | (int)((counter & 0x0F) << 4));
     }
 }

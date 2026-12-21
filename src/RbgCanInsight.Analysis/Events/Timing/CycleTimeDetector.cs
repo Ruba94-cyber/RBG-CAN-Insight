@@ -61,7 +61,6 @@ public sealed class CycleTimeDetector : IVehicleEventDetector
         public List<long>? Learning;
         public long PreviousTime = long.MinValue;
         public int PreviousIndex = -1;
-        public bool TimedOut;
         public int EarlyRun;
         public int EarlyRunStart = -1;
         public bool EarlyReported;
@@ -100,7 +99,7 @@ public sealed class CycleTimeDetector : IVehicleEventDetector
         foreach (var (key, state) in states.OrderBy(p => p.Key.Channel).ThenBy(p => p.Key.Identifier).ThenBy(p => p.Key.Extended))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (state.NonPeriodic || state.CycleNs <= 0 || state.TimedOut || state.PreviousIndex < 0) continue;
+            if (state.NonPeriodic || state.CycleNs <= 0 || state.PreviousIndex < 0) continue;
             var silence = channelEnd[key.Channel] - state.PreviousTime;
             if (silence < state.TimeoutNs) continue;
             // The last frame of this message is followed by traffic on the channel but never by this message again.

@@ -90,7 +90,7 @@ public sealed class DiagnosticQuery
             errors.Add(new DiagnosticQueryError(0, Math.Min(text.Length, 1), $"The query has more than {MaxTokens} terms.", []));
             return new DiagnosticQueryParseResult(null, errors);
         }
-        var parser = new Parser(tokens, text, new Names(options), options, errors);
+        var parser = new Parser(tokens, new Names(options), options, errors);
         var root = parser.ParseAll();
         if (errors.Count > 0) return new DiagnosticQueryParseResult(null, errors);
         return new DiagnosticQueryParseResult(new DiagnosticQuery(text, root ?? Node.True), []);
@@ -152,7 +152,7 @@ public sealed class DiagnosticQuery
 
     // ------------------------------------------------------------------------------------------ parser
 
-    private sealed class Parser(List<Token> tokens, string text, Names names, DiagnosticQueryOptions options, List<DiagnosticQueryError> errors)
+    private sealed class Parser(List<Token> tokens, Names names, DiagnosticQueryOptions options, List<DiagnosticQueryError> errors)
     {
         private int _i;
         private int _depth;

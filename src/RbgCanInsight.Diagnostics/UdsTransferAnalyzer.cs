@@ -126,7 +126,6 @@ public static class UdsTransferAnalyzer
         public long FirstBlockStart = -1, LastBlockEnd = -1;
         public List<UdsTransferStep> Steps = [];
         public List<int> Frames = [];
-        public (long Time, IReadOnlyList<int> Frames, int Count)? DataStep;
         public int DataCount;
         public long DataFirst, DataLast;
         public List<int> DataFrames = [];

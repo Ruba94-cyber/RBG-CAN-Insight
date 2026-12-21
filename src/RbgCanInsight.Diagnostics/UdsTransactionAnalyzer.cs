@@ -334,7 +334,7 @@ public static class UdsTransactionAnalyzer
     private static DiagnosticTransaction[] GradeRecognition(
         DiagnosticTransaction[] transactions,
         IReadOnlyList<DidCatalog> catalogs,
-        IReadOnlyDictionary<(int Channel, uint Identifier, bool Extended), int> prefixes,
+        IReadOnlyDictionary<(int Channel, uint Identifier, bool Extended), int>? prefixes,
         bool kwp)
     {
         static bool IsPaired(DiagnosticTransaction t) =>

@@ -362,7 +362,7 @@ public static class OdxStructuredDecoder
                 else
                 {
                     var abs = first + i;
-                    value = (value << 1) | (ulong)((data[abs / 8] >> (7 - (int)(abs % 8))) & 1);
+                    value = (value << 1) | (uint)((data[abs / 8] >> (7 - (int)(abs % 8))) & 1);
                 }
             }
             return true;
@@ -556,7 +556,7 @@ public static class OdxStructuredDecoder
                 for (var i = 0; i < bits; i++)
                 {
                     var abs = start + i;
-                    value = (value << 1) | (ulong)((data[abs / 8] >> (7 - (int)(abs % 8))) & 1);
+                    value = (value << 1) | (uint)((data[abs / 8] >> (7 - (int)(abs % 8))) & 1);
                 }
                 AddValue(node, path, start, bits, "0x" + value.ToString("X", CultureInfo.InvariantCulture),
                     value.ToString(CultureInfo.InvariantCulture), value <= 9007199254740991UL ? value : null, string.Empty);
