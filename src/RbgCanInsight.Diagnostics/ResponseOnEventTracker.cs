@@ -9,7 +9,47 @@ public enum RoeSetupState { Configured, Active, Stopped, Cleared }
 public sealed record RoeSetup(
     int Id, string Ecu, byte EventType, string EventTypeName, long SetupTimestampNanoseconds, byte? EventWindowTime,
     int EventTypeRecordBytes, byte? ServiceToRespondTo, RoeSetupState State, long? StartedNanoseconds, long? EndedNanoseconds,
-    int LinkedEvents, IReadOnlyList<int> FrameIndices);
+    int LinkedEvents, IReadOnlyList<int> FrameIndices)
+{
+    /// <summary>How the eventWindowTime byte was classified by <see cref="RoeWindow.Classify"/>.</summary>
+    public RoeWindowKind WindowKind { get; init; }
+    /// <summary>True when a recorded cycle boundary ended the window before the event was stopped or cleared.</summary>
+    public bool WindowExpired { get; init; }
+    /// <summary>Cycle boundary that ended the window (only when decodable and observed), else null.</summary>
+    public long? WindowDeadlineNanoseconds { get; init; }
+    /// <summary>Human text: "infinite", "expired at ...", or why the window was not evaluated.</summary>
+    public string WindowNote { get; init; } = "window not evaluated";
+}
+
+/// <summary>Classification of eventWindowTime. Only values listed in <see cref="RoeWindow"/> carry a meaning; no value is
+/// ever turned into seconds.</summary>
+public enum RoeWindowKind { NotGiven, Infinite, CurrentCycle, CurrentAndNextCycle, Unknown }
+
+/// <summary>eventWindowTime table of ISO 14229-1 (0x02 infinite, 0x03 current cycle, 0x04 current and following cycle).
+/// The values are written from memory of the public standard and are not verified here; every other value is reported as
+/// an unknown unit. Self-tests only check internal consistency.</summary>
+public static class RoeWindow
+{
+    public static RoeWindowKind Classify(byte? window) => window switch
+    {
+        null => RoeWindowKind.NotGiven,
+        0x02 => RoeWindowKind.Infinite,
+        0x03 => RoeWindowKind.CurrentCycle,
+        0x04 => RoeWindowKind.CurrentAndNextCycle,
+        _ => RoeWindowKind.Unknown
+    };
+
+    /// <summary>Number of cycle boundaries after which the window ends, or null when it never ends or is not decodable.</summary>
+    public static int? BoundariesUntilExpiry(RoeWindowKind kind) => kind switch
+    {
+        RoeWindowKind.CurrentCycle => 1,
+        RoeWindowKind.CurrentAndNextCycle => 2,
+        _ => null
+    };
+}
+
+/// <summary>Finding produced by the ROE window evaluation.</summary>
+public sealed record RoeWindowFinding(string RuleId, string Ecu, long TimestampNanoseconds, string Message, IReadOnlyList<int> FrameIndices);
 
 public enum RoeLinkStatus
 {
@@ -26,14 +66,21 @@ public enum RoeLinkStatus
 /// <summary>An unsolicited response (no request in the trace) judged against the recorded ROE setups.</summary>
 public sealed record RoeEvent(
     string Ecu, long TimestampNanoseconds, byte ResponseServiceId, int? SetupId, RoeLinkStatus Status,
-    string Description, IReadOnlyList<int> FrameIndices);
+    string Description, IReadOnlyList<int> FrameIndices)
+{
+    /// <summary>True when the linked setup's eventWindowTime had expired (decodable window, observed boundary) before this response.</summary>
+    public bool AfterWindow { get; init; }
+}
 
-public sealed record RoeReport(IReadOnlyList<RoeSetup> Setups, IReadOnlyList<RoeEvent> Events);
+public sealed record RoeReport(IReadOnlyList<RoeSetup> Setups, IReadOnlyList<RoeEvent> Events)
+{
+    public IReadOnlyList<RoeWindowFinding> WindowFindings { get; init; } = [];
+}
 
 /// <summary>Links ISO 14229-1 0x86 ResponseOnEvent setups to the spontaneous responses that follow them.
 /// A response is attributed only when its service id equals serviceToRespondTo + 0x40 of a recorded setup on the
-/// same ECU (or the setup named no service). eventWindowTime is reported but not evaluated: its time base is
-/// ECU/event specific, so no event is declared expired.</summary>
+/// same ECU (or the setup named no service). eventWindowTime is evaluated only for the values of <see cref="RoeWindow"/> and only when the
+/// caller supplies power/drive-cycle boundaries; otherwise the window is reported as not evaluated.</summary>
 public static class ResponseOnEventTracker
 {
     private static readonly IReadOnlyDictionary<byte, string> EventNames = new Dictionary<byte, string>
@@ -42,9 +89,17 @@ public static class ResponseOnEventTracker
         [0x07] = "onComparisonOfValues"
     };
 
-    public static RoeReport Analyze(IReadOnlyList<DiagnosticTransaction> transactions, CancellationToken cancellationToken = default)
+    public static RoeReport Analyze(IReadOnlyList<DiagnosticTransaction> transactions, CancellationToken cancellationToken = default) =>
+        Analyze(transactions, null, cancellationToken);
+
+    /// <param name="cycleBoundaries">Timestamps (ns) at which a power or drive cycle is known to have ended/started
+    /// (shared by all ECUs). Null or empty means no boundary is available.</param>
+    public static RoeReport Analyze(IReadOnlyList<DiagnosticTransaction> transactions, IReadOnlyList<long>? cycleBoundaries,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(transactions);
+        var boundaries = (cycleBoundaries ?? []).OrderBy(b => b).ToArray();
+        var findings = new List<RoeWindowFinding>();
         var setups = new List<RoeSetup>();
         var events = new List<RoeEvent>();
         var n = 0;
@@ -56,7 +111,7 @@ public static class ResponseOnEventTracker
             {
                 var payload = t.Responses.Count > 0 ? t.Responses[0].Payload : [];
                 if (payload.Length == 0 || payload[0] == 0x7F || payload[0] < 0x40) continue;
-                events.Add(Link(ecu, t, payload[0], setups));
+                events.Add(Link(ecu, t, payload[0], setups, findings));
                 continue;
             }
             if (t.Outcome != DiagnosticOutcome.Positive || t.Request is not { Payload: { Length: >= 2 } req } || req[0] != 0x86)
@@ -70,9 +125,10 @@ public static class ResponseOnEventTracker
                     var window = req.Length > 2 ? req[2] : (byte?)null;
                     var recordLength = type switch { 0x01 => 1, 0x02 => 1, 0x03 => 2, _ => 10 };
                     byte? service = req.Length > 3 + recordLength ? req[3 + recordLength] : null;
-                    setups.Add(new RoeSetup(setups.Count, ecu, type, EventNames[type], time, window,
+                    var setup = new RoeSetup(setups.Count, ecu, type, EventNames[type], time, window,
                         Math.Max(0, Math.Min(recordLength, req.Length - 3)), service, RoeSetupState.Configured, null, null, 0,
-                        t.FrameIndices));
+                        t.FrameIndices);
+                    setups.Add(WithWindow(setup, boundaries));
                     break;
                 }
                 case 0x05:
@@ -90,10 +146,41 @@ public static class ResponseOnEventTracker
                     break;
             }
         }
-        return new RoeReport(setups, events);
+        for (var i = 0; i < setups.Count; i++)
+        {
+            var s = setups[i];
+            // A window that outlived the event (stopped/cleared first) never expired.
+            if (s.WindowDeadlineNanoseconds is { } d && s.EndedNanoseconds is { } e && e < d)
+                setups[i] = s with { WindowDeadlineNanoseconds = null, WindowExpired = false, WindowNote = "event ended before the window" };
+        }
+        return new RoeReport(setups, events) { WindowFindings = findings };
     }
 
-    private static RoeEvent Link(string ecu, DiagnosticTransaction t, byte responseSid, List<RoeSetup> setups)
+    private static RoeSetup WithWindow(RoeSetup s, long[] boundaries)
+    {
+        var kind = RoeWindow.Classify(s.EventWindowTime);
+        s = s with { WindowKind = kind };
+        switch (kind)
+        {
+            case RoeWindowKind.NotGiven: return s with { WindowNote = "window not evaluated (not present)" };
+            case RoeWindowKind.Infinite: return s with { WindowNote = "infinite window, never expires" };
+            case RoeWindowKind.Unknown:
+                return s with { WindowNote = $"window not evaluated (unknown unit 0x{s.EventWindowTime:X2})" };
+        }
+        var need = RoeWindow.BoundariesUntilExpiry(kind)!.Value;
+        var after = boundaries.Where(b => b > s.SetupTimestampNanoseconds).ToArray();
+        if (after.Length < need)
+            return s with { WindowNote = "window not evaluated (no cycle boundary observed after the setup)" };
+        var deadline = after[need - 1];
+        return s with
+        {
+            WindowExpired = true, WindowDeadlineNanoseconds = deadline,
+            WindowNote = string.Create(CultureInfo.InvariantCulture, $"window expired at cycle boundary {deadline / 1e9:0.000###} s")
+        };
+    }
+
+    private static RoeEvent Link(string ecu, DiagnosticTransaction t, byte responseSid, List<RoeSetup> setups,
+        List<RoeWindowFinding> findings)
     {
         var requestSid = (byte)(responseSid - 0x40);
         var time = t.StartTimestampNanoseconds;
@@ -103,6 +190,15 @@ public static class ResponseOnEventTracker
         for (var i = setups.Count - 1; i >= 0; i--)
             if (Matches(setups[i]) && setups[i].State is RoeSetupState.Active or RoeSetupState.Configured)
             { live = setups[i]; break; }
+        if (live is not null && live.WindowDeadlineNanoseconds is { } deadline && time > deadline)
+        {
+            setups[live.Id] = live with { LinkedEvents = live.LinkedEvents + 1 };
+            var message = $"Response 0x{responseSid:X2} after the eventWindowTime of ResponseOnEvent {live.EventTypeName} (setup #{live.Id}) expired.";
+            findings.Add(new RoeWindowFinding("ROE-WINDOW-001", ecu, time, "Response after window: " + message, t.FrameIndices));
+            return new RoeEvent(ecu, time, responseSid, live.Id,
+                live.State == RoeSetupState.Active ? RoeLinkStatus.Linked : RoeLinkStatus.LinkedStartNotObserved, message, t.FrameIndices)
+            { AfterWindow = true };
+        }
         if (live is not null)
         {
             var started = live.State == RoeSetupState.Active;
