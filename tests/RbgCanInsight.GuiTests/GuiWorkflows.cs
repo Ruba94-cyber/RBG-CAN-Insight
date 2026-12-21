@@ -125,6 +125,8 @@ public sealed class GuiWorkflows
         welcome.FindFirstDescendant(cf => cf.ByAutomationId("welcome.openDemo"))!.AsButton().Invoke();
         ui.Until(() => !ui.IsWindowOpen("Welcome") ? "closed" : null, "welcome closed after Open demo");
         ui.AwaitStatus("Trace loaded:");
+        // Open demo ends by switching to the Trace view after the DBC is loaded; wait for it before navigating away.
+        ui.Visible("trace.grid");
         ui.Navigate("nav.dashboard");
         ui.Until(() => ui.Find("dashboard.sourceRow"), "demo trace listed on the Dashboard");
     }

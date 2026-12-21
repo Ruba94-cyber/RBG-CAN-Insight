@@ -22,6 +22,9 @@ public sealed class GuiEventsDiagnosticsTests
     {
         ui.Click("dashboard.openDemo");
         ui.AwaitStatus("Trace loaded:");
+        // Open demo loads the trace, then the DBC, and only then switches to the Trace view. Wait for that final
+        // switch so it cannot override a navigation the test makes next.
+        ui.Visible("trace.grid");
     }
 
     private static void OpenConformanceTrace(GuiSession ui)
