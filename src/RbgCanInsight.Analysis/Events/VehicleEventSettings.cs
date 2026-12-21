@@ -34,6 +34,8 @@ public sealed record VehicleEventSettings
     public CycleTimingSettings CycleTiming { get; init; } = new();
     /// <summary>E2E check configuration (R2-13).</summary>
     public E2eEventSettings E2e { get; init; } = new();
+    /// <summary>Gateway routes and limits (R2-14).</summary>
+    public GatewayEventSettings Gateway { get; init; } = new();
 }
 
 /// <summary>Builds the <see cref="VehicleEventServices"/> bag for a trace session from the user settings and the loaded
@@ -75,6 +77,8 @@ public static class VehicleEventServicesComposer
         services = services.With(settings.CycleTiming is { IsValid: true } ? settings.CycleTiming : new CycleTimingSettings());
 
         services = services.With(settings.E2e is { IsValid: true } ? settings.E2e : new E2eEventSettings());
+
+        services = services.With(settings.Gateway is { IsValid: true } ? settings.Gateway : new GatewayEventSettings());
 
         if (catalogs.Count > 0) services = services.With(new SpecConformanceCatalogs(catalogs));
         return services;

@@ -46,6 +46,7 @@ public static class VehicleEventSlots
     public const string CycleTiming = "T1.cycle-timing";
     public const string SignalPlausibility = "T4.signal-plausibility";
     public const string E2e = "T2.e2e";
+    public const string Gateway = "T3.gateway";
 
     private static readonly VehicleEventCategory[] DtcOnly = [VehicleEventCategory.Dtc];
 
@@ -67,6 +68,7 @@ public static class VehicleEventSlots
         new(SignalPlausibility, 150, "Signal plausibility (stuck, frozen, range, rate of change)", "R2-16",
             [VehicleEventCategory.SignalRule]),
         new(E2e, 160, "E2E protection failures (CRC, counter, data ID, timeout)", "R2-13", [VehicleEventCategory.Conformance]),
+        new(Gateway, 170, "Gateway routing latency and loss", "R2-14", [VehicleEventCategory.BusState]),
         new(J1939Lifecycle, 200, "J1939 DM lifecycle", "B2 (V5)", DtcOnly),
         new(DtcStory, 210, "DTC story across protocols", "B2 (V6)", DtcOnly),
 

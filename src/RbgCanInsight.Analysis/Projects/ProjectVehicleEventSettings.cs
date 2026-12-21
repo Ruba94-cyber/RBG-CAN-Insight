@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using RbgCanInsight.Analysis.E2E;
 using RbgCanInsight.Analysis.Events;
+using RbgCanInsight.Analysis.Gateway;
 
 namespace RbgCanInsight.Analysis.Projects;
 
@@ -18,6 +19,8 @@ public sealed class ProjectVehicleEventSettings
     public ProjectCycleTimingSettings? CycleTiming { get; set; }
     /// <summary>E2E check configuration (R2-13); absent in older projects.</summary>
     public ProjectE2eSettings? E2e { get; set; }
+    /// <summary>Gateway routes (R2-14); absent in older projects.</summary>
+    public ProjectGatewaySettings? Gateway { get; set; }
     [JsonExtensionData] public SortedDictionary<string, JsonElement>? ExtensionData { get; set; }
 
     public static ProjectVehicleEventSettings FromSettings(VehicleEventSettings settings)
@@ -54,6 +57,7 @@ public sealed class ProjectVehicleEventSettings
         }).ToList();
         d.CycleTiming = ProjectCycleTimingSettings.From(settings.CycleTiming);
         d.E2e = ProjectE2eSettings.From(settings.E2e);
+        d.Gateway = ProjectGatewaySettings.From(settings.Gateway);
         return d;
     }
 
@@ -115,7 +119,8 @@ public sealed class ProjectVehicleEventSettings
         {
             NetworkManagement = nm, PowerState = power, PowerStateSignalKeys = keys, SignalRules = rules, LevelRules = levels,
             CycleTiming = stored.CycleTiming?.ToSettings() ?? new CycleTimingSettings(),
-            E2e = stored.E2e?.ToSettings() ?? new E2eEventSettings()
+            E2e = stored.E2e?.ToSettings() ?? new E2eEventSettings(),
+            Gateway = stored.Gateway?.ToSettings() ?? new GatewayEventSettings()
         };
     }
 
@@ -278,5 +283,54 @@ public sealed class ProjectE2eConfig
     public double? CycleTimeSeconds { get; set; }
     public double TimeoutFactor { get; set; } = 2.0;
     public int HeaderByteOffset { get; set; }
+    [JsonExtensionData] public SortedDictionary<string, JsonElement>? ExtensionData { get; set; }
+}
+
+/// <summary>Stored gateway routes and limits. Invalid routes or limits fall back to being dropped / the defaults.</summary>
+public sealed class ProjectGatewaySettings
+{
+    public bool Enabled { get; set; } = true;
+    public double MaxLatencyMilliseconds { get; set; } = 10;
+    public double MatchWindowMilliseconds { get; set; } = 20;
+    public int MaxEventsPerRoute { get; set; } = 100;
+    public List<ProjectGatewayRoute> Routes { get; set; } = new();
+    [JsonExtensionData] public SortedDictionary<string, JsonElement>? ExtensionData { get; set; }
+
+    public static ProjectGatewaySettings From(GatewayEventSettings s) => new()
+    {
+        Enabled = s.Enabled, MaxLatencyMilliseconds = s.MaxLatencyMilliseconds, MatchWindowMilliseconds = s.MatchWindowMilliseconds,
+        MaxEventsPerRoute = s.MaxEventsPerRoute,
+        Routes = s.Routes.Select(r => new ProjectGatewayRoute
+        {
+            Name = r.Name, SourceChannel = r.SourceChannel, SourceId = r.SourceId, SourceExtended = r.SourceExtended,
+            DestinationChannel = r.DestinationChannel, DestinationId = r.DestinationId,
+            DestinationExtended = r.DestinationExtended, Inferred = r.Inferred, ComparedBytes = r.ComparedBytes?.ToList()
+        }).ToList()
+    };
+
+    public GatewayEventSettings ToSettings()
+    {
+        var routes = (Routes ?? []).Select(r => new GatewayRoute(r.SourceChannel, r.SourceId, r.SourceExtended,
+            r.DestinationChannel, r.DestinationId, r.DestinationExtended, r.Name ?? "", r.Inferred, r.ComparedBytes)).Where(r => r.IsValid).ToArray();
+        var candidate = new GatewayEventSettings
+        {
+            Enabled = Enabled, Routes = routes, MaxLatencyMilliseconds = MaxLatencyMilliseconds,
+            MatchWindowMilliseconds = MatchWindowMilliseconds, MaxEventsPerRoute = MaxEventsPerRoute
+        };
+        return candidate.IsValid ? candidate : new GatewayEventSettings { Enabled = Enabled, Routes = routes };
+    }
+}
+
+public sealed class ProjectGatewayRoute
+{
+    public string Name { get; set; } = "";
+    public int SourceChannel { get; set; }
+    public uint SourceId { get; set; }
+    public bool SourceExtended { get; set; }
+    public int DestinationChannel { get; set; }
+    public uint DestinationId { get; set; }
+    public bool DestinationExtended { get; set; }
+    public bool Inferred { get; set; }
+    public List<int>? ComparedBytes { get; set; }
     [JsonExtensionData] public SortedDictionary<string, JsonElement>? ExtensionData { get; set; }
 }
