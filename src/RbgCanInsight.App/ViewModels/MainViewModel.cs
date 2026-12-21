@@ -1020,7 +1020,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         }
         catch (Exception exception)
         {
-            StatusText = "Rebuilding the events failed: " + exception.Message;
+            StatusText = StatusFormat.Failure("Rebuilding the events", exception);
             FileLog.Error("RebuildInsight", exception);
         }
         finally
@@ -3201,7 +3201,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             Trace.RestoreExactMarkers(undo.Markers);
             var identity = undo.WorkspacePaths.ToDictionary(path => path, path => path, StringComparer.OrdinalIgnoreCase);
             Notebook.RestoreFromSession(undo.Pages, undo.ActiveNotebookId, identity);
-            StatusText = $"Restored {undo.RemovedNames.Length} removed {(undo.RemovedNames.Length == 1 ? "file" : "files")} with their plots, watches and markers.";
+            StatusText = $"Restored {StatusFormat.Count(undo.RemovedNames.Length, "removed file", "removed files")} with their plots, watches and markers.";
             Notice.Show(StatusText);
         }
         catch (Exception exception)
@@ -3380,7 +3380,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
-            StatusText = "Source comparison failed: " + ex.Message;
+            StatusText = StatusFormat.Failure("Source comparison", ex);
             return null;
         }
         finally
@@ -3664,7 +3664,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                StatusText = "Conditions export failed: " + exception.Message;
+                StatusText = StatusFormat.Failure("Conditions export", exception);
             }
             finally
             {
@@ -3958,7 +3958,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         }
         catch (Exception exception)
         {
-            StatusText = "Catalog export failed: " + exception.Message;
+            StatusText = StatusFormat.Failure("Catalog export", exception);
             MessageBox.Show(exception.Message, "Catalog export failed",
                 MessageBoxButton.OK, MessageBoxImage.Error);
         }
@@ -4029,11 +4029,11 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 }
             });
 
-            StatusText = $"Decoded signals exported: {Path.GetFileName(dialog.FileName)}";
+            StatusText = $"Decoded signals exported: {Path.GetFileName(dialog.FileName)}.";
         }
         catch (Exception exception)
         {
-            StatusText = "Decoded export failed: " + exception.Message;
+            StatusText = StatusFormat.Failure("Decoded export", exception);
             MessageBox.Show(exception.Message, "Export failed", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     });
@@ -4065,7 +4065,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         await File.WriteAllTextAsync(dialog.FileName, JsonSerializer.Serialize(preset, new JsonSerializerOptions { WriteIndented = true }));
         PresetLibraryStore.Remember(Path.GetFileNameWithoutExtension(dialog.FileName), dialog.FileName);
         RefreshPresetLibrary();
-        StatusText = $"Preset saved: {Path.GetFileName(dialog.FileName)}";
+        StatusText = $"Preset saved: {Path.GetFileName(dialog.FileName)}.";
     });
 
     /// <summary>Reloads the named preset library list from disk — called whenever the library
@@ -4125,11 +4125,11 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             AnnounceRevealedView();
             PresetLibraryStore.Remember(Path.GetFileNameWithoutExtension(path), path);
             RefreshPresetLibrary();
-            StatusText = $"Preset loaded: {Path.GetFileName(path)}";
+            StatusText = $"Preset loaded: {Path.GetFileName(path)}.";
         }
         catch (Exception exception)
         {
-            StatusText = "Preset not loaded: " + exception.Message;
+            StatusText = StatusFormat.Failure("Preset load", exception);
             MessageBox.Show(exception.Message, "Preset not loaded", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
@@ -4216,11 +4216,11 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         {
             await File.WriteAllTextAsync(dialog.FileName,
                 JsonSerializer.Serialize(session, new JsonSerializerOptions { WriteIndented = true }));
-            StatusText = $"Session saved: {Path.GetFileName(dialog.FileName)}";
+            StatusText = $"Session saved: {Path.GetFileName(dialog.FileName)}.";
         }
         catch (Exception exception)
         {
-            StatusText = "Session save failed: " + exception.Message;
+            StatusText = StatusFormat.Failure("Session save", exception);
             MessageBox.Show(exception.Message, "Session save failed",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
         }
@@ -4245,7 +4245,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         }
         catch (Exception exception)
         {
-            StatusText = "Session not loaded: " + exception.Message;
+            StatusText = StatusFormat.Failure("Session load", exception);
             MessageBox.Show(exception.Message, "Session not loaded", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
@@ -4435,7 +4435,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         }
         catch (Exception exception)
         {
-            StatusText = "Session restore failed: " + exception.Message;
+            StatusText = StatusFormat.Failure("Session restore", exception);
             MessageBox.Show(exception.Message, "Session restore failed", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         finally
@@ -4645,7 +4645,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         }
         catch (Exception exception)
         {
-            StatusText = "Compare failed: " + exception.Message;
+            StatusText = StatusFormat.Failure("Compare", exception);
             MessageBox.Show(exception.Message, "Compare failed", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
@@ -4768,11 +4768,11 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             await Task.Run(() => WriteAnalysisReport(dialog.FileName, screenshot,
                 triggerSnapshot, triggerRuleSnapshot, sequenceSnapshot, rawValueSnapshot,
                 statisticsSnapshot, statisticsScopeSnapshot, statisticsSummarySnapshot));
-            StatusText = $"Analysis report exported: {Path.GetFileName(dialog.FileName)}";
+            StatusText = $"Analysis report exported: {Path.GetFileName(dialog.FileName)}.";
         }
         catch (Exception exception)
         {
-            StatusText = "Report export failed: " + exception.Message;
+            StatusText = StatusFormat.Failure("Report export", exception);
             MessageBox.Show(exception.Message, "Report export failed", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     });
@@ -5019,8 +5019,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             if (navigateToPlot)
                 SelectedNavIndex = 3;
             StatusText = navigateToPlot
-                ? $"Plotted {plotted} signal(s) from {Trace.SelectedRow.MessageName}."
-                : $"Added {plotted} signal(s) from {Trace.SelectedRow.MessageName} to the chart — open Signals & Plot to see it.";
+                ? $"Plotted {StatusFormat.Count(plotted, "signal")} from {Trace.SelectedRow.MessageName}."
+                : $"Added {StatusFormat.Count(plotted, "signal")} from {Trace.SelectedRow.MessageName} to the chart — open Signals & Plot to see it.";
         }
         else
         {
@@ -5053,7 +5053,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         if (plotted > 0)
         {
             SelectedNavIndex = 3;
-            StatusText = $"Plotted {plotted} signal(s) from ID {ByteMatrix.SelectedRow.Identifier}.";
+            StatusText = $"Plotted {StatusFormat.Count(plotted, "signal")} from ID {ByteMatrix.SelectedRow.Identifier}.";
         }
         else
         {
@@ -5890,7 +5890,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         }
         catch (Exception exception)
         {
-            StatusText = "Analysis failed: " + exception.Message;
+            StatusText = StatusFormat.Failure("Analysis", exception);
             FileLog.Error("RebuildAnalysis", exception);
         }
         finally
@@ -6630,7 +6630,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             IsSourceStatisticsLoading = false;
             _sourceStatisticsRows = null;
             RefreshStatisticsRows();
-            StatusText = "Per-logger statistics failed: " + exception.Message;
+            StatusText = StatusFormat.Failure("Per-logger statistics", exception);
         }
     }
 
