@@ -40,6 +40,7 @@ public sealed class TraceRowViewModel : ObservableObject
     private System.Windows.Media.Brush? _rowColourBrush;
     private readonly Action<int, bool> _setExpanded;
     private readonly Func<int, string?>? _didNameResolver;
+    private readonly RbgCanInsight.Diagnostics.CatalogUdsInterpreter? _catalog;
     private readonly Func<int, uint, bool, bool>? _isDiagnosticId;
     private readonly TraceTimeDisplayMode _timeDisplayMode;
     private readonly long _traceStartTimestampNanoseconds;
@@ -72,8 +73,10 @@ public sealed class TraceRowViewModel : ObservableObject
         Func<int, string?>? sourceEvidence = null,
         bool isGhost = false,
         int parentFrameIndex = -1,
-        double ghostOpacity = 1)
+        double ghostOpacity = 1,
+        RbgCanInsight.Diagnostics.CatalogUdsInterpreter? catalog = null)
     {
+        _catalog = catalog;
         IsGhost = isGhost;
         ParentFrameIndex = parentFrameIndex;
         _ghostOpacity = ghostOpacity;
@@ -273,7 +276,8 @@ public sealed class TraceRowViewModel : ObservableObject
             Frame.Identifier,
             Frame.IsExtended,
             _didNameResolver,
-            assumeDiagnostic: _isDiagnosticId?.Invoke(Frame.Channel, Frame.Identifier, Frame.IsExtended) ?? false) ?? string.Empty;
+            assumeDiagnostic: _isDiagnosticId?.Invoke(Frame.Channel, Frame.Identifier, Frame.IsExtended) ?? false,
+            catalog: _catalog) ?? string.Empty;
     }
 
     private (string Badge, string Reason, string CellText, string Tooltip)? _recognitionCell;

@@ -818,6 +818,18 @@ public sealed class TraceViewModel : ObservableObject
     /// shell whenever diagnostic data is (re)loaded so trace rows can label diagnostic frames.</summary>
     private Func<int, string?>? _didNameResolver;
 
+    /// <summary>Catalog-driven UDS reading (DID, routine, session, security-level and NRC names with source tags) of the
+    /// loaded CDD/ODX files; null without catalogs.</summary>
+    private RbgCanInsight.Diagnostics.CatalogUdsInterpreter? _catalogInterpreter;
+
+    /// <summary>Sets the catalog interpreter. Call it before <see cref="SetDidNameResolver"/>, which re-applies the
+    /// filter so rows already materialised pick the new names up.</summary>
+    public void SetCatalogInterpreter(RbgCanInsight.Diagnostics.CatalogUdsInterpreter? interpreter)
+    {
+        _catalogInterpreter = interpreter;
+        _filterContextVersion++;
+    }
+
     /// <summary>Bus/ID pairs learned to carry diagnostics: standard ranges, plus any identifier
     /// where at least one frame is unambiguous UDS (or reads a DID from the loaded catalog).
     /// Continuation/flow-control frames on these IDs then decode too, whatever the ID range.</summary>
@@ -1361,7 +1373,8 @@ public sealed class TraceViewModel : ObservableObject
             RowColourAt,
             _sourceFile,
             _sourceEvidence,
-            ghosts);
+            ghosts,
+            _catalogInterpreter);
 
     private IReadOnlyList<RowColourRule> _rowColourRules = [];
     private Func<CanFrame, string?>? _rowColourFunc;
@@ -1963,13 +1976,15 @@ public sealed class TraceViewModel : ObservableObject
         {
             var needle = term.Length > 4 ? term[4..] : string.Empty;
             var resolver = _didNameResolver;
+            var catalogInterpreter = _catalogInterpreter;
             return frame =>
             {
                 Span<byte> payloadBuffer = stackalloc byte[64];
                 frame.CopyPayloadTo(payloadBuffer[..frame.DataLength]);
                 var text = UdsFrameInterpreter.Describe(
                     payloadBuffer[..frame.DataLength], frame.Identifier, frame.IsExtended, resolver,
-                    assumeDiagnostic: IsDiagnosticId(frame.Channel, frame.Identifier, frame.IsExtended));
+                    assumeDiagnostic: IsDiagnosticId(frame.Channel, frame.Identifier, frame.IsExtended),
+                    catalog: catalogInterpreter);
                 return text is not null &&
                        (needle.Length == 0 || text.Contains(needle, StringComparison.OrdinalIgnoreCase));
             };

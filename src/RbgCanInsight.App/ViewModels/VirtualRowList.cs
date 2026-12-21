@@ -42,6 +42,7 @@ public sealed class VirtualRowList : IList, IList<TraceRowViewModel>, IReadOnlyL
     private readonly Func<int, bool> _isExpanded;
     private readonly Action<int, bool> _setExpanded;
     private readonly Func<int, string?>? _didNameResolver;
+    private readonly RbgCanInsight.Diagnostics.CatalogUdsInterpreter? _catalog;
     private readonly Func<int, uint, bool, bool>? _isDiagnosticId;
     private readonly TraceTimeDisplayMode _timeDisplayMode;
     private readonly long _traceStartTimestampNanoseconds;
@@ -74,8 +75,10 @@ public sealed class VirtualRowList : IList, IList<TraceRowViewModel>, IReadOnlyL
         Func<int, string?>? rowColour = null,
         Func<int, string?>? sourceFile = null,
         Func<int, string?>? sourceEvidence = null,
-        IReadOnlyList<GhostRow>? ghosts = null)
+        IReadOnlyList<GhostRow>? ghosts = null,
+        RbgCanInsight.Diagnostics.CatalogUdsInterpreter? catalog = null)
     {
+        _catalog = catalog;
         _rowColour = rowColour;
         _sourceFile = sourceFile;
         _sourceEvidence = sourceEvidence;
@@ -199,7 +202,7 @@ public sealed class VirtualRowList : IList, IList<TraceRowViewModel>, IReadOnlyL
             isMarked: null, isExpanded: null, setExpanded: null,
             _didNameResolver, _isDiagnosticId, _timeDisplayMode, _traceStartTimestampNanoseconds,
             previousRowFrameIndex: -1, rowColour: null, sourceFile: _sourceFile, sourceEvidence: _sourceEvidence,
-            isGhost: true, parentFrameIndex: ghost.ParentFrameIndex, ghostOpacity: ghost.Opacity);
+            isGhost: true, parentFrameIndex: ghost.ParentFrameIndex, ghostOpacity: ghost.Opacity, catalog: _catalog);
         _ghostRows[ghostIndex] = row;
         return row;
     }
@@ -269,7 +272,8 @@ public sealed class VirtualRowList : IList, IList<TraceRowViewModel>, IReadOnlyL
                 previousRowFrameIndex: index > 0 ? FrameIndexAt(index - 1) : -1,
                 rowColour: _rowColour,
                 sourceFile: _sourceFile,
-                sourceEvidence: _sourceEvidence);
+                sourceEvidence: _sourceEvidence,
+                catalog: _catalog);
             // The 4,096-row LRU can evict the highlighted raw frame
             // while scrolling a million-frame trace. Restore the exact
             // source-byte overlay on re-materialization, without caching

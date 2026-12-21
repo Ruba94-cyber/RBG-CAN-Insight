@@ -806,6 +806,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         // response frame reads "DID 0xF190 (VIN)" instead of just the raw identifier.
         Mapping.CatalogsChanged += async (_, _) =>
         {
+            Trace.SetCatalogInterpreter(Mapping.Catalogs.Count > 0
+                ? new RbgCanInsight.Diagnostics.CatalogUdsInterpreter(Mapping.Catalogs) : null);
             Trace.SetDidNameResolver(Mapping.ResolveDidName);
             CatalogExplorer.SetCatalogs(Mapping.Catalogs);
             await RefreshUdsAnalysisAsync();

@@ -227,7 +227,8 @@ public static class UdsFrameInterpreter
         uint identifier,
         bool isExtended,
         Func<int, string?>? didNameResolver = null,
-        bool assumeDiagnostic = false)
+        bool assumeDiagnostic = false,
+        RbgCanInsight.Diagnostics.CatalogUdsInterpreter? catalog = null)
     {
         if (payload.Length == 0)
         {
@@ -244,7 +245,7 @@ public static class UdsFrameInterpreter
                 if (length == 0 && payload.Length > 2 && payload[1] > 0 && payload[1] <= payload.Length - 2)
                 {
                     // CAN FD escape: SF_DL in the second byte.
-                    return DescribeUds(payload.Slice(2, payload[1]), isDiagnosticId, didNameResolver);
+                    return DescribeUds(payload.Slice(2, payload[1]), isDiagnosticId, didNameResolver, catalog);
                 }
 
                 if (length < 1 || length > 7 || payload.Length < 1 + length)
@@ -252,7 +253,7 @@ public static class UdsFrameInterpreter
                     return null;
                 }
 
-                return DescribeUds(payload.Slice(1, length), isDiagnosticId, didNameResolver);
+                return DescribeUds(payload.Slice(1, length), isDiagnosticId, didNameResolver, catalog);
             }
 
             case 0x1:
@@ -268,7 +269,7 @@ public static class UdsFrameInterpreter
                     return null;
                 }
 
-                var head = DescribeUds(payload[2..], isDiagnosticId, didNameResolver);
+                var head = DescribeUds(payload[2..], isDiagnosticId, didNameResolver, catalog);
                 return head is null
                     ? null
                     : $"{head} · first frame, {totalLength} B total";
@@ -299,7 +300,8 @@ public static class UdsFrameInterpreter
     private static string? DescribeUds(
         ReadOnlySpan<byte> data,
         bool isDiagnosticId,
-        Func<int, string?>? didNameResolver)
+        Func<int, string?>? didNameResolver,
+        RbgCanInsight.Diagnostics.CatalogUdsInterpreter? catalog = null)
     {
         if (data.Length == 0)
         {
@@ -319,6 +321,9 @@ public static class UdsFrameInterpreter
                 ? serviceName
                 : data.Length > 1 ? $"service 0x{data[1]:X2}" : "unknown service";
             var reason = data.Length > 2 ? RbgCanInsight.Diagnostics.UdsServiceDecoder.NrcName(data[2]) : "unknown NRC";
+            // A loaded CDD/ODX can declare the meaning of the NRC for this very service.
+            if (catalog is not null && data.Length > 2 && catalog.NrcMeaning(data[1], data[2]) is { IsCatalog: true } declared)
+                reason = declared.Tagged;
             return $"UDS Neg ✗ {rejected} → {reason}";
         }
 
@@ -338,7 +343,7 @@ public static class UdsFrameInterpreter
 
         var kind = isResponse ? "UDS Resp" : "UDS Req";
         var name = ServiceNames[requestSid];
-        var detail = DescribeServiceDetail(requestSid, isResponse, data, didNameResolver);
+        var detail = DescribeServiceDetail(requestSid, isResponse, data, didNameResolver, catalog);
         return string.IsNullOrEmpty(detail) ? $"{kind} {name}" : $"{kind} {name} {detail}";
     }
 
@@ -353,10 +358,31 @@ public static class UdsFrameInterpreter
         byte requestSid,
         bool isResponse,
         ReadOnlySpan<byte> data,
-        Func<int, string?>? didNameResolver)
+        Func<int, string?>? didNameResolver,
+        RbgCanInsight.Diagnostics.CatalogUdsInterpreter? catalog = null)
     {
         switch (requestSid)
         {
+            case 0x10 when catalog is not null && data.Length > 1 &&
+                           catalog.SessionName((byte)(data[1] & 0x7F)) is { IsCatalog: true } catalogSession:
+                return $"\u2014 {catalogSession.Tagged}";
+
+            case 0x11 when catalog is not null && data.Length > 1 &&
+                           catalog.ServiceName(0x11, (byte)(data[1] & 0x7F)) is { IsCatalog: true } catalogReset:
+                return $"\u2014 {catalogReset.Tagged}";
+
+            case 0x27 when catalog is not null && data.Length > 1 &&
+                           catalog.SecurityLevelName((byte)(data[1] & 0x7F)) is { IsCatalog: true } catalogLevel:
+                return $"\u2014 {catalogLevel.Tagged}";
+
+            case 0x31 when catalog is not null && data.Length >= 4 &&
+                           catalog.RoutineName((data[2] << 8) | data[3]) is { IsCatalog: true } catalogRoutine:
+            {
+                var catalogAction = RoutineControlNames.TryGetValue((byte)(data[1] & 0x7F), out var named)
+                    ? named : $"sub 0x{data[1]:X2}";
+                return $"\u2014 {catalogAction} routine 0x{(data[2] << 8) | data[3]:X4} {catalogRoutine.Tagged}";
+            }
+
             case 0x10:
                 return data.Length > 1 && SessionNames.TryGetValue((byte)(data[1] & 0x7F), out var session)
                     ? $"— {session} session"
@@ -386,7 +412,7 @@ public static class UdsFrameInterpreter
                     var dids = new List<string>();
                     for (var index = 1; index + 1 < data.Length && dids.Count < 4; index += 2)
                     {
-                        dids.Add(DidText((data[index] << 8) | data[index + 1], didNameResolver));
+                        dids.Add(DidText((data[index] << 8) | data[index + 1], didNameResolver, catalog));
                     }
 
                     return dids.Count == 0 ? string.Empty : "— " + string.Join(", ", dids);
@@ -396,7 +422,7 @@ public static class UdsFrameInterpreter
                 var suffix = isResponse && data.Length > 3
                     ? $" = {FormatDataPreview(data[3..])}"
                     : string.Empty;
-                return $"— {DidText(did, didNameResolver)}{suffix}";
+                return $"— {DidText(did, didNameResolver, catalog)}{suffix}";
             }
 
             case 0x27:
@@ -498,8 +524,11 @@ public static class UdsFrameInterpreter
     private static string SubFunctionText(ReadOnlySpan<byte> data) =>
         data.Length > 1 ? $"— sub 0x{data[1]:X2}" : string.Empty;
 
-    private static string DidText(int did, Func<int, string?>? didNameResolver)
+    private static string DidText(int did, Func<int, string?>? didNameResolver,
+        RbgCanInsight.Diagnostics.CatalogUdsInterpreter? catalog = null)
     {
+        if (catalog?.DidName(did) is { IsCatalog: true } fromCatalog)
+            return $"DID 0x{did:X4} ({fromCatalog.Tagged})";
         var name = didNameResolver?.Invoke(did);
         if (string.IsNullOrWhiteSpace(name) && StandardDidNames.TryGetValue(did, out var standard))
         {
