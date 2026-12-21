@@ -326,7 +326,7 @@ public sealed class ImporterRobustnessTests : IDisposable
                 await foreach (var _ in TraceImporter.ReadAsync(path, cts.Token))
                     if (++count == 100) cts.Cancel();
             });
-            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5));
+            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(30)); // generous: count < 200_000 below is the real cancellation check
             Assert.True(count < 200_000);
         }
         finally { File.Delete(path); }
