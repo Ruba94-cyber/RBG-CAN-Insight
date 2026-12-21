@@ -143,7 +143,7 @@ public sealed class DiagnosticInsightViewModel : ObservableObject
         _selectedEvent = null;
         RaiseEvents();
 
-        _dtcStories = DtcStoryRow.Build(report.DtcStories, null, report.Catalog);
+        _dtcStories = DtcStoryRow.Build(report.DtcStories, report.DriveCycles, report.Catalog);
         _selectedDtcStory = _dtcStories.FirstOrDefault();
         OnPropertyChanged(nameof(DtcStories));
         OnPropertyChanged(nameof(SelectedDtcStory));

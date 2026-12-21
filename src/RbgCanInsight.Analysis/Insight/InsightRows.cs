@@ -58,7 +58,11 @@ public sealed record DtcStoryRow(DtcStory Story)
     public int CyclesSinceLastReport { get; init; } = -1;
     /// <summary>Of those, the cycles in which the engine was seen running.</summary>
     public int WarmUpCyclesSinceLastReport { get; init; } = -1;
-    public string CycleText => CycleNumber > 0 ? "cycle " + CycleNumber.ToString(CultureInfo.InvariantCulture) : "";
+    /// <summary>True when the cycles were derived from bus silence (no confirmed ignition / engine signal).</summary>
+    public bool CycleInferred { get; init; }
+    public string CycleText => CycleNumber > 0
+        ? "cycle " + CycleNumber.ToString(CultureInfo.InvariantCulture) + (CycleInferred ? " (inferred)" : "")
+        : "";
 
     /// <summary>Observed cycle counts only; a trace cannot show how many cycles a code needs to age out.</summary>
     public string AgingHint => CyclesSinceLastReport < 0 ? "" : string.Create(CultureInfo.InvariantCulture,
@@ -96,6 +100,7 @@ public sealed record DtcStoryRow(DtcStory Story)
         return rows.Select(r => r with
         {
             CycleNumber = cycles.CycleNumberAt(r.FirstFrameIndex),
+            CycleInferred = cycles.Basis == DriveCycleBasis.BusSilence,
             CyclesSinceLastReport = cycles.CyclesAfter(r.Story.LastSeenNanoseconds),
             WarmUpCyclesSinceLastReport = cycles.CyclesAfter(r.Story.LastSeenNanoseconds, engineRanOnly: true)
         }).ToArray();

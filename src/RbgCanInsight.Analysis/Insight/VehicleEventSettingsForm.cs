@@ -21,7 +21,7 @@ public sealed class LevelRuleForm
 /// <summary>Editable, validated view of <see cref="VehicleEventSettings"/> for the settings dialog: bus errors, network
 /// management, power state and signal level rules. Fields are text so the dialog can show what is wrong.
 /// Settings the dialog does not edit (signal trigger rules and sequences, per-channel bit rates) are carried over unchanged.</summary>
-public sealed class VehicleEventSettingsForm
+public sealed partial class VehicleEventSettingsForm
 {
     public static readonly IReadOnlyList<string> NmFlavorChoices = ["AUTOSAR CAN NM", "OSEK NM"];
 
@@ -99,6 +99,7 @@ public sealed class VehicleEventSettingsForm
                 MinDurationMilliseconds = Num(r.MinDurationNanoseconds / 1e6), SeverityIndex = (int)r.Severity
             });
         form.PreservedRuleCount = settings.SignalRules.Count + settings.SignalSequences.Count;
+        form.LoadExtras(settings);
         return form;
     }
 
@@ -150,6 +151,7 @@ public sealed class VehicleEventSettingsForm
         var duplicate = LevelRules.Where(r => !string.IsNullOrWhiteSpace(r.Name)).GroupBy(r => r.Name.Trim(), StringComparer.OrdinalIgnoreCase)
             .FirstOrDefault(g => g.Count() > 1);
         if (duplicate is not null) errors.Add($"Signal rule name \"{duplicate.Key}\" is used more than once.");
+        ValidateExtras(errors);
         return errors;
     }
 
@@ -205,17 +207,22 @@ public sealed class VehicleEventSettingsForm
                 IncludeDiagnosticPowerEvents = PowerIncludeDiagnosticEvents
             },
             PowerStateSignalKeys = keys,
-            LevelRules = levelRules
+            LevelRules = levelRules,
+            CycleTiming = BuildCycleTiming(original.CycleTiming),
+            E2e = BuildE2e(original.E2e),
+            Gateway = BuildGateway(original.Gateway),
+            DriveCycle = BuildDriveCycle(original.DriveCycle),
+            Plausibility = BuildPlausibility(original.Plausibility)
         };
     }
 
-    private static string Num(double value) => value.ToString("0.######", CultureInfo.InvariantCulture);
-    private static string Num(int value) => value.ToString(CultureInfo.InvariantCulture);
-    private static int I(string text) => int.Parse(text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture);
-    private static double D(string text) => double.Parse(text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture);
-    private static long Ns(string text, double unit) => (long)Math.Round(D(text) * unit);
+    internal static string Num(double value) => value.ToString("0.######", CultureInfo.InvariantCulture);
+    internal static string Num(int value) => value.ToString(CultureInfo.InvariantCulture);
+    internal static int I(string text) => int.Parse(text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture);
+    internal static double D(string text) => double.Parse(text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture);
+    internal static long Ns(string text, double unit) => (long)Math.Round(D(text) * unit);
 
-    private static void Int(string text, string label, int min, int max, List<string> errors)
+    internal static void Int(string text, string label, int min, int max, List<string> errors)
     {
         if (!int.TryParse((text ?? "").Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var v))
             errors.Add($"{label}: enter a whole number.");
@@ -223,7 +230,7 @@ public sealed class VehicleEventSettingsForm
             errors.Add($"{label}: must be between {min.ToString("N0", CultureInfo.InvariantCulture)} and {max.ToString("N0", CultureInfo.InvariantCulture)}.");
     }
 
-    private static void Dbl(string text, string label, double min, double max, List<string> errors)
+    internal static void Dbl(string text, string label, double min, double max, List<string> errors)
     {
         if (!double.TryParse((text ?? "").Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) || !double.IsFinite(v))
             errors.Add($"{label}: enter a number (use a dot as the decimal separator).");
@@ -231,7 +238,7 @@ public sealed class VehicleEventSettingsForm
             errors.Add($"{label}: must be between {Num(min)} and {Num(max)}.");
     }
 
-    private static bool TryHex(string text, out uint value)
+    internal static bool TryHex(string text, out uint value)
     {
         var t = (text ?? "").Trim();
         if (t.StartsWith("0x", StringComparison.OrdinalIgnoreCase)) t = t[2..];

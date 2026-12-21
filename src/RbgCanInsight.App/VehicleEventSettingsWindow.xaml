@@ -119,6 +119,160 @@
           <Button Content="Add rule" Padding="12,3" Margin="0,0,8,0" Click="OnAddRule" AutomationProperties.AutomationId="eventSettings.addRule" />
           <Button Content="Remove selected" Padding="12,3" Click="OnRemoveRule" AutomationProperties.AutomationId="eventSettings.removeRule" />
         </StackPanel>
+
+        <!-- Cycle timing -->
+        <TextBlock FontWeight="SemiBold" Text="Cycle timing" Margin="0,16,0,2" AutomationProperties.AutomationId="eventSettings.cycleHeader" />
+        <CheckBox Content="Check cycle times and timeouts" IsChecked="{Binding CycleEnabled}" Checked="OnFieldChanged" Unchecked="OnFieldChanged"
+                  AutomationProperties.AutomationId="eventSettings.cycleEnabled" />
+        <WrapPanel x:Name="CycleFields" Margin="0,4,0,0">
+          <CheckBox Content="Use DBC cycle times" IsChecked="{Binding CycleUseDbc}" Margin="0,5,18,0" AutomationProperties.AutomationId="eventSettings.cycleUseDbc" />
+          <TextBlock Style="{StaticResource FieldLabel}" Text="Tolerance (%)" />
+          <TextBox Style="{StaticResource FieldBox}" Text="{Binding CycleTolerancePercent, UpdateSourceTrigger=PropertyChanged}" TextChanged="OnFieldChanged" AutomationProperties.AutomationId="eventSettings.cycleTolerance" />
+          <TextBlock Style="{StaticResource FieldLabel}" Text="Timeout after (cycles)" />
+          <TextBox Style="{StaticResource FieldBox}" Text="{Binding CycleTimeoutFactor, UpdateSourceTrigger=PropertyChanged}" TextChanged="OnFieldChanged" AutomationProperties.AutomationId="eventSettings.cycleTimeoutFactor" />
+          <CheckBox Content="Report early bursts" IsChecked="{Binding CycleReportEarly}" Margin="0,5,18,0" AutomationProperties.AutomationId="eventSettings.cycleReportEarly" />
+          <TextBlock Style="{StaticResource FieldLabel}" Text="Burst length" />
+          <TextBox Style="{StaticResource FieldBox}" Text="{Binding CycleEarlyBurst, UpdateSourceTrigger=PropertyChanged}" TextChanged="OnFieldChanged" AutomationProperties.AutomationId="eventSettings.cycleEarlyBurst" />
+          <CheckBox Content="Learn periods without DBC cycle time" IsChecked="{Binding CycleLearn}" Margin="0,5,18,0" AutomationProperties.AutomationId="eventSettings.cycleLearn" />
+          <TextBlock Style="{StaticResource FieldLabel}" Text="Learning intervals" />
+          <TextBox Style="{StaticResource FieldBox}" Text="{Binding CycleLearnIntervals, UpdateSourceTrigger=PropertyChanged}" TextChanged="OnFieldChanged" AutomationProperties.AutomationId="eventSettings.cycleLearnIntervals" />
+          <TextBlock Style="{StaticResource FieldLabel}" Text="Max variation" />
+          <TextBox Style="{StaticResource FieldBox}" Text="{Binding CycleLearnMaxVariation, UpdateSourceTrigger=PropertyChanged}" TextChanged="OnFieldChanged" AutomationProperties.AutomationId="eventSettings.cycleLearnVariation" />
+          <TextBlock Style="{StaticResource FieldLabel}" Text="Events per message" />
+          <TextBox Style="{StaticResource FieldBox}" Text="{Binding CycleMaxEvents, UpdateSourceTrigger=PropertyChanged}" TextChanged="OnFieldChanged" AutomationProperties.AutomationId="eventSettings.cycleMaxEvents" />
+        </WrapPanel>
+
+        <!-- E2E -->
+        <TextBlock FontWeight="SemiBold" Text="E2E protection" Margin="0,16,0,2" AutomationProperties.AutomationId="eventSettings.e2eHeader" />
+        <WrapPanel>
+          <CheckBox Content="Check E2E streams" IsChecked="{Binding E2eEnabled}" Margin="0,5,18,0" AutomationProperties.AutomationId="eventSettings.e2eEnabled" />
+          <CheckBox Content="Also check messages the DBC declares E2E for" IsChecked="{Binding E2eAutoDetect}" Margin="0,5,18,0" AutomationProperties.AutomationId="eventSettings.e2eAutoDetect" />
+          <TextBlock Style="{StaticResource FieldLabel}" Text="Events per stream" />
+          <TextBox Style="{StaticResource FieldBox}" Text="{Binding E2eMaxEvents, UpdateSourceTrigger=PropertyChanged}" TextChanged="OnFieldChanged" AutomationProperties.AutomationId="eventSettings.e2eMaxEvents" />
+        </WrapPanel>
+        <DataGrid x:Name="E2eGrid" AutoGenerateColumns="False" CanUserAddRows="False" Height="140" Margin="0,4,0,4"
+                  HeadersVisibility="Column" SelectionMode="Single" CellEditEnding="OnRuleEdited"
+                  Background="{DynamicResource SurfaceInputBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
+                  AutomationProperties.AutomationId="eventSettings.e2eConfigs" AutomationProperties.Name="E2E streams">
+          <DataGrid.Columns>
+            <DataGridTextColumn Header="Ch" Binding="{Binding Channel, UpdateSourceTrigger=PropertyChanged}" Width="40" />
+            <DataGridTextColumn Header="CAN ID (hex)" Binding="{Binding IdHex, UpdateSourceTrigger=PropertyChanged}" Width="90" />
+            <DataGridCheckBoxColumn Header="29-bit" Binding="{Binding Extended, UpdateSourceTrigger=PropertyChanged}" Width="55" />
+            <DataGridTemplateColumn Header="Profile" Width="95">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <ComboBox ItemsSource="{x:Static ins:E2eConfigForm.ProfileChoices}" SelectedIndex="{Binding ProfileIndex, UpdateSourceTrigger=PropertyChanged}" SelectionChanged="OnE2eProfileChanged" />
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+            <DataGridTextColumn Header="Data ID (hex)" Binding="{Binding DataIdHex, UpdateSourceTrigger=PropertyChanged}" Width="95" />
+            <DataGridTextColumn Header="Cycle ms" Binding="{Binding CycleMilliseconds, UpdateSourceTrigger=PropertyChanged}" Width="65" />
+            <DataGridTextColumn Header="CRC / header byte" Binding="{Binding FirstByte, UpdateSourceTrigger=PropertyChanged}" Width="110" />
+            <DataGridTextColumn Header="Counter bit" Binding="{Binding CounterBit, UpdateSourceTrigger=PropertyChanged}" Width="80" />
+            <DataGridTextColumn Header="Length" Binding="{Binding PayloadLength, UpdateSourceTrigger=PropertyChanged}" Width="60" />
+            <DataGridTextColumn Header="Max step" Binding="{Binding MaxDeltaCounter, UpdateSourceTrigger=PropertyChanged}" Width="*" />
+          </DataGrid.Columns>
+        </DataGrid>
+        <StackPanel Orientation="Horizontal">
+          <Button Content="Add stream" Padding="12,3" Margin="0,0,8,0" Click="OnAddE2e" AutomationProperties.AutomationId="eventSettings.addE2e" />
+          <Button Content="Remove selected" Padding="12,3" Click="OnRemoveE2e" AutomationProperties.AutomationId="eventSettings.removeE2e" />
+        </StackPanel>
+
+        <!-- Gateway -->
+        <TextBlock FontWeight="SemiBold" Text="Gateway routes" Margin="0,16,0,2" AutomationProperties.AutomationId="eventSettings.gatewayHeader" />
+        <WrapPanel>
+          <CheckBox Content="Check gateway routes" IsChecked="{Binding GatewayEnabled}" Margin="0,5,18,0" AutomationProperties.AutomationId="eventSettings.gatewayEnabled" />
+          <TextBlock Style="{StaticResource FieldLabel}" Text="Max latency (ms)" />
+          <TextBox Style="{StaticResource FieldBox}" Text="{Binding GatewayMaxLatencyMilliseconds, UpdateSourceTrigger=PropertyChanged}" TextChanged="OnFieldChanged" AutomationProperties.AutomationId="eventSettings.gatewayLatency" />
+          <TextBlock Style="{StaticResource FieldLabel}" Text="Match window (ms)" />
+          <TextBox Style="{StaticResource FieldBox}" Text="{Binding GatewayWindowMilliseconds, UpdateSourceTrigger=PropertyChanged}" TextChanged="OnFieldChanged" AutomationProperties.AutomationId="eventSettings.gatewayWindow" />
+          <TextBlock Style="{StaticResource FieldLabel}" Text="Events per route" />
+          <TextBox Style="{StaticResource FieldBox}" Text="{Binding GatewayMaxEvents, UpdateSourceTrigger=PropertyChanged}" TextChanged="OnFieldChanged" AutomationProperties.AutomationId="eventSettings.gatewayMaxEvents" />
+        </WrapPanel>
+        <DataGrid x:Name="GatewayGrid" AutoGenerateColumns="False" CanUserAddRows="False" Height="140" Margin="0,4,0,4"
+                  HeadersVisibility="Column" SelectionMode="Single" CellEditEnding="OnRuleEdited"
+                  Background="{DynamicResource SurfaceInputBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
+                  AutomationProperties.AutomationId="eventSettings.gatewayRoutes" AutomationProperties.Name="Gateway routes">
+          <DataGrid.Columns>
+            <DataGridTextColumn Header="Name" Binding="{Binding Name, UpdateSourceTrigger=PropertyChanged}" Width="120" />
+            <DataGridTextColumn Header="Src ch" Binding="{Binding SourceChannel, UpdateSourceTrigger=PropertyChanged}" Width="50" />
+            <DataGridTextColumn Header="Src ID (hex)" Binding="{Binding SourceIdHex, UpdateSourceTrigger=PropertyChanged}" Width="85" />
+            <DataGridCheckBoxColumn Header="29-bit" Binding="{Binding SourceExtended, UpdateSourceTrigger=PropertyChanged}" Width="50" />
+            <DataGridTextColumn Header="Dst ch" Binding="{Binding DestinationChannel, UpdateSourceTrigger=PropertyChanged}" Width="50" />
+            <DataGridTextColumn Header="Dst ID (hex)" Binding="{Binding DestinationIdHex, UpdateSourceTrigger=PropertyChanged}" Width="85" />
+            <DataGridCheckBoxColumn Header="29-bit" Binding="{Binding DestinationExtended, UpdateSourceTrigger=PropertyChanged}" Width="50" />
+            <DataGridTextColumn Header="Compared bytes" Binding="{Binding ComparedBytes, UpdateSourceTrigger=PropertyChanged}" Width="*" />
+            <DataGridCheckBoxColumn Header="Inferred" Binding="{Binding Inferred, Mode=OneWay}" IsReadOnly="True" Width="65" />
+          </DataGrid.Columns>
+        </DataGrid>
+        <StackPanel Orientation="Horizontal">
+          <Button Content="Add route" Padding="12,3" Margin="0,0,8,0" Click="OnAddRoute" AutomationProperties.AutomationId="eventSettings.addRoute" />
+          <Button Content="Remove selected" Padding="12,3" Margin="0,0,8,0" Click="OnRemoveRoute" AutomationProperties.AutomationId="eventSettings.removeRoute" />
+          <Button x:Name="SuggestRoutesButton" Content="Suggest routes from the trace" Padding="12,3" Click="OnSuggestRoutes"
+                  ToolTip="Finds streams whose payload sequence reappears identically on another channel. Suggestions are inferred, not confirmed."
+                  AutomationProperties.AutomationId="eventSettings.suggestRoutes" />
+        </StackPanel>
+        <TextBlock x:Name="SuggestStatus" Margin="0,4,0,0" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}"
+                   AutomationProperties.AutomationId="eventSettings.suggestStatus" />
+
+        <!-- Drive cycles -->
+        <TextBlock FontWeight="SemiBold" Text="Drive cycles" Margin="0,16,0,2" AutomationProperties.AutomationId="eventSettings.driveHeader" />
+        <TextBlock Style="{StaticResource FieldLabel}" Text="Ignition signals (decoded signal keys, one per line)" Margin="0,0,0,2" />
+        <TextBox Height="48" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" Text="{Binding DriveIgnitionKeys, UpdateSourceTrigger=PropertyChanged}" TextChanged="OnFieldChanged"
+                 Background="{DynamicResource SurfaceInputBrush}" Foreground="{DynamicResource TextPrimaryBrush}" AutomationProperties.AutomationId="eventSettings.driveIgnitionKeys" />
+        <TextBlock Style="{StaticResource FieldLabel}" Text="Engine signals (rpm or speed, one key per line)" Margin="0,6,0,2" />
+        <TextBox Height="48" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" Text="{Binding DriveEngineKeys, UpdateSourceTrigger=PropertyChanged}" TextChanged="OnFieldChanged"
+                 Background="{DynamicResource SurfaceInputBrush}" Foreground="{DynamicResource TextPrimaryBrush}" AutomationProperties.AutomationId="eventSettings.driveEngineKeys" />
+        <WrapPanel Margin="0,4,0,0">
+          <TextBlock Style="{StaticResource FieldLabel}" Text="Ignition on at or above" />
+          <TextBox Style="{StaticResource FieldBox}" Text="{Binding DriveIgnitionOnMinimum, UpdateSourceTrigger=PropertyChanged}" TextChanged="OnFieldChanged" AutomationProperties.AutomationId="eventSettings.driveIgnitionMin" />
+          <TextBlock Style="{StaticResource FieldLabel}" Text="Engine running at or above" />
+          <TextBox Style="{StaticResource FieldBox}" Text="{Binding DriveEngineRunningThreshold, UpdateSourceTrigger=PropertyChanged}" TextChanged="OnFieldChanged" AutomationProperties.AutomationId="eventSettings.driveEngineThreshold" />
+          <TextBlock Style="{StaticResource FieldLabel}" Text="Min engine-off (s)" />
+          <TextBox Style="{StaticResource FieldBox}" Text="{Binding DriveEngineMinOffSeconds, UpdateSourceTrigger=PropertyChanged}" TextChanged="OnFieldChanged" AutomationProperties.AutomationId="eventSettings.driveEngineMinOff" />
+          <TextBlock Style="{StaticResource FieldLabel}" Text="Bus silence between cycles (s)" />
+          <TextBox Style="{StaticResource FieldBox}" Text="{Binding DriveBusSilenceSeconds, UpdateSourceTrigger=PropertyChanged}" TextChanged="OnFieldChanged" AutomationProperties.AutomationId="eventSettings.driveBusSilence" />
+        </WrapPanel>
+
+        <!-- Plausibility -->
+        <TextBlock FontWeight="SemiBold" Text="Signal plausibility" Margin="0,16,0,2" AutomationProperties.AutomationId="eventSettings.plausHeader" />
+        <CheckBox Content="Check decoded signals for implausible values" IsChecked="{Binding PlausEnabled}" Checked="OnFieldChanged" Unchecked="OnFieldChanged"
+                  AutomationProperties.AutomationId="eventSettings.plausEnabled" />
+        <WrapPanel Margin="0,4,0,0">
+          <CheckBox Content="DBC range" IsChecked="{Binding PlausDbcRange}" Margin="0,3,14,3" AutomationProperties.AutomationId="eventSettings.plausDbcRange" />
+          <CheckBox Content="Value table" IsChecked="{Binding PlausValueTable}" Margin="0,3,14,3" AutomationProperties.AutomationId="eventSettings.plausValueTable" />
+          <CheckBox Content="J1939 states" IsChecked="{Binding PlausJ1939States}" Margin="0,3,14,3" AutomationProperties.AutomationId="eventSettings.plausJ1939" />
+          <CheckBox Content="Frozen signal" IsChecked="{Binding PlausStuck}" Margin="0,3,14,3" AutomationProperties.AutomationId="eventSettings.plausStuck" />
+          <CheckBox Content="Rate of change" IsChecked="{Binding PlausRate}" Margin="0,3,14,3" AutomationProperties.AutomationId="eventSettings.plausRate" />
+          <CheckBox Content="Dropout" IsChecked="{Binding PlausDropout}" Margin="0,3,14,3" AutomationProperties.AutomationId="eventSettings.plausDropout" />
+          <CheckBox Content="Static counters" IsChecked="{Binding PlausStaticCounters}" Margin="0,3,14,3" AutomationProperties.AutomationId="eventSettings.plausStaticCounters" />
+        </WrapPanel>
+        <WrapPanel>
+          <TextBlock Style="{StaticResource FieldLabel}" Text="Frozen after (s)" />
+          <TextBox Style="{StaticResource FieldBox}" Text="{Binding PlausStuckSeconds, UpdateSourceTrigger=PropertyChanged}" TextChanged="OnFieldChanged" AutomationProperties.AutomationId="eventSettings.plausStuckSeconds" />
+          <TextBlock Style="{StaticResource FieldLabel}" Text="Sibling changes" />
+          <TextBox Style="{StaticResource FieldBox}" Text="{Binding PlausStuckSiblingChanges, UpdateSourceTrigger=PropertyChanged}" TextChanged="OnFieldChanged" AutomationProperties.AutomationId="eventSettings.plausSiblings" />
+          <TextBlock Style="{StaticResource FieldLabel}" Text="Rate factor (MAD)" />
+          <TextBox Style="{StaticResource FieldBox}" Text="{Binding PlausRateMadFactor, UpdateSourceTrigger=PropertyChanged}" TextChanged="OnFieldChanged" AutomationProperties.AutomationId="eventSettings.plausRateFactor" />
+          <TextBlock Style="{StaticResource FieldLabel}" Text="Min step (fraction of range)" />
+          <TextBox Style="{StaticResource FieldBox}" Text="{Binding PlausRateMinStepFraction, UpdateSourceTrigger=PropertyChanged}" TextChanged="OnFieldChanged" AutomationProperties.AutomationId="eventSettings.plausRateStep" />
+          <TextBlock Style="{StaticResource FieldLabel}" Text="Warm-up samples" />
+          <TextBox Style="{StaticResource FieldBox}" Text="{Binding PlausRateWarmup, UpdateSourceTrigger=PropertyChanged}" TextChanged="OnFieldChanged" AutomationProperties.AutomationId="eventSettings.plausWarmup" />
+          <TextBlock Style="{StaticResource FieldLabel}" Text="Dropout fraction" />
+          <TextBox Style="{StaticResource FieldBox}" Text="{Binding PlausDropoutMinFraction, UpdateSourceTrigger=PropertyChanged}" TextChanged="OnFieldChanged" AutomationProperties.AutomationId="eventSettings.plausDropoutFraction" />
+          <TextBlock Style="{StaticResource FieldLabel}" Text="Static counter frames" />
+          <TextBox Style="{StaticResource FieldBox}" Text="{Binding PlausStaticCounterFrames, UpdateSourceTrigger=PropertyChanged}" TextChanged="OnFieldChanged" AutomationProperties.AutomationId="eventSettings.plausStaticFrames" />
+          <TextBlock Style="{StaticResource FieldLabel}" Text="Events per signal" />
+          <TextBox Style="{StaticResource FieldBox}" Text="{Binding PlausMaxEventsPerSignal, UpdateSourceTrigger=PropertyChanged}" TextChanged="OnFieldChanged" AutomationProperties.AutomationId="eventSettings.plausPerSignal" />
+          <TextBlock Style="{StaticResource FieldLabel}" Text="Events in total" />
+          <TextBox Style="{StaticResource FieldBox}" Text="{Binding PlausMaxEventsTotal, UpdateSourceTrigger=PropertyChanged}" TextChanged="OnFieldChanged" AutomationProperties.AutomationId="eventSettings.plausTotal" />
+        </WrapPanel>
+        <TextBlock Style="{StaticResource FieldLabel}" Text="Only these signals (Signal or Message.Signal, one per line; empty = all)" Margin="0,4,0,2" />
+        <TextBox Height="40" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" Text="{Binding PlausIncludeSignals, UpdateSourceTrigger=PropertyChanged}" TextChanged="OnFieldChanged"
+                 Background="{DynamicResource SurfaceInputBrush}" Foreground="{DynamicResource TextPrimaryBrush}" AutomationProperties.AutomationId="eventSettings.plausInclude" />
+        <TextBlock Style="{StaticResource FieldLabel}" Text="Never check these signals (one per line)" Margin="0,6,0,2" />
+        <TextBox Height="40" AcceptsReturn="True" VerticalScrollBarVisibility="Auto" Text="{Binding PlausExcludeSignals, UpdateSourceTrigger=PropertyChanged}" TextChanged="OnFieldChanged"
+                 Background="{DynamicResource SurfaceInputBrush}" Foreground="{DynamicResource TextPrimaryBrush}" AutomationProperties.AutomationId="eventSettings.plausExclude" />
       </StackPanel>
     </ScrollViewer>
     <ScrollViewer Grid.Row="2" Margin="0,8,0,0" VerticalScrollBarVisibility="Auto">

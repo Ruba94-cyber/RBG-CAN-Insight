@@ -1327,3 +1327,8 @@ The sub-view "Authentication / ROE" lists UDS 0x29 Authentication exchanges (sub
 ### WWH-OBD, OBD, J1939 and DoIP
 
 UDS reads of 0xF4xx / 0xF5xx-0xF7xx / 0xF8xx identifiers are interpreted as OBD PIDs, on-board test results and info types (a loaded CDD/ODX definition always wins). The OBD and J1939 protocol tables name the mode, the DM / PGN and the transport kind (BAM, RTS/CTS, ETP). Open a .pcap / .pcapng to read UDS over Ethernet (DoIP): the conversations appear in the diagnostics view with the source "Ethernet / DoIP"; frame-level source evidence is not available for DoIP, only the capture packet index.
+
+
+### Event settings: cycle timing, E2E, gateway, drive cycles, plausibility
+
+Events & Diagnostics > Settings opens the vehicle event settings. Below the bus-error, network-management, power-state and signal-rule groups you find: cycle timing (tolerance, timeout after N cycles, early bursts, optional learning of periods for messages without a DBC cycle time), E2E streams (one row per CAN ID with profile 1, 2, 4, 5, 6, 7 or 11, data ID, CRC or header byte, counter bit, payload length), gateway routes (source and destination channel and ID; "Suggest routes from the trace" proposes routes whose payload sequence reappears on another channel - these are inferred and marked as such), drive-cycle signals (ignition and engine keys, thresholds, bus-silence gap) and signal plausibility checks. Errors are listed by row and Apply stays disabled until the input is valid. In the DTC stories grid the "Cycle" column shows in which drive cycle a code was first reported.

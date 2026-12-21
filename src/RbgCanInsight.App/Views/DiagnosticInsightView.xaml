@@ -161,6 +161,13 @@
             </DataGridTextColumn>
             <DataGridTextColumn Header="First seen [s]" Binding="{Binding FirstSeenText}" SortMemberPath="Story.FirstSeenNanoseconds" Width="105" MinWidth="95" FontFamily="Consolas" />
             <DataGridTextColumn Header="Last seen [s]" Binding="{Binding LastSeenText}" SortMemberPath="Story.LastSeenNanoseconds" Width="105" MinWidth="95" FontFamily="Consolas" />
+            <DataGridTextColumn Header="Cycle" Binding="{Binding CycleText}" SortMemberPath="CycleNumber" Width="110" MinWidth="70">
+              <DataGridTextColumn.ElementStyle>
+                <Style TargetType="TextBlock">
+                  <Setter Property="ToolTip" Value="{Binding AgingHint}" />
+                </Style>
+              </DataGridTextColumn.ElementStyle>
+            </DataGridTextColumn>
             <DataGridTextColumn Header="Reports" Binding="{Binding Occurrences}" Width="70" MinWidth="60" />
             <DataGridTextColumn Header="Transitions" Binding="{Binding Transitions}" Width="85" MinWidth="75" />
             <DataGridTextColumn Header="Clears" Binding="{Binding Clears}" Width="65" MinWidth="55" />

@@ -68,3 +68,11 @@ Retain the licensing terms of the previous releases: the GitHub build is free fo
 - OBD protocol table: the mode column carries the mode name, readiness-monitor values show supported / not-complete monitors, and mode 05 / 06 / WWH test records show their computed pass / fail verdict.
 - J1939 transport view: kind column names BAM, RTS/CTS and ETP; PGN column adds the DM label or catalog acronym (for example `0x0FECA · DM1`); DM1/DM2 delivered by ETP are listed as "ETP multi-packet".
 - A .pcap / .pcapng that carries DoIP (ISO 13400) opens like any trace: the UDS messages are paired into diagnostic conversations whose ECU column ends with "Ethernet / DoIP". A capture with only DoIP and no CAN frames is accepted.
+
+## Event settings, drive cycles and E2E profiles (C1 wiring)
+
+- The "Vehicle event settings" window now edits cycle timing (tolerance, timeout factor, early bursts, learned periods), E2E streams (profiles 1, 2, 4, 5, 6, 7 and 11 with their data ID and layout), gateway routes (with "Suggest routes from the trace", always marked inferred), the drive-cycle signals and thresholds, and the plausibility checks. Every value is validated live and stored in the project; older projects keep their values and get the defaults for the new groups.
+- DTC stories have a "Cycle" column (the drive cycle of the first report, with "(inferred)" when cycles come from bus silence) and a tooltip with the cycles observed afterwards.
+- E2E check window: profiles 4, 6, 7 and 11 are selectable; for the fixed-header profiles 4, 6 and 7 the layout field is the header start byte and the data ID may have 8 hex digits (profiles 4 and 7).
+- CLI: `report e2e` accepts `--profile p1|p2|p4|p5|p6|p7|p11` and `--header-byte <n>` (header start byte for p4/p6/p7, CRC byte otherwise).
+- The OBD decoding and the ECU identities of one analysis run are computed once (shared diagnostic prescan) and reused by the conversations and the insight report.

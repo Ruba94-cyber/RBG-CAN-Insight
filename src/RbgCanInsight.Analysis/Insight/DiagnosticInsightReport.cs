@@ -31,6 +31,9 @@ public sealed record DiagnosticInsightReport(
     /// <summary>0x86 ResponseOnEvent setups and event-triggered responses; null when none were analysed.</summary>
     public RoeReport? ResponseOnEvent { get; init; }
 
+    /// <summary>Ignition / engine / bus-silence drive cycles of the trace (R2-15); feeds the cycle column of the DTC stories.</summary>
+    public DriveCycleModel? DriveCycles { get; init; }
+
     /// <summary>Findings that do not depend on a loaded specification: UDS rules and ISO-TP rules.</summary>
     public int StructuralFindingCount => StructuralConformance.Count;
 }
@@ -82,10 +85,16 @@ public static class DiagnosticInsightBuilder
             ConformanceRows.WithCatalog(conformance, catalog), transactions, traceEnd)
         {
             Catalog = catalog,
+            DriveCycles = BuildCycles(frames, conversations, services, cancellationToken),
             Authentication = AuthenticationAnalyzer.Analyze(transactions, cancellationToken),
             ResponseOnEvent = ResponseOnEventTracker.Analyze(transactions, cancellationToken)
         };
     }
+
+    private static DriveCycleModel BuildCycles(IReadOnlyList<CanFrame> frames, IReadOnlyList<DiagnosticConversation> conversations,
+        VehicleEventServices? services, CancellationToken cancellationToken) =>
+        DriveCycleSegmenter.Build(frames, conversations, services?.Get<DriveCycleSettings>(), services?.Get<DriveCycleInputs>(),
+            cancellationToken);
 
     /// <summary>The specification findings of the loaded catalogs (all of them or one chosen), as grid rows.</summary>
     public static IReadOnlyList<ConformanceRow> SpecRows(

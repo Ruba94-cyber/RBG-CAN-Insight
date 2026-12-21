@@ -11,7 +11,7 @@ using RbgCanInsight.Domain;
 
 namespace RbgCanInsight.App;
 
-/// <summary>Self-contained AUTOSAR E2E (profiles 1, 2, 5) check of one CAN ID in the loaded trace.</summary>
+/// <summary>Self-contained AUTOSAR E2E (profiles 1, 2, 4, 5, 6, 7, 11) check of one CAN ID in the loaded trace.</summary>
 public partial class E2eCheckWindow : Window
 {
     private readonly IReadOnlyList<CanFrame> _frames;
@@ -37,12 +37,10 @@ public partial class E2eCheckWindow : Window
     }
 
     private static E2eProfile ProfileOf(ComboBox box) =>
-        ((box.SelectedItem as ComboBoxItem)?.Tag as string) switch
-        {
-            "P02" => E2eProfile.P02,
-            "P05" => E2eProfile.P05,
-            _ => E2eProfile.P01
-        };
+        E2eCheckLogic.ParseProfile((box.SelectedItem as ComboBoxItem)?.Tag as string) ?? E2eProfile.P01;
+
+    private static int IndexOf(ComboBox box, E2eProfile profile) =>
+        box.Items.OfType<ComboBoxItem>().ToList().FindIndex(i => (i.Tag as string) == E2eCheckLogic.ProfileTag(profile));
 
     private void RefreshIds()
     {
@@ -87,12 +85,16 @@ public partial class E2eCheckWindow : Window
         var d = E2eCheckLogic.DefaultLayout(ProfileOf(ProfileBox));
         CrcByteBox.Text = d.CrcByte.ToString();
         CounterBitBox.Text = d.CounterBit.ToString();
+        var captions = E2eCheckLogic.LayoutCaptions(ProfileOf(ProfileBox));
+        CrcByteLabel.Text = captions.First;
+        CounterBitLabel.Text = captions.Second;
+        CounterBitBox.IsEnabled = captions.Second.Length > 0;
     }
 
     private void OnHintClick(object sender, RoutedEventArgs e)
     {
         if (_hint is null) return;
-        ProfileBox.SelectedIndex = _hint.Profile switch { E2eProfile.P02 => 1, E2eProfile.P05 => 2, _ => 0 };
+        ProfileBox.SelectedIndex = Math.Max(0, IndexOf(ProfileBox, _hint.Profile));
         CrcByteBox.Text = _hint.CrcByte.ToString();
         CounterBitBox.Text = _hint.CounterBitOffset.ToString();
     }

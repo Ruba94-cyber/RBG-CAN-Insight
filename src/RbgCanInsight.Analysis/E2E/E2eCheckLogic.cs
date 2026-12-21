@@ -67,8 +67,50 @@ public static class E2eCheckLogic
         frames.Count == 0 ? 8 : frames.GroupBy(f => f.Data.Length)
             .OrderByDescending(g => g.Count()).ThenByDescending(g => g.Key).First().Key;
 
-    public static (int CrcByte, int CounterBit) DefaultLayout(E2eProfile p) =>
-        p == E2eProfile.P05 ? (0, 16) : (0, 8); // P04/P06/P07 use their fixed header layout instead
+    /// <summary>Profiles 4, 6 and 7 have a fixed header; their "CRC byte" field is the header's first byte.</summary>
+    public static bool IsWide(E2eProfile p) => p is E2eProfile.P04 or E2eProfile.P06 or E2eProfile.P07;
+
+    /// <summary>Default layout: (CRC byte or header byte, counter bit). P01/P02/P11: CRC byte 0, counter in byte 1;
+    /// P05: CRC bytes 0-1, counter byte 2; P04/P06/P07: header at byte 0 (no counter bit).</summary>
+    public static (int CrcByte, int CounterBit) DefaultLayout(E2eProfile p) => p switch
+    {
+        E2eProfile.P05 => (0, 16),
+        E2eProfile.P04 or E2eProfile.P06 or E2eProfile.P07 => (0, 0),
+        _ => (0, 8)
+    };
+
+    /// <summary>Captions of the two layout fields in the window for a profile (the second is empty when unused).</summary>
+    public static (string First, string Second) LayoutCaptions(E2eProfile p) =>
+        IsWide(p) ? ("Header start byte", "") : ("CRC byte", "Counter bit");
+
+    /// <summary>Short tag ("P04") used by the window, the CLI and saved settings.</summary>
+    public static string ProfileTag(E2eProfile p) => p.ToString();
+
+    /// <summary>Accepts p1, P01, p04, 4, "profile 7" and the like; null when it is not one of the seven profiles.</summary>
+    public static E2eProfile? ParseProfile(string? text)
+    {
+        var t = (text ?? "").Trim().ToLowerInvariant().Replace("profile", "").Trim();
+        if (t.StartsWith('p')) t = t[1..];
+        return int.TryParse(t, NumberStyles.None, CultureInfo.InvariantCulture, out var n)
+            ? n switch
+            {
+                1 => E2eProfile.P01, 2 => E2eProfile.P02, 4 => E2eProfile.P04, 5 => E2eProfile.P05,
+                6 => E2eProfile.P06, 7 => E2eProfile.P07, 11 => E2eProfile.P11, _ => null
+            }
+            : null;
+    }
+
+    /// <summary>Hex digits of the data ID the profile uses: 8 for the 32-bit IDs of P04 and P07, else 4.</summary>
+    public static int DataIdHexDigits(E2eProfile p) => p is E2eProfile.P04 or E2eProfile.P07 ? 8 : 4;
+
+    public static bool TryParseDataId(E2eProfile profile, string? text, out uint value)
+    {
+        value = 0;
+        var s = (text ?? "").Trim();
+        if (s.StartsWith("0x", StringComparison.OrdinalIgnoreCase)) s = s[2..];
+        return s.Length >= 1 && s.Length <= DataIdHexDigits(profile) &&
+               uint.TryParse(s, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out value);
+    }
 
     public static bool TryParseHex(string? text, out ushort value)
     {
@@ -83,7 +125,11 @@ public static class E2eCheckLogic
         E2eIdEntry id, E2eProfile profile, string? dataIdHex, string? cycleMs, string? crcByte, string? counterBit,
         int payloadLength)
     {
-        if (!TryParseHex(dataIdHex, out var dataId))
+        if (!TryParseDataId(profile, dataIdHex, out var dataId32))
+            return (null, string.Create(CultureInfo.InvariantCulture,
+                $"Enter the Data ID as 1 to {DataIdHexDigits(profile)} hex digits (for example {(DataIdHexDigits(profile) == 8 ? "0001A2B3" : "1A2B")})."));
+        var dataId = (ushort)(dataId32 & 0xFFFF);
+        if (DataIdHexDigits(profile) == 4 && dataId32 > 0xFFFF)
             return (null, "Enter the Data ID as 1 to 4 hex digits (for example 1A2B).");
         double? cycle = null;
         if (!string.IsNullOrWhiteSpace(cycleMs))
@@ -99,10 +145,13 @@ public static class E2eCheckLogic
             return (null, "The CRC byte must be a whole number (0 is the first byte).");
         if (!string.IsNullOrWhiteSpace(counterBit) && !int.TryParse(counterBit.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out ctr))
             return (null, "The counter bit must be a whole number.");
+        var wide = IsWide(profile);
         var cfg = new E2eConfig
         {
             Channel = id.Channel, Id = id.Id, Extended = id.Extended, Profile = profile, DataId = dataId,
-            CrcBitOffset = crc * 8, CounterBitOffset = ctr, PayloadLength = payloadLength, CycleTimeSeconds = cycle
+            DataId32 = profile is E2eProfile.P04 or E2eProfile.P07 ? dataId32 : null,
+            CrcBitOffset = wide ? 0 : crc * 8, CounterBitOffset = wide ? 0 : ctr,
+            HeaderByteOffset = wide ? crc : 0, PayloadLength = payloadLength, CycleTimeSeconds = cycle
         };
         var err = E2eChecker.Validate(cfg);
         return err is null ? (cfg, null) : (null, err + " Adjust the CRC byte, counter bit or profile.");

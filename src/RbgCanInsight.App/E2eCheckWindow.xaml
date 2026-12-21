@@ -38,9 +38,13 @@
             <ComboBoxItem Content="Profile 1" Tag="P01" />
             <ComboBoxItem Content="Profile 2" Tag="P02" />
             <ComboBoxItem Content="Profile 5" Tag="P05" />
+            <ComboBoxItem Content="Profile 4 (32-bit data ID, CRC-32)" Tag="P04" />
+            <ComboBoxItem Content="Profile 6 (CRC-16, 8-bit counter)" Tag="P06" />
+            <ComboBoxItem Content="Profile 7 (32-bit data ID, CRC-64)" Tag="P07" />
+            <ComboBoxItem Content="Profile 11" Tag="P11" />
           </ComboBox>
           <TextBlock Text="Data ID (hex)" Margin="0,0,0,2" />
-          <TextBox x:Name="DataIdBox" Margin="0,0,0,8" MaxLength="6"
+          <TextBox x:Name="DataIdBox" Margin="0,0,0,8" MaxLength="10"
                    AutomationProperties.AutomationId="e2e.dataId" AutomationProperties.Name="Data ID in hex"
                    ToolTip="The 16-bit Data ID of this message from your E2E configuration, for example 1A2B" />
           <TextBlock Text="Expected cycle time (ms, optional)" Margin="0,0,0,2" />
@@ -54,13 +58,13 @@
               <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
             <StackPanel Grid.Column="0">
-              <TextBlock Text="CRC byte" Margin="0,0,0,2" />
+              <TextBlock x:Name="CrcByteLabel" Text="CRC byte" Margin="0,0,0,2" />
               <TextBox x:Name="CrcByteBox" Text="0"
                        AutomationProperties.AutomationId="e2e.crcByte" AutomationProperties.Name="CRC byte index"
                        ToolTip="Index of the CRC byte in the payload (0 is the first byte)" />
             </StackPanel>
             <StackPanel Grid.Column="2">
-              <TextBlock Text="Counter bit" Margin="0,0,0,2" />
+              <TextBlock x:Name="CounterBitLabel" Text="Counter bit" Margin="0,0,0,2" />
               <TextBox x:Name="CounterBitBox" Text="8"
                        AutomationProperties.AutomationId="e2e.counterBit" AutomationProperties.Name="Counter start bit"
                        ToolTip="Start bit of the counter: 8 is the low nibble of byte 1, 12 its high nibble" />

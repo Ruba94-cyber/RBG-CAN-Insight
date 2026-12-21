@@ -35,7 +35,7 @@ public static partial class CliCommands
           report candidates <trace> <out.csv>        counter and checksum candidates per identifier
           report busload <trace> <out.csv> --kbps <n> [--data-kbps <n>]   bus load per channel and second (upper estimate)
           report suggest-dbc <trace> <out.csv> <dbc1> [dbc2 ...]          rank DBC files by how well they fit the trace
-          report e2e <trace> <out.csv> --id <hex> [--channel <n>] --profile p1|p2|p5 --data-id <hex> [--cycle-ms <n>]
+          report e2e <trace> <out.csv> --id <hex> [--channel <n>] --profile p1|p2|p4|p5|p6|p7|p11 --data-id <hex> [--cycle-ms <n>] [--header-byte <n>]
                                                      AUTOSAR E2E check; prints one verdict line, exit 1 when problems are found
           report signal-stats <trace> <dbc> <out.csv> --signal Message.Signal   statistics, histogram, spectrum of one signal
           check-dbc <dbc> [--out report.csv] [--fail-on error|warning|review]   DBC consistency check (DBC-0xx rules); exit 1 when a finding at or above the level exists (default error)
@@ -398,7 +398,7 @@ public static partial class CliCommands
 
     private static async Task<int> E2eAsync(string[] a, TextWriter o, CancellationToken ct)
     {
-        var (pos, opts) = Parse(a, 2, 2, ["--id", "--channel", "--profile", "--data-id", "--cycle-ms"]);
+        var (pos, opts) = Parse(a, 2, 2, ["--id", "--channel", "--profile", "--data-id", "--cycle-ms", "--header-byte"]);
         var idArg = Required(opts, "--id").Trim();
         var idText = idArg;
         var extended = idText.EndsWith('x') || idText.EndsWith('X');
@@ -413,13 +413,8 @@ public static partial class CliCommands
             if (!int.TryParse(ch[0], NumberStyles.None, CultureInfo.InvariantCulture, out var c)) throw new UsageException("--channel expects a whole number.");
             channel = c;
         }
-        var profile = Required(opts, "--profile").ToLowerInvariant() switch
-        {
-            "p1" => E2eProfile.P01,
-            "p2" => E2eProfile.P02,
-            "p5" => E2eProfile.P05,
-            _ => throw new UsageException("--profile expects p1, p2 or p5.")
-        };
+        var profile = E2eCheckLogic.ParseProfile(Required(opts, "--profile"))
+            ?? throw new UsageException("--profile expects p1, p2, p4, p5, p6, p7 or p11.");
         var dataId = Required(opts, "--data-id");
         var cycle = opts.TryGetValue("--cycle-ms", out var cm) ? cm[0] : null;
 
@@ -432,7 +427,8 @@ public static partial class CliCommands
         }
         var entry = entries[0];
         var stream = E2eCheckLogic.StreamFrames(frames, entry);
-        var (cfg, error) = E2eCheckLogic.BuildConfig(entry, profile, dataId, cycle, null, null, E2eCheckLogic.DominantLength(stream));
+        var (cfg, error) = E2eCheckLogic.BuildConfig(entry, profile, dataId, cycle,
+            opts.TryGetValue("--header-byte", out var hb) ? hb[0] : null, null, E2eCheckLogic.DominantLength(stream));
         if (cfg is null) throw new UsageException(error ?? "Invalid E2E settings.");
         var report = E2eChecker.Check(stream, [cfg]);
         if (report.Summaries.Count == 0) throw new InvalidOperationException(report.ConfigError ?? "The E2E check produced no result.");

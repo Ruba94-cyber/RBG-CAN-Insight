@@ -5598,8 +5598,12 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                     : [];
                 var builtUdsInsight = DiagnosticInsightAnalyzer.Analyze(builtUdsTransactions, diagnosticCatalogs, frames,
                         sourceAt: physicalSourceAt);
+                // One shared prescan: the OBD decoding and the ECU identities are computed once for the conversations
+                // and the insight report instead of once per consumer.
+                var prescan = new DiagnosticPrescan(frames, diagnosticCatalogs);
+                var prescanObd = frames.Count > 0 ? prescan.ObdTransactions(token) : [];
                 builtConversations = frames.Count > 0
-                    ? DiagnosticConversationBuilder.Build(frames, builtUdsTransactions, physicalSourceAt, token, null, diagnosticCatalogs)
+                    ? DiagnosticConversationBuilder.Build(frames, builtUdsTransactions, physicalSourceAt, token, prescanObd, diagnosticCatalogs)
                     : [];
                 builtConversations = DoipDiagnostics.Merge(builtConversations, _doipDiagnostics);
                 if (frames.Count > 0)
@@ -5607,7 +5611,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                     builtInsight = DiagnosticInsightBuilder.Build(frames, builtConversations, builtUdsTransactions,
                         RbgCanInsight.Analysis.Events.VehicleEventServicesComposer.Compose(
                             vehicleEventSettings, databases, diagnosticCatalogs, builtTimelines),
-                        token, catalogs: diagnosticCatalogs);
+                        token, prescanObd, prescan.Identities(token), diagnosticCatalogs);
                     builtSpec = DiagnosticInsightBuilder.SpecRows(builtUdsTransactions, diagnosticCatalogs, token, builtInsight.Catalog);
                     builtPlotEvents = PlotEventBuilder.ToPlotEvents(builtInsight.Events);
                 }
