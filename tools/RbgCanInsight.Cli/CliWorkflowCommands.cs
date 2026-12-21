@@ -18,11 +18,12 @@ public static partial class CliCommands
     private static async Task<int> WorkflowAsync(string command, string[] rest, TextWriter o, CancellationToken ct)
     {
         var (pos, opts) = Parse(rest, 2, 2,
-            ["--dbc", "--catalog", "--project", "--assert", "--steps", "--fail-on", "--redact"],
+            ["--dbc", "--catalog", "--project", "--assert", "--steps", "--fail-on", "--redact", "--xlsx"],
             multi: ["--dbc", "--catalog", "--assert"], flags: ["--steps", "--redact"]);
         if (command != "dtc-story" && opts.ContainsKey("--steps")) throw new UsageException("--steps only applies to 'dtc-story'.");
         if (command != "conformance" && opts.ContainsKey("--fail-on")) throw new UsageException("--fail-on only applies to 'conformance'.");
-        if (command != "identity" && opts.ContainsKey("--redact")) throw new UsageException("--redact only applies to 'identity'.");
+        if (command is not ("identity" or "conformance") && opts.ContainsKey("--redact")) throw new UsageException("--redact only applies to 'identity' and 'conformance'.");
+        if (command != "conformance" && opts.ContainsKey("--xlsx")) throw new UsageException("--xlsx only applies to 'conformance'.");
         var assertions = ParseAssertions(opts);
         var failOn = command == "conformance" && opts.ContainsKey("--fail-on") ? ParseFailOn(opts) : -1;
 
@@ -41,6 +42,18 @@ public static partial class CliCommands
         await WriteTableAsync(pos[1], table, ct);
         var code = 0;
         var extra = "";
+        if (command == "conformance" && opts.TryGetValue("--xlsx", out var xlsx))
+        {
+            var rows = data.Insight.StructuralConformance.Concat(data.SpecFindings)
+                .OrderBy(c => c.Source).ThenBy(c => c.RuleId, StringComparer.Ordinal).ThenBy(c => c.TimestampNanoseconds)
+                .ThenBy(c => c.Ecu, StringComparer.Ordinal).ToArray();
+            ConformanceWorkbookExport.Write(xlsx[0], rows, trace.Catalogs, new ConformanceWorkbookOptions
+            {
+                Redactor = opts.ContainsKey("--redact") ? new DefaultRedactor() : null,
+                TraceName = pos[0]
+            });
+            extra += $" Workbook with {rows.Length} finding(s) written to {Path.GetFileName(xlsx[0])}.";
+        }
         if (failOn >= 0)
         {
             var failing = data.Insight.StructuralConformance.Concat(data.SpecFindings)
