@@ -118,6 +118,9 @@ public partial class MainWindow : Window
                 _viewModel.AnnounceEssentialUpgrade();
             }
         };
+        UpdateWindowTitle();
+        Projects.ProjectSession.DirtyChanged += OnProjectTitleStateChanged;
+        Projects.ProjectSession.ProjectChanged += OnProjectTitleStateChanged;
         Closing += (_, e) =>
         {
             if (_viewModel.DbcEditor.HasStagedChanges &&
@@ -144,6 +147,8 @@ public partial class MainWindow : Window
         };
         Closed += (_, _) =>
         {
+            Projects.ProjectSession.DirtyChanged -= OnProjectTitleStateChanged;
+            Projects.ProjectSession.ProjectChanged -= OnProjectTitleStateChanged;
             Plot.ZoomChanged -= OnMainPlotZoomChanged;
             Plot.FitRequested -= OnMainPlotFitRequested;
             Plot.LegendContextRequested -= OnMainPlotLegendContextRequested;
@@ -2063,6 +2068,13 @@ public partial class MainWindow : Window
     private void OnTraceToolsClick(object sender, RoutedEventArgs e) => TraceToolsWindow.Open(this, _viewModel);
 
     private void OnNotesClick(object sender, RoutedEventArgs e) => AnnotationsWindow.Open(this, _viewModel);
+
+    private void OnProjectTitleStateChanged(object? sender, EventArgs e) =>
+        Dispatcher.BeginInvoke(new Action(UpdateWindowTitle));
+
+    private void UpdateWindowTitle() =>
+        Title = RbgCanInsight.Analysis.Projects.WindowTitleFormatter.Format(
+            Projects.ProjectSession.Current.Name, Projects.ProjectSession.IsDirty);
 
     private void OnProjectSaveClick(object sender, RoutedEventArgs e) => Projects.ProjectCommands.SaveProject(this, _viewModel);
 
