@@ -38,6 +38,14 @@ public sealed class CddField
     public IReadOnlyList<(double Lo, double Hi, double F, double O)> Segments { get; init; } = [];
     /// <summary>Interpolation table points (raw x, physical y).</summary>
     public IReadOnlyList<(double X, double Y)> Points { get; init; } = [];
+    /// <summary>Attribute names used for the validity range of <see cref="Segments"/> (default lo/hi).</summary>
+    public (string Lo, string Hi) RangeAttrs { get; init; } = ("lo", "hi");
+    /// <summary>Attribute names used for <see cref="Points"/> (default x/y).</summary>
+    public (string X, string Y) PointAttrs { get; init; } = ("x", "y");
+    /// <summary>Emit a second, conflicting range dialect (low/high with other values) on every segment.</summary>
+    public bool AmbiguousRange { get; init; }
+    /// <summary>When set, every segment after the first uses these range attribute names (mixed dialects in one chain).</summary>
+    public (string Lo, string Hi)? SecondRangeAttrs { get; init; }
     /// <summary>Text table entries covering a raw range.</summary>
     public IReadOnlyList<(int Lo, int Hi, string Text)> EnumRanges { get; init; } = [];
     public IReadOnlyList<CddField> Children { get; init; } = [];
@@ -380,10 +388,16 @@ public sealed class CddBuilder
         if (f.Unit.Length > 0) typeSink.Append("<PVALUETYPE bl=\"64\" enc=\"dbl\" sig=\"1\" df=\"flt\" qty=\"atom\"><UNIT>").Append(Esc(f.Unit)).Append("</UNIT></PVALUETYPE>");
         if (kind == "COMPTBL")
             foreach (var (x, y) in f.Points)
-                typeSink.Append("<COMP x=\"").Append(Num(x)).Append("\" y=\"").Append(Num(y)).Append("\"/>");
+                typeSink.Append("<COMP ").Append(f.PointAttrs.X).Append("=\"").Append(Num(x)).Append("\" ").Append(f.PointAttrs.Y).Append("=\"").Append(Num(y)).Append("\"/>");
         else if (kind == "LINCOMP" && f.Segments.Count > 0)
-            foreach (var (lo, hi, fa, of) in f.Segments)
-                typeSink.Append("<COMP lo=\"").Append(Num(lo)).Append("\" hi=\"").Append(Num(hi)).Append("\" f=\"").Append(Num(fa)).Append("\" o=\"").Append(Num(of)).Append("\"/>");
+            for (var i = 0; i < f.Segments.Count; i++)
+            {
+                var (lo, hi, fa, of) = f.Segments[i];
+                var (loName, hiName) = i > 0 && f.SecondRangeAttrs is { } second ? second : f.RangeAttrs;
+                typeSink.Append("<COMP ").Append(loName).Append("=\"").Append(Num(lo)).Append("\" ").Append(hiName).Append("=\"").Append(Num(hi)).Append('"');
+                if (f.AmbiguousRange) typeSink.Append(" low=\"").Append(Num(lo + 1)).Append("\" high=\"").Append(Num(hi + 1)).Append('"');
+                typeSink.Append(" f=\"").Append(Num(fa)).Append("\" o=\"").Append(Num(of)).Append("\"/>");
+            }
         else if (kind == "LINCOMP")
         {
             typeSink.Append("<COMP f=\"").Append(Num(f.Factor ?? 1)).Append("\" o=\"").Append(Num(f.Offset)).Append("\"/>");
