@@ -61,7 +61,7 @@ public static class J1939DiagnosticDecoder
     public static string? DmLabel(uint pgn) => J1939Catalog.Normalize(pgn) switch
     {
         Dm1Pgn => "DM1", Dm2Pgn => "DM2", Dm3Pgn => "DM3", Dm5Pgn => "DM5", Dm11Pgn => "DM11", Dm13Pgn => "DM13",
-        Dm23Pgn => "DM23",
+        Dm23Pgn => "DM23", Dm4Pgn => "DM4", Dm12Pgn => "DM12",
         _ => null
     };
 

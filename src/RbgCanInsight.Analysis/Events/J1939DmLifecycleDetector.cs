@@ -47,6 +47,7 @@ public sealed class J1939DmLifecycleDetector : IVehicleEventDetector
         J1939DmEventKind.ClearRejected => ("dtc.j1939.clear-rejected", VehicleEventSeverity.Warning),
         J1939DmEventKind.ClearUnanswered => ("dtc.j1939.clear-unanswered", VehicleEventSeverity.Warning),
         J1939DmEventKind.TransportFailed => ("dtc.j1939.transfer-failed", VehicleEventSeverity.Warning),
+        J1939DmEventKind.FreezeFrameStored => ("dtc.j1939.freeze-frame", VehicleEventSeverity.Info),
         _ => ("dtc.j1939.dm13", VehicleEventSeverity.Info)
     };
 }
