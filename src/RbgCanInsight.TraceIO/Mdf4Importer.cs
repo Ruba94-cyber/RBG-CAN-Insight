@@ -61,14 +61,15 @@ public static class Mdf4Importer
         string path,
         [EnumeratorCancellation] CancellationToken cancellationToken = default,
         TraceImportHealth? diagnostics = null,
-        Mdf4ReadOptions? options = null)
+        Mdf4ReadOptions? options = null,
+        TraceReadOptions? readOptions = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         await Task.CompletedTask;
         Stream Open() => new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite,
             bufferSize: 64 * 1024, FileOptions.RandomAccess);
         options ??= Mdf4ReadOptions.Default;
-        foreach (var frame in ReadStream(Open, diagnostics, options))
+        foreach (var frame in ReadStream(Open, diagnostics, options, readOptions))
         {
             cancellationToken.ThrowIfCancellationRequested();
             yield return options.TimeShiftNanoseconds == 0
@@ -85,7 +86,7 @@ public static class Mdf4Importer
     private sealed record DataGroupPlan(int RecordIdSize, List<GroupLayout> Groups, long DataLink);
 
     private static IEnumerable<CanFrame> ReadStream(
-        Func<Stream> open, TraceImportHealth? diagnostics, Mdf4ReadOptions options)
+        Func<Stream> open, TraceImportHealth? diagnostics, Mdf4ReadOptions options, TraceReadOptions? readOptions = null)
     {
         if (options.MaxBlockBytes < 1024 || options.ChunkBytes < 64)
             throw new ArgumentOutOfRangeException(nameof(options), "MDF4 read limits are too small.");
@@ -177,11 +178,22 @@ public static class Mdf4Importer
             }
         }
 
-        var sources = plans.Select(plan => new DataGroupReader(plan, open, unfinalized, diagnostics, options)).ToList();
+        // Seeking and seek points need one data group: with several groups the frames are merged by timestamp and a
+        // frame number no longer maps to one position in one record stream.
+        var seekable = plans.Count == 1 && !plans[0].Groups.Any(g => g.IsVariableLength);
+        if (readOptions?.Seek is not null && !seekable)
+            throw new InvalidDataException("This MF4 file has no seekable data layout (several or variable-length data groups).");
+        long sequence = readOptions?.Seek?.FrameIndex ?? 0;
+        if (readOptions?.Seek is { } requested && (requested.FrameIndex < 0 || requested.ByteOffset <= 0))
+            throw new InvalidDataException("The MF4 seek point is invalid.");
+        Action<long>? onBlock = seekable && readOptions?.OnSeekPoint is { } report
+            ? link => report(new TraceSeekStart(sequence, link))
+            : null;
+        var sources = plans.Select(plan => new DataGroupReader(plan, open, unfinalized, diagnostics, options,
+            readOptions?.Seek?.ByteOffset, onBlock)).ToList();
         var enumerators = new List<IEnumerator<CanFrame>>();
         try
         {
-            long sequence = 0;
             if (sources.Count == 1)
             {
                 foreach (var frame in sources[0].Frames())
@@ -224,7 +236,8 @@ public static class Mdf4Importer
     /// carrying a partially received record across chunk and block boundaries.</summary>
     private sealed class DataGroupReader(
         DataGroupPlan plan, Func<Stream> open, bool unfinalized,
-        TraceImportHealth? diagnostics, Mdf4ReadOptions options)
+        TraceImportHealth? diagnostics, Mdf4ReadOptions options,
+        long? skipUntilBlock = null, Action<long>? onBlockStart = null)
     {
         private readonly Dictionary<ulong, GroupLayout> _byId = plan.Groups
             .GroupBy(group => group.RecordId).ToDictionary(g => g.Key, g => g.First());
@@ -404,6 +417,7 @@ public static class Mdf4Importer
         {
             var visited = new HashSet<long>();
             var pending = new Stack<long>();
+            var skipping = skipUntilBlock is not null;
             pending.Push(plan.DataLink);
             while (pending.Count > 0)
             {
@@ -414,6 +428,13 @@ public static class Mdf4Importer
                 if (!visited.Add(link))
                     throw new InvalidDataException("Cyclic or repeated MDF4 data-block link; refusing duplicate records.");
                 var block = Block.ReadHeader(stream, link, options.MaxBlockBytes);
+                if (block.Id is "##DT" or "##DV" or "##DZ")
+                {
+                    if (skipping && link == skipUntilBlock) skipping = false;
+                    if (skipping) continue; // before the seek point: only the header was read
+                    // A record boundary at the start of a data block is a place to restart reading.
+                    if (_carryLength == 0) onBlockStart?.Invoke(link);
+                }
                 switch (block.Id)
                 {
                     case "##DT" or "##DV":
@@ -470,6 +491,8 @@ public static class Mdf4Importer
                             $"MDF4 data block '{block.Id}' is not supported by the raw CAN importer.");
                 }
             }
+            if (skipping)
+                throw new InvalidDataException("The MF4 seek point was not found in the data block chain.");
         }
 
         private byte[] InflateDz(Stream stream, Block block)

@@ -6,7 +6,8 @@ namespace RbgCanInsight.Analysis.Events;
 internal static class UdsEventInputs
 {
     /// <summary>The UDS transactions behind the conversations of the context; when the caller supplied no
-    /// conversations the frames are analysed (deterministic, pure).</summary>
+    /// conversations the shared <see cref="DiagnosticPrescan"/> service or, failing that, an own pass over the frames
+    /// (with the catalogs of the service bag) supplies them (deterministic, pure).</summary>
     public static IReadOnlyList<DiagnosticTransaction> Transactions(VehicleEventContext context,
         CancellationToken cancellationToken)
     {
@@ -15,7 +16,13 @@ internal static class UdsEventInputs
             .DistinctBy(t => t.Sequence).OrderBy(t => t.StartTimestampNanoseconds).ThenBy(t => t.Sequence).ToArray();
         if (fromConversations.Length > 0 || context.Conversations.Count > 0) return fromConversations;
         if (context.Frames.Count == 0) return [];
-        return UdsTransactionAnalyzer.Analyze(context.Frames, null, null, cancellationToken);
+        // The shared prescan (when it was built for this very frame list) owns the one UDS pass of the whole run.
+        var prescan = context.Services.Get<DiagnosticPrescan>();
+        if (prescan is not null && ReferenceEquals(prescan.Frames, context.Frames))
+            return prescan.UdsTransactions(cancellationToken);
+        // Own pass: the loaded catalogs matter (variant and declared-service resolution), so pass them on.
+        var catalogs = context.Services.Get<SpecConformanceCatalogs>()?.Catalogs ?? prescan?.Catalogs;
+        return UdsTransactionAnalyzer.Analyze(context.Frames, catalogs, null, cancellationToken);
     }
 
     public static VehicleEventSeverity Map(DiagnosticTimingSeverity severity) => severity switch

@@ -7,5 +7,6 @@
     <ProjectReference Include="..\RbgCanInsight.Dbc\RbgCanInsight.Dbc.csproj" />
     <ProjectReference Include="..\RbgCanInsight.DiagData\RbgCanInsight.DiagData.csproj" />
     <ProjectReference Include="..\RbgCanInsight.Diagnostics\RbgCanInsight.Diagnostics.csproj" />
+    <ProjectReference Include="..\RbgCanInsight.TraceIO\RbgCanInsight.TraceIO.csproj" />
   </ItemGroup>
 </Project>

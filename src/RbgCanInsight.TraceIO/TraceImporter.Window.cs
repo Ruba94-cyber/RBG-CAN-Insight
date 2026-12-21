@@ -30,7 +30,7 @@ public sealed record PartialLoadInfo(TraceLoadWindow Window, long FramesLoaded, 
 
 public static partial class TraceImporter
 {
-    /// <summary>Reads only the frames inside <paramref name="window"/>. With a valid <paramref name="index"/> that says the file's
+    /// <summary>Reads only the frames inside <paramref name="window"/>. With a valid, current <paramref name="index"/> (same file size and write time) that says the file's
     /// timestamps are in order, reading stops as soon as a frame is past the window; otherwise the whole file is scanned
     /// (frames outside are dropped as they are read, so memory holds only the window). Cancellation and progress (frames
     /// scanned, reported every 65,536) are supported.</summary>
@@ -43,8 +43,20 @@ public static partial class TraceImporter
         var frames = new List<CanFrame>();
         long scanned = 0, outside = 0;
         var stoppedEarly = false;
-        var canStop = index is { TimestampsInOrder: true };
-        await foreach (var frame in ReadAsync(path, cancellationToken).ConfigureAwait(false))
+        // An index only counts while the file still has the size and write time it was built from.
+        var usable = index is not null && index.Matches(path);
+        var canStop = usable && index!.TimestampsInOrder;
+        // With a valid, current index the read restarts at the nearest checkpoint before the window instead of at the
+        // start of the file; any problem with the seek falls back to the full read below.
+        long skipped = 0;
+        IAsyncEnumerable<CanFrame> source = ReadAsync(path, cancellationToken);
+        if (usable && SupportsSeek(path) &&
+            index!.SeekStartFor(window.FromNanoseconds, window.ToNanoseconds) is { } seek)
+        {
+            var probe = await TrySeekAsync(path, seek.Start, seek.TimestampNanoseconds, cancellationToken).ConfigureAwait(false);
+            if (probe is not null) { source = probe; skipped = seek.Start.FrameIndex; }
+        }
+        await foreach (var frame in source.ConfigureAwait(false))
         {
             scanned++;
             if ((scanned & 0xFFFF) == 0) progress?.Report(scanned);
@@ -56,7 +68,39 @@ public static partial class TraceImporter
             }
         }
         progress?.Report(scanned);
-        return (frames, new PartialLoadInfo(window, frames.Count, outside, stoppedEarly, index?.FrameCount));
+        return (frames, new PartialLoadInfo(window, frames.Count, outside + skipped, stoppedEarly, usable ? index!.FrameCount : null));
+    }
+
+    /// <summary>Opens a read at <paramref name="seek"/> and checks that its first frame can be produced; returns null when
+    /// the file does not accept the seek point (changed layout), so the caller reads from the start.</summary>
+    private static async Task<IAsyncEnumerable<CanFrame>?> TrySeekAsync(string path, TraceSeekStart seek, long expectedTimestamp, CancellationToken ct)
+    {
+        try
+        {
+            var enumerator = ReadAsync(path, new TraceReadOptions { Seek = seek }, ct).GetAsyncEnumerator(ct);
+            // Frames are produced lazily; materialise the first one to validate the seek point, then chain the rest.
+            if (!await enumerator.MoveNextAsync().ConfigureAwait(false) ||
+                enumerator.Current.TimestampNanoseconds != expectedTimestamp ||
+                enumerator.Current.Sequence != seek.FrameIndex + 1)
+            {
+                await enumerator.DisposeAsync().ConfigureAwait(false);
+                return null; // not the frame the index promised: do not trust the index, read from the start
+            }
+            return Chain(enumerator);
+        }
+        catch (Exception ex) when (ex is InvalidDataException or NotSupportedException or IOException or EndOfStreamException)
+        {
+            return null;
+        }
+    }
+
+    private static async IAsyncEnumerable<CanFrame> Chain(IAsyncEnumerator<CanFrame> enumerator)
+    {
+        await using (enumerator.ConfigureAwait(false))
+        {
+            do yield return enumerator.Current;
+            while (await enumerator.MoveNextAsync().ConfigureAwait(false));
+        }
     }
 }
 

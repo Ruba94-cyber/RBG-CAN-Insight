@@ -50,7 +50,7 @@ public static partial class CliCommands
                                                      self-contained diagnostic report (summary, ECU identity, conversations, DTC stories, events, conformance, transfers, security, annotations); --redact masks VIN, serial numbers, paths and authors; no timestamp unless --stamp is given, so repeated runs are byte-identical
           conversations|events|dtc-story|conformance|identity <trace> <out|-> [--dbc a.dbc ...] [--catalog c.odx ...] [--project p.rbgproj] [--assert "<expr>" ...]
                                                      decoded diagnostic tables; "-" writes the table to stdout (the summary line then goes to stderr); dtc-story takes --steps,
-                                                     conformance takes --fail-on error|warning|review, identity takes --redact;
+                                                     conformance takes --fail-on error|warning|review and --xlsx <file.xlsx> (Summary, Findings and Rules sheets; --redact masks VINs and paths), identity takes --redact;
                                                      --assert is a pass/fail check such as "events.count(BusState) == 0 && conversations.problems <= 2" (exit 1 when false)
           query <trace> "<expr>" [<out|->] [--frames] [--dbc ...] [--catalog ...] [--project p] [--assert "<expr>" ...]
                                                      diagnostic query, e.g. "svc=22 did=F190|F18C", "nrc=31|78 OR dur>50ms", "dtc=P0420 -ecu=0x7E1", "text~\"vin\"";
