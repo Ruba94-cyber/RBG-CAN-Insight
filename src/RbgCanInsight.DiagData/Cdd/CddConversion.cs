@@ -18,7 +18,7 @@ namespace RbgCanInsight.DiagData;
 /// </remarks>
 internal static class CddConversion
 {
-    private const int MaximumBcdBits = 8;
+    private const int MaximumBcdBits = 64;
     private const int MaximumScales = 4096;
 
     private enum SpecKind { Identity, Linear, Scales, Table, Invalid }
@@ -79,16 +79,15 @@ internal static class CddConversion
         }
     }
 
-    /// <summary>Coding for a packed-BCD field (at most 8 bit, whole nibbles). An invalid nibble (A-F) has no
-    /// scale, so the evaluator flags the value instead of converting it.</summary>
+    /// <summary>Coding for a packed-BCD field (whole nibbles, up to 64 bit). Up to 8 bit it is a scale table; wider fields
+    /// carry <see cref="OdxFieldCoding.BcdDigits"/> and the raw integer is turned into its decimal value first. An invalid
+    /// nibble (A-F) is flagged instead of converted. A 64 bit BCD value above 2^53 stays raw (not exact in a double).</summary>
     public static OdxFieldCoding? ForBcd(XElement type, string name, int bits, out string? issue)
     {
         issue = null;
-        if (bits is not (4 or 8))
+        if (bits <= 0 || bits % 4 != 0 || bits > MaximumBcdBits)
         {
-            issue = bits % 4 == 0 && bits <= 64
-                ? $"BCD field '{name}' is {bits} bit wide; only 4 and 8 bit BCD fields are converted, use CddBcd.TryDecode on the raw bytes."
-                : $"BCD field '{name}' ({bits} bit) does not consist of whole nibbles; raw only.";
+            issue = $"BCD field '{name}' ({bits} bit) does not consist of whole nibbles up to {MaximumBcdBits} bit; raw only.";
             return null;
         }
         var spec = ReadSpec(type);
@@ -99,6 +98,10 @@ internal static class CddConversion
         }
         var f = spec.Kind == SpecKind.Linear ? spec.Factor : 1d;
         var o = spec.Kind == SpecKind.Linear ? spec.Offset : 0d;
+        if (bits > 8)
+            return Wrap(name, "A_UINT32", "LINEAR",
+                $"<COMPU-SCALE><COMPU-RATIONAL-COEFFS><COMPU-NUMERATOR><V>{Num(o)}</V><V>{Num(f)}</V></COMPU-NUMERATOR></COMPU-RATIONAL-COEFFS></COMPU-SCALE>")
+                .AsBcd(bits / 4);
         var scales = new List<string>();
         var digits = bits / 4;
         for (var raw = 0; raw < (1 << bits); raw++)

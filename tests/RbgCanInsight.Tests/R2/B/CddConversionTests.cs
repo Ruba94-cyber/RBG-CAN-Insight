@@ -138,12 +138,13 @@ public sealed class CddConversionTests
     }
 
     [Fact]
-    public void Bcd_WiderThanEightBits_StaysRawWithReason_AndHelperDecodes()
+    public void Bcd_WiderThanEightBits_IsConverted_AndHelperDecodes()
     {
+        // R3-09: whole-nibble BCD up to 64 bit is converted by the field layer (previously raw only).
         var catalog = Catalog(b => b.DidRecord(0xF213, "B", new CddField { Name = "D", Bits = 32, Encoding = "bcd" }));
         var did = Single(catalog);
-        Assert.False(did.Fields[0].SupportsPhysicalConversion);
-        Assert.Contains(did.EngineeringIssues, i => i.Contains("BCD field"));
+        Assert.True(did.Fields[0].SupportsPhysicalConversion);
+        Assert.Equal(12345678, Read(catalog, 0xF213, 0x12, 0x34, 0x56, 0x78).Values[0].NumericValue);
         Assert.True(CddBcd.TryDecode([0x12, 0x34, 0x56, 0x78], out var value));
         Assert.Equal(12345678, value);
         Assert.False(CddBcd.TryDecode([0x12, 0x3C], out _));
