@@ -16,6 +16,7 @@ using RbgCanInsight.Diagnostics;
 using RbgCanInsight.Domain;
 using RbgCanInsight.TraceIO;
 using RbgCanInsight.TraceIO.Demo;
+using RbgCanInsight.TraceIO.Doip;
 using RbgCanInsight.TraceIO.Sessions;
 
 namespace RbgCanInsight.App.ViewModels;
@@ -865,6 +866,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public event EventHandler? VehicleEventSettingsRequested;
 
     private IReadOnlyList<DiagnosticConversation> _insightConversations = [];
+    private DoipDiagnosticsResult _doipDiagnostics = DoipDiagnosticsResult.Empty;
+    /// <summary>"Ethernet / DoIP" when the loaded capture carries UDS over DoIP, else empty.</summary>
+    public string DoipSourceLabel => _doipDiagnostics.Conversations.Count > 0 ? _doipDiagnostics.SourceLabel : string.Empty;
     private IReadOnlyList<DiagnosticTransaction> _insightTransactions = [];
 
     /// <summary>Raised when the Next steps panel asks for the Export for AI file dialog (owned by the window).</summary>
@@ -2322,7 +2326,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    public bool IsTraceLoaded => _frames.Count > 0;
+    public bool IsTraceLoaded => _frames.Count > 0 || _doipDiagnostics.Conversations.Count > 0;
     public bool CanExportForAi => IsTraceLoaded && !IsAiExporting;
     public int FrameCount => _frames.Count;
     public IReadOnlyList<CanFrame> Frames => _framesSnapshot;
@@ -5011,6 +5015,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         var sourceCommitted = false;
         CanFrameCollection? imported = null;
         TraceSessionImportResult? multiImport = null;
+        DoipDiagnosticsResult doipResult = DoipDiagnosticsResult.Empty;
         var previousFrames = _loadedFrames;
         try
         {
@@ -5035,10 +5040,16 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 {
                     collector.Add(frame);
                 }
+                // A pcap / pcapng can also carry UDS over Ethernet (DoIP): read it with the separate DoIP reader.
+                if (DoipDiagnostics.IsDoipCandidate(path))
+                {
+                    var capture = await TraceImporter.ReadDoipAsync(path);
+                    doipResult = DoipDiagnostics.Analyze(DoipUdsAdapter.ToIsoTpMessages(capture), Mapping.Catalogs);
+                }
             });
             var importedHealth = importDiagnostics.Snapshot();
 
-            if (collector.Count == 0)
+            if (collector.Count == 0 && doipResult.Conversations.Count == 0)
             {
                 if (importDiagnostics.BusFrames.Total > 0)
                     BusFrames = importDiagnostics.BusFrames;
@@ -5066,6 +5077,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             _framesSnapshot = frames;
             _loadedFrames = imported;
             _importGeneration++;
+            _doipDiagnostics = doipResult;
             _traceImportHealth = importedHealth;
             BusFrames = importDiagnostics.BusFrames;
             _traceSourceFingerprint = sourceFingerprint;
@@ -5102,7 +5114,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 foreach (var sourcePath in sessionPaths ?? new[] { path })
                     if (!SourceDisplayName.IsSession(sourcePath)) AddRecent(sourcePath, "trace");
             await RebuildAnalysisAsync();
-            StatusText = $"Trace loaded: {TraceSummary} · {ImportHealthSummary}";
+            StatusText = $"Trace loaded: {TraceSummary} · {ImportHealthSummary}" +
+                (DoipSourceLabel.Length > 0 ? $" · {DoipSourceLabel}: {_doipDiagnostics.Conversations.Count} diagnostic conversation(s)" : string.Empty);
             if (!preserveWorkspace) ShowSessionWarnings();
             if (SelectedNavIndex == 0 && !_internalReload)
             {
@@ -5166,6 +5179,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         _framesSnapshot = [];
         PlotEvents = [];
         _insightConversations = [];
+        _doipDiagnostics = DoipDiagnosticsResult.Empty;
         _insightTransactions = [];
         Insight.Clear();
         BusFrames = new BusFrameCollection();
@@ -5587,6 +5601,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 builtConversations = frames.Count > 0
                     ? DiagnosticConversationBuilder.Build(frames, builtUdsTransactions, physicalSourceAt, token, null, diagnosticCatalogs)
                     : [];
+                builtConversations = DoipDiagnostics.Merge(builtConversations, _doipDiagnostics);
                 if (frames.Count > 0)
                 {
                     builtInsight = DiagnosticInsightBuilder.Build(frames, builtConversations, builtUdsTransactions,

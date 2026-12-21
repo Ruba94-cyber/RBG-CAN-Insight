@@ -1,0 +1,103 @@
+using RbgCanInsight.Analysis;
+using RbgCanInsight.Diagnostics;
+using RbgCanInsight.Diagnostics.Obd;
+using RbgCanInsight.Tests.Synthetic;
+using RbgCanInsight.TraceIO.Doip;
+using Xunit;
+
+namespace RbgCanInsight.Tests.R2.D;
+
+public sealed class Step3WiringTests
+{
+    private static IsoTpMessage Msg(long t, uint id, params byte[] payload) =>
+        new(0, id, true, t, t, [(int)(t / 1000)], payload, true, string.Empty);
+
+    [Fact]
+    public void WwhDidIsDecodedInReadDataByIdentifier()
+    {
+        var request = Msg(1000, 0x0E801010, 0x22, 0xF4, 0x0C);
+        var response = Msg(2000, 0x10100E80, 0x62, 0xF4, 0x0C, 0x1A, 0xF8);
+        var op = UdsServiceDecoder.Decode(request, [response], []);
+        var v = Assert.Single(op.Values);
+        Assert.Equal("1726 rpm", v.Physical);
+        Assert.Contains("Engine speed", v.Name);
+        Assert.Equal(1726, v.NumericValue);
+        Assert.Contains("OBD PID 0x0C", op.ObjectText);
+    }
+
+    [Fact]
+    public void WwhPidsSegmentInMultiDidResponse()
+    {
+        var request = Msg(1000, 0x0E801010, 0x22, 0xF4, 0x0C, 0xF4, 0x0D);
+        var response = Msg(2000, 0x10100E80, 0x62, 0xF4, 0x0C, 0x1A, 0xF8, 0xF4, 0x0D, 0x32);
+        var op = UdsServiceDecoder.Decode(request, [response], []);
+        Assert.Equal(2, op.Values.Count);
+        Assert.Equal(50, op.Values[1].NumericValue);
+    }
+
+    [Fact]
+    public void WwhTestResultAndInfoTypeAreDecoded()
+    {
+        var test = Msg(2000, 0x10100E80, 0x62, 0xF5, 0x01, 0x80, 0x0B, 0x05, 0xDC, 0x03, 0xE8, 0x07, 0xD0);
+        var op = UdsServiceDecoder.Decode(Msg(1000, 0x0E801010, 0x22, 0xF5, 0x01), [test], []);
+        Assert.Contains("pass", Assert.Single(op.Values).Physical);
+    }
+
+    [Fact]
+    public void WwhDtcReportRowsAreDescribed()
+    {
+        // 0x42: sub, functional group, availability mask, format 0x04 (ISO 14229-1), severity, DTC(3), status
+        var report = new byte[] { 0x59, 0x42, 0x33, 0xFF, 0xE0, 0x04, 0x41, 0x01, 0x33, 0x17, 0x09 };
+        var op = UdsServiceDecoder.Decode(Msg(1000, 0x0E801010, 0x19, 0x42, 0xFF, 0x33, 0x01), [Msg(2000, 0x10100E80, report)], []);
+        var dtc = Assert.Single(op.Dtcs);
+        Assert.StartsWith("P0133-17", dtc.ExtraData);
+        Assert.Contains("class A", dtc.ExtraData);
+    }
+
+    [Fact]
+    public void ObdValueTextDescribesReadinessAndTests()
+    {
+        var readiness = ObdDecoder.DecodePid(0x01, 0x01, [0x00, 0x07, 0xE5, 0xE5]);
+        var text = ObdValueText.Describe(readiness);
+        Assert.Contains("monitor(s) supported", text);
+        var wwh = WwhObdDecoder.DecodeDid(0xF501, [0x80, 0x0B, 0x05, 0xDC, 0x03, 0xE8, 0x07, 0xD0])!;
+        Assert.Contains("pass", ObdValueText.Describe(wwh.Values[0]));
+        Assert.Equal("06 On-board monitoring test results", ObdValueText.ModeLabel(0x06));
+    }
+
+    [Fact]
+    public void J1939LabelsNameDmAndEtp()
+    {
+        Assert.Equal("0x0FECA · DM1", J1939TransportLabels.PgnLabel(0xFECA));
+        Assert.StartsWith("ETP", J1939TransportLabels.KindLabel(J1939TransportKind.Etp));
+        Assert.StartsWith("BAM", J1939TransportLabels.KindLabel(J1939TransportKind.Bam));
+        Assert.StartsWith("0x12345", J1939TransportLabels.PgnLabel(0x12345));
+    }
+
+    [Fact]
+    public async Task DoipCaptureFeedsConversationsLabelledEthernet()
+    {
+        var pcap = new PcapBuilder()
+            .Packet(PcapBuilder.Tcp(PcapBuilder.DiagnosticMessage(0x0E80, 0x1010, 0x22, 0xF1, 0x90), 1, 50000, 13400))
+            .Packet(PcapBuilder.Tcp(PcapBuilder.DiagnosticMessage(0x1010, 0x0E80, 0x62, 0xF1, 0x90, 0x41, 0x42), 1, 13400, 50000, 2, 1))
+            .ToPcapng();
+        var path = Path.Combine(Path.GetTempPath(), "doip-d-" + Guid.NewGuid().ToString("N") + ".pcapng");
+        try
+        {
+            await File.WriteAllBytesAsync(path, pcap);
+            var capture = await RbgCanInsight.TraceIO.TraceImporter.ReadDoipAsync(path);
+            var result = DoipDiagnostics.Analyze(DoipUdsAdapter.ToIsoTpMessages(capture));
+            Assert.Equal("Ethernet / DoIP", result.SourceLabel);
+            var t = Assert.Single(result.Transactions);
+            Assert.Equal(DiagnosticOutcome.Positive, t.Outcome);
+            var c = Assert.Single(result.Conversations);
+            Assert.Contains("Ethernet / DoIP", c.Ecu);
+            Assert.Contains("VIN", c.Subject, StringComparison.OrdinalIgnoreCase);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public void EmptyDoipCaptureYieldsEmptyResult() =>
+        Assert.Empty(DoipDiagnostics.Analyze([]).Conversations);
+}

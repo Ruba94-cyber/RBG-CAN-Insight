@@ -466,7 +466,10 @@ public static class UdsServiceDecoder
             if (definition is null || definition.EngineeringIssues.Count > 0)
                 didPayloadFullyDecoded = false;
             var available = data.Length - (offset + 2);
-            var declaredBits = definition?.Fields.Count > 0
+            var wwhApplies = definition is null && !catalogs.Any(catalog => catalog.Parameters.Any(item => item.Did == did));
+            var wwhLength = wwhApplies ? WwhObdDecoder.ExpectedLength(did) : null;
+            var declaredBits = wwhLength is { } wwhBytes ? wwhBytes * 8
+                : definition?.Fields.Count > 0
                 ? definition.Fields.All(field => field.BitOffset >= 0 && field.BitLength > 0 &&
                     (long)field.BitOffset + field.BitLength <= int.MaxValue)
                     ? definition.Fields.Max(field => field.BitOffset + field.BitLength)
@@ -546,6 +549,18 @@ public static class UdsServiceDecoder
                         Provenance: trustedLayout && field.Odx is not null
                             ? $"{field.Odx.Provenance} · {definition.SourceFile}" : string.Empty));
                 }
+            }
+            else if (wwhApplies && WwhObdDecoder.DecodeDid(did, raw) is { } wwh)
+            {
+                // ISO 27145 OBD identifiers (0xF4xx PID, 0xF5xx-F7xx test results, 0xF8xx info type): same decoders as OBD on CAN.
+                if (!wwh.IsKnown || wwh.Issue.Length > 0) didPayloadFullyDecoded = false;
+                var first = wwh.Values.FirstOrDefault();
+                values.Add(new DecodedDiagnosticValue(
+                    $"DID 0x{did:X4}", wwh.Name, FormatHex(raw), wwh.Text, first?.Unit ?? string.Empty,
+                    wwh.Issue.Length > 0 ? wwh.Issue : "WWH-OBD (ISO 27145) identifier", did,
+                    wwh.Kind == WwhDidKind.ObdPid && first?.NumericValue is { } wn && double.IsFinite(wn) ? wn : null,
+                    ResponseBitOffset: wwhLength is not null ? (offset + 2) * 8 : null,
+                    ResponseBitLength: wwhLength is { } wl ? wl * 8 : null));
             }
             else
             {
@@ -924,6 +939,9 @@ public static class UdsServiceDecoder
 
         var offset = 2 + prefix;
         var recordLength = leading + 4;
+        // WWH-OBD reports (0x42 / 0x55 / 0x56) get severity, class, DTC format and status described per ISO 27145.
+        var wwhReport = sub is 0x42 or 0x55 or 0x56 ? DtcReportParser.Parse(data) : null;
+        var entryIndex = 0;
         while (offset + recordLength <= data.Length)
         {
             var codeAt = offset + leading;
@@ -936,6 +954,9 @@ public static class UdsServiceDecoder
                 1 => $"severity 0x{data[offset]:X2}",
                 _ => string.Empty
             };
+            if (wwhReport is not null && entryIndex < wwhReport.Entries.Count && wwhReport.Entries[entryIndex].Code == code)
+                extra = WwhObdDecoder.DescribeEntry(wwhReport, wwhReport.Entries[entryIndex]);
+            entryIndex++;
             dtcs.Add(new DecodedDtc(
                 code,
                 $"0x{code:X6}",
@@ -1127,6 +1148,8 @@ public static class UdsServiceDecoder
     {
         var definition = FindUniqueDid(did, catalogs, ecu);
         var name = definition?.DisplayName ?? StandardDids.GetValueOrDefault(did, string.Empty);
+        if (string.IsNullOrWhiteSpace(name) && definition is null && !catalogs.Any(catalog => catalog.Parameters.Any(item => item.Did == did)))
+            name = WwhObdDecoder.DidLabel(did) ?? string.Empty;
         return string.IsNullOrWhiteSpace(name) ? $"DID 0x{did:X4}" : $"DID 0x{did:X4} · {name}";
     }
 

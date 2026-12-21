@@ -153,7 +153,7 @@ public sealed class DiagnosticSymbolicDecoderTests
     public void DidSeriesIgnoresEmptyInputAndRawOnlyValues()
     {
         Assert.Empty(DiagnosticSymbolicDecoder.BuildDidSeries([]));
-        var tx = Analyze(new TraceBuilder().UdsExchange(Req, Resp, [0x22, 0xF4, 0x05], [0x62, 0xF4, 0x05, 90]));
+        var tx = Analyze(new TraceBuilder().UdsExchange(Req, Resp, [0x22, 0xF1, 0xA5], [0x62, 0xF1, 0xA5, 90]));
         Assert.Empty(DiagnosticSymbolicDecoder.BuildDidSeries(tx));
     }
 

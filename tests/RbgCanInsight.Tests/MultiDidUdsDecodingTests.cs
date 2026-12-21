@@ -19,10 +19,11 @@ public sealed class MultiDidUdsDecodingTests
     private static CanFrame Frame(uint id, byte[] bytes, long timestamp = 0) =>
         new(0, id, bytes, timestamp);
 
-    private static DiagnosticTransaction Analyze(IReadOnlyList<DidCatalog> catalogs, byte[] response) =>
+    private static DiagnosticTransaction Analyze(IReadOnlyList<DidCatalog> catalogs, byte[] response,
+        byte secondHigh = 0xF4, byte secondLow = 0x06) =>
         Assert.Single(UdsTransactionAnalyzer.Analyze(
             [
-                Frame(0x7E0, [0x05, 0x22, 0xF4, 0x05, 0xF4, 0x06, 0, 0]),
+                Frame(0x7E0, [0x05, 0x22, 0xF4, 0x05, secondHigh, secondLow, 0, 0]),
                 Frame(0x7E8, response, 10_000_000)
             ], catalogs));
 
@@ -98,12 +99,12 @@ public sealed class MultiDidUdsDecodingTests
     public void UnknownSecondDidHasNoFabricatedBoundaryOrNumericValue()
     {
         var transaction = Analyze([Catalog("ECM", Did(0xF405))],
-            [0x07, 0x62, 0xF4, 0x05, 0x20, 0xF4, 0x06, 0x30]);
+            [0x07, 0x62, 0xF4, 0x05, 0x20, 0xF1, 0xA6, 0x30], 0xF1, 0xA6);
 
         var decoded = Assert.Single(transaction.Decoded.Values);
         Assert.Equal(0xF405, decoded.Did);
         Assert.Equal(32d, decoded.NumericValue);
-        Assert.Contains("Cannot segment DID 0xF406", transaction.Decoded.ResponseSummary);
+        Assert.Contains("Cannot segment DID 0xF1A6", transaction.Decoded.ResponseSummary);
         Assert.False(transaction.Decoded.DidPayloadFullyDecoded);
     }
 

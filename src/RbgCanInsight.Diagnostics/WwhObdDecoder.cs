@@ -33,6 +33,25 @@ public static class WwhObdDecoder
 
     public static bool IsWwhObdDid(int did) => did is >= 0xF400 and <= 0xF8FF && (did >> 8) != 0xF9;
 
+    /// <summary>Fixed data length of a WWH-OBD DID when it is known from the J1979 catalog (mode 01 PIDs), else
+    /// null (test results and info types are variable and can only be a terminal DID of a response).</summary>
+    public static int? ExpectedLength(int did) =>
+        (did >> 8) == 0xF4 && Obd.ObdPidCatalog.TryGet(0x01, (byte)(did & 0xFF), out var def) && def.Length > 0
+            ? def.Length : null;
+
+    /// <summary>Short label for a WWH-OBD DID ("OBD PID 0x0C: Engine speed"), or null outside the WWH ranges.</summary>
+    public static string? DidLabel(int did)
+    {
+        if (!IsWwhObdDid(did)) return null;
+        var low = (byte)(did & 0xFF);
+        return (did >> 8) switch
+        {
+            0xF4 => Obd.ObdPidCatalog.TryGet(0x01, low, out var d) ? $"OBD PID 0x{low:X2}: {d.Name}" : $"OBD PID 0x{low:X2}",
+            0xF8 => Obd.ObdPidCatalog.TryGet(0x09, low, out var i) ? $"OBD info type 0x{low:X2}: {i.Name}" : $"OBD info type 0x{low:X2}",
+            _ => $"OBD test results 0x{low:X2} ({ObdMode06Decoder.MonitorName(low)})"
+        };
+    }
+
     public static WwhDidResult? DecodeDid(int did, ReadOnlySpan<byte> data)
     {
         var raw = data.ToArray();

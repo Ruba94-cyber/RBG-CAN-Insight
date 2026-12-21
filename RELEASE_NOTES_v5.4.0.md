@@ -61,3 +61,10 @@ Retain the licensing terms of the previous releases: the GitHub build is free fo
 - The flash session grid has a "File (0x38)" column (mode, path shown as `[path]/name`, declared size, resume position); refused or accepted DeleteFile operations are listed in the summary line.
 - New sub-view "Authentication / ROE": 0x29 exchanges with the state the ECU reported, rules AUTH-001..005, and ResponseOnEvent (0x86) setups with the number of linked event-triggered responses. Certificates and proofs are counted, never judged.
 - ECU state lanes now label the Authentication and ResponseOnEvent lanes correctly.
+
+## WWH-OBD, OBD, J1939 and DoIP in the diagnostic views (A2 wiring)
+
+- UDS DIDs 0xF4xx (OBD PID), 0xF5xx-0xF7xx (on-board test results) and 0xF8xx (OBD info type) are decoded with the J1979 tables when no catalog defines them; multi-DID 0xF4xx responses are segmented by the PID length. WWH-OBD DTC reports (0x42 / 0x55 / 0x56) show DTC format, severity, class and status per row.
+- OBD protocol table: the mode column carries the mode name, readiness-monitor values show supported / not-complete monitors, and mode 05 / 06 / WWH test records show their computed pass / fail verdict.
+- J1939 transport view: kind column names BAM, RTS/CTS and ETP; PGN column adds the DM label or catalog acronym (for example `0x0FECA · DM1`); DM1/DM2 delivered by ETP are listed as "ETP multi-packet".
+- A .pcap / .pcapng that carries DoIP (ISO 13400) opens like any trace: the UDS messages are paired into diagnostic conversations whose ECU column ends with "Ethernet / DoIP". A capture with only DoIP and no CAN frames is accepted.

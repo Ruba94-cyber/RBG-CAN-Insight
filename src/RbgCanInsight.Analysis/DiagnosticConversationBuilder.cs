@@ -234,9 +234,13 @@ public static class DiagnosticConversationBuilder
             return "Clear DTCs";
         if (t.Pid is not { } pid)
             return ObdPidCatalog.ModeName(t.Mode);
+        var value = response?.Values.FirstOrDefault(v => v.Pid == pid);
+        if (value is { Test: not null })
+            return ObdValueText.Describe(value);
         if (!ObdPidCatalog.TryGet(t.Mode, pid, out var def))
             return $"PID 0x{pid:X2}";
-        var value = response?.Values.FirstOrDefault(v => v.Pid == pid);
+        if (value is { Readiness: not null })
+            return ObdValueText.Describe(value);
         return value is { IsKnown: true } && !string.IsNullOrWhiteSpace(value.Text)
             ? $"{def.Name} = {value.Text}"
             : def.Name;
@@ -286,8 +290,12 @@ public static class DiagnosticConversationBuilder
             foreach (var index in message.FrameIndices)
                 transportFrames.Add(index);
             var physical = sourceAt?.Invoke(message.FrameIndices.Count > 0 ? message.FrameIndices[0] : 0) ?? 0;
-            var reason = message.Kind == J1939TransportKind.Bam
-                ? "BAM multi-packet" : "RTS/CTS multi-packet";
+            var reason = message.Kind switch
+            {
+                J1939TransportKind.Bam => "BAM multi-packet",
+                J1939TransportKind.Etp => "ETP multi-packet",
+                _ => "RTS/CTS multi-packet"
+            };
             Add(message.Channel, physical, message.SourceAddress, message.Pgn,
                 message.IsComplete ? message.Payload : null, message.IsComplete,
                 message.FrameIndices, message.StartTimestampNanoseconds, reason, message);

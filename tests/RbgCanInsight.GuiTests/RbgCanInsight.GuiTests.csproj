@@ -18,6 +18,9 @@
     <PackageReference Include="System.Drawing.Common" Version="10.0.15" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="../RbgCanInsight.Tests/Synthetic/PcapBuilder.cs" Link="Synthetic/PcapBuilder.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../../src/RbgCanInsight.App/RbgCanInsight.App.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="../../src/RbgCanInsight.TraceIO/RbgCanInsight.TraceIO.csproj" />
   </ItemGroup>

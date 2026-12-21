@@ -64,6 +64,34 @@ public static class UdsTransactionAnalyzer
             .Where(message => IsPlausibleUds(message, kwp))
             .OrderBy(message => message.StartTimestampNanoseconds)
             .ToArray();
+        return AnalyzeMessages(frames, messages, catalogs, kwp, prefixes, progress, cancellationToken, sourceAt);
+    }
+
+    /// <summary>Pairs already-reassembled UDS messages that did not come from CAN frames (DoIP / UDS over Ethernet:
+    /// every message is complete and carried by one packet). Frame indices of the messages are capture packet
+    /// indices; no CAN source-byte verification is attempted.</summary>
+    public static IReadOnlyList<DiagnosticTransaction> AnalyzeMessages(
+        IReadOnlyList<IsoTpMessage> messages,
+        IReadOnlyList<DidCatalog>? catalogs = null,
+        CancellationToken cancellationToken = default)
+    {
+        catalogs ??= [];
+        var kwp = KwpServiceDecoder.IsKwpCatalogSet(catalogs);
+        var plausible = messages.Where(message => IsPlausibleUds(message, kwp))
+            .OrderBy(message => message.StartTimestampNanoseconds).ToArray();
+        return AnalyzeMessages([], plausible, catalogs, kwp, null, null, cancellationToken, null);
+    }
+
+    private static IReadOnlyList<DiagnosticTransaction> AnalyzeMessages(
+        IReadOnlyList<CanFrame> frames,
+        IsoTpMessage[] messages,
+        IReadOnlyList<DidCatalog> catalogs,
+        bool kwp,
+        IReadOnlyDictionary<(int Channel, uint Identifier, bool Extended), int>? prefixes,
+        IProgress<UdsAnalysisProgress>? progress,
+        CancellationToken cancellationToken,
+        Func<int, int>? sourceAt)
+    {
         // Outstanding requests on unrelated buses, identifier widths or
         // services cannot match the same response. Index by that
         // immutable transport discriminator rather than scanning the
@@ -472,7 +500,7 @@ public static class UdsTransactionAnalyzer
                 message.Payload.Length > 0 && message.Payload[0] != 0x7F)
                 ?? responses.LastOrDefault();
             IsoTpSourceByteIndex? sourceIndex = null;
-            if (response is { IsComplete: true })
+            if (response is { IsComplete: true } && frames.Count > 0)
                 IsoTpSourceByteIndex.TryBuild(frames, response, out sourceIndex,
                     PrefixOf(prefixes, response));
 
