@@ -462,6 +462,46 @@ public static class RunStages
                 End("timeline", node, sw.Elapsed.TotalMilliseconds);
                 GC.KeepAlive(timelines);
             }
+
+            // ---- shared diagnostic prescan: every full-trace pass of the diagnostics runs once
+            if (stages.Contains("prescan"))
+            {
+                var node = Begin("prescan");
+                var sw = Stopwatch.StartNew();
+                var prescan = new DiagnosticPrescan(frames);
+                var conversations = prescan.Conversations().Count;
+                var identities = prescan.Identities().Count;
+                var stories = prescan.DtcStories().Count;
+                sw.Stop();
+                node["conversations"] = conversations;
+                node["identities"] = identities;
+                node["dtcStories"] = stories;
+                node["passes"] = string.Join(",", prescan.Runs.Select(kv => $"{kv.Key}={kv.Value}"));
+                Check("prescan runs each pass once", prescan.Runs.Values.All(v => v == 1), string.Join(",", prescan.Runs), "all 1");
+                End("prescan", node, sw.Elapsed.TotalMilliseconds);
+            }
+
+            // ---- sidecar index: build, save, reload
+            if (stages.Contains("sidecar"))
+            {
+                var node = Begin("sidecar");
+                var sw = Stopwatch.StartNew();
+                var index = TraceSidecarIndex.Build(trace, Enumerate(frames));
+                var buildMs = sw.Elapsed.TotalMilliseconds;
+                index.Save(trace);
+                var loadWatch = Stopwatch.StartNew();
+                var ok = TraceSidecarIndex.TryLoad(trace, out var loaded, out var why);
+                loadWatch.Stop();
+                sw.Stop();
+                node["buildMs"] = Math.Round(buildMs, 1);
+                node["reloadMs"] = Math.Round(loadWatch.Elapsed.TotalMilliseconds, 3);
+                node["checkpoints"] = index.Checkpoints.Count;
+                node["distinctIds"] = index.IdHistogram.Count;
+                node["indexBytes"] = new FileInfo(TraceSidecarIndex.PathFor(trace)).Length;
+                Check("sidecar reload", ok && loaded!.FrameCount == expected.Frames, why, "valid index");
+                File.Delete(TraceSidecarIndex.PathFor(trace));
+                End("sidecar", node, sw.Elapsed.TotalMilliseconds);
+            }
         }
         finally
         {
@@ -472,6 +512,11 @@ public static class RunStages
         }
         Console.WriteLine(problems.Count == 0 ? "OK" : "MISMATCH: " + string.Join("; ", problems));
         return problems.Count == 0 ? 0 : 3;
+    }
+
+    private static IEnumerable<CanFrame> Enumerate(IReadOnlyList<CanFrame> frames)
+    {
+        for (var i = 0; i < frames.Count; i++) yield return frames[i];
     }
 
     private static JsonObject Percentiles(double[] values, string unit)

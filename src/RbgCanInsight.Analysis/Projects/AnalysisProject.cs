@@ -75,6 +75,12 @@ public sealed class TraceFileRef : ProjectFileRef
     [JsonPropertyOrder(10)] public string? SessionId { get; set; }
     [JsonPropertyOrder(11)] public List<ProjectSessionFile>? SessionFiles { get; set; }
 
+    /// <summary>R2-21: time shift (nanoseconds, added to this trace's timestamps) that aligns it to the project baseline
+    /// trace. Additive: absent in older projects (null means unaligned); older readers keep it in ExtensionData.</summary>
+    [JsonPropertyOrder(12)] public long? AlignmentOffsetNanoseconds { get; set; }
+    /// <summary>R2-21: residual clock drift in parts per million relative to the baseline, when estimated.</summary>
+    [JsonPropertyOrder(13)] public double? AlignmentDriftPpm { get; set; }
+
     [JsonIgnore] public bool IsSession => !string.IsNullOrEmpty(SessionId);
 }
 
@@ -99,11 +105,21 @@ public sealed class CatalogFileRef : ProjectFileRef
     [JsonPropertyOrder(10)] public string Kind { get; set; } = "";
 }
 
+public static class SavedFilterKinds
+{
+    public const string Frame = "Frame";
+    public const string Diagnostic = "Diagnostic";
+}
+
 public sealed class SavedFilter
 {
     public string Name { get; set; } = "";
     public string? SearchText { get; set; }
     public string? FilterExpression { get; set; }
+    /// <summary>Which language <see cref="SearchText"/> / <see cref="FilterExpression"/> is written in: null or
+    /// "Frame" (the Trace filter, all projects written before this field existed) or "Diagnostic" (see
+    /// <see cref="SavedFilterKinds"/>). Unknown values are preserved.</summary>
+    public string? Kind { get; set; }
     [JsonExtensionData] public SortedDictionary<string, JsonElement>? ExtensionData { get; set; }
 }
 

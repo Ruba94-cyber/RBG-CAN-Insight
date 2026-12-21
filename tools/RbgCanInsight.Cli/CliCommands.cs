@@ -46,10 +46,26 @@ public static partial class CliCommands
           import-vector <in> [--out project.rbgproj] [--report summary.json]   non-destructively import Vector snapshot/XVP/sysvar/CFG folder metadata
           report timing <trace> <out.csv> [--p2-ms <n>] [--p2star-ms <n>] [--s3-ms <n>] [--nbs-ms <n>] [--ncr-ms <n>]   UDS/ISO-TP timing findings (P2, P2*, NRC 0x78, S3, N_Bs, N_Cr, STmin); exit 1 on errors
           report faults <trace> <out.csv>             per-ECU fault memory table with status bits and decoded snapshot / extended data
+          report html|pdf <trace> <out> [--dbc a.dbc ...] [--catalog c.odx ...] [--project p.rbgproj] [--redact] [--stamp <text>] [--max-rows <n>] [--title <text>]
+                                                     self-contained diagnostic report (summary, ECU identity, conversations, DTC stories, events, conformance, transfers, security, annotations); --redact masks VIN, serial numbers, paths and authors; no timestamp unless --stamp is given, so repeated runs are byte-identical
+          conversations|events|dtc-story|conformance|identity <trace> <out|-> [--dbc a.dbc ...] [--catalog c.odx ...] [--project p.rbgproj] [--assert "<expr>" ...]
+                                                     decoded diagnostic tables; "-" writes the table to stdout (the summary line then goes to stderr); dtc-story takes --steps,
+                                                     conformance takes --fail-on error|warning|review, identity takes --redact;
+                                                     --assert is a pass/fail check such as "events.count(BusState) == 0 && conversations.problems <= 2" (exit 1 when false)
+          query <trace> "<expr>" [<out|->] [--frames] [--dbc ...] [--catalog ...] [--project p] [--assert "<expr>" ...]
+                                                     diagnostic query, e.g. "svc=22 did=F190|F18C", "nrc=31|78 OR dur>50ms", "dtc=P0420 -ecu=0x7E1", "text~\"vin\"";
+                                                     terms: svc sub did rid nrc dtc ecu kind dur t cert proto text; catalog names work (did=EngineSpeed); prints the matching
+                                                     conversations (or with --frames the frame numbers); exit 2 with position and suggestions when the query is invalid
+          batch <script.rbgbatch.json> [--var name=value ...] [--summary <out.json|->] [--continue-on-error]
+                                                     run the steps of a JSON script ({"vars":{..},"steps":[{"command":"report","args":["busload","${trace}","out.csv","--kbps","500"]}]});
+                                                     ${name} substitution, stop on the first failing step unless continueOnError, "parallel":true steps run together up to --threads
+        Global options (any position): --format csv|json|jsonl   table files and "-" output (json: {"schema","headers","rows"}; jsonl: one object per row) and the result envelope of summary lines
+                                       --quiet   suppress summary lines on stdout (errors stay on stderr)
+                                       --threads <n>   concurrent steps for batch (default 1)
         Exit codes: 0 ok, 1 findings or errors, 2 usage. Report commands print a single summary line on stdout.
         """;
 
-    public static async Task<int> RunAsync(string[] args, TextWriter stdout, TextWriter stderr, CancellationToken ct = default)
+    private static async Task<int> RunCoreAsync(string[] args, TextWriter stdout, TextWriter stderr, CancellationToken ct)
     {
         try
         {
@@ -80,6 +96,13 @@ public static partial class CliCommands
                 case "compare": code = await CompareAsync(rest, stdout, ct); break;
                 case "export-odx": code = await ExportOdxAsync(rest, stdout, ct); break;
                 case "import-vector": code = await ImportVectorAsync(rest, stdout, ct); break;
+                case "conversations":
+                case "events":
+                case "dtc-story":
+                case "conformance":
+                case "identity": code = await WorkflowAsync(args[0], rest, stdout, ct); break;
+                case "query": code = await QueryAsync(rest, stdout, ct); break;
+                case "batch": code = await BatchAsync(rest, stdout, ct); break;
                 default: throw new UsageException($"Unknown command '{args[0]}'.");
             }
             return code;
@@ -213,7 +236,7 @@ public static partial class CliCommands
 
     private static async Task<int> ReportAsync(string[] a, TextWriter o, CancellationToken ct)
     {
-        if (a.Length == 0) throw new UsageException("report needs a sub-command (j1939, xcp, obd, lin, flexray, canxl, candidates, busload, suggest-dbc, e2e, signal-stats, timing, faults).");
+        if (a.Length == 0) throw new UsageException("report needs a sub-command (j1939, xcp, obd, lin, flexray, canxl, candidates, busload, suggest-dbc, e2e, signal-stats, timing, faults, html, pdf).");
         var rest = a[1..];
         switch (a[0])
         {
@@ -364,6 +387,8 @@ public static partial class CliCommands
                 await o.WriteLineAsync($"signal-stats: {series.Count} samples of {spec}; {table.Rows.Count} rows written to {Path.GetFileName(pos[2])}.");
                 return 0;
             }
+            case "html":
+            case "pdf": return await ReportDocumentAsync(a[0], rest, o, ct);
             case "e2e": return await E2eAsync(rest, o, ct);
             case "timing": return await TimingReportAsync(rest, o, ct);
             case "faults": return await FaultsReportAsync(rest, o, ct);
@@ -424,13 +449,16 @@ public static partial class CliCommands
 
     private static async Task WriteTableAsync(string path, ReportTable table, CancellationToken ct)
     {
-        await using var w = new StreamWriter(path, false, new UTF8Encoding(false));
-        await w.WriteLineAsync(string.Join(",", table.Headers.Select(Csv)));
-        foreach (var row in table.Rows)
+        var ctx = CliContext.Current;
+        var format = ctx?.Format ?? CliFormat.Csv;
+        if (path == "-" && ctx is not null)
         {
-            ct.ThrowIfCancellationRequested();
-            await w.WriteLineAsync(string.Join(",", row.Select(Csv)));
+            ctx.TableToStdout = true;
+            await ctx.RawOut.WriteAsync(CliTableFormatter.Format(table, format, ct));
+            await ctx.RawOut.FlushAsync(ct);
+            return;
         }
+        await File.WriteAllTextAsync(path, CliTableFormatter.Format(table, format, ct), new UTF8Encoding(false), ct);
     }
 
     private static double ParsePositive(string text, string name)
