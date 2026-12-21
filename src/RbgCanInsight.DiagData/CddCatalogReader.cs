@@ -228,6 +228,7 @@ public static class CddCatalogReader
             SecurityLevels: CddModelReader.DeriveSecurityLevels(services))
         {
             IoControls = ioControls,
+            DeclaredNegativeResponses = CddNrcReader.Read(document, typeIndex),
             CapabilityNotes = ioIssues.Distinct(StringComparer.Ordinal).Select(i => "0x2F IO control: " + i).ToArray()
         };
     }

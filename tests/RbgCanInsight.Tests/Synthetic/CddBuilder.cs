@@ -77,6 +77,7 @@ public sealed class CddBuilder
         IReadOnlyList<CddField> Extended, string Severity, int? Mask);
     private sealed record IoSpec(int Id, string Name, IReadOnlyList<CddField> State, IReadOnlyList<CddField> Mask);
     private readonly List<IoSpec> _ioControls = [];
+    private readonly List<(int? ServiceId, int Code, string Name)> _nrcs = [];
     private readonly List<RecordSpec> _records = [];
     private readonly List<ParamRoutineSpec> _paramRoutines = [];
     private readonly List<DtcRecordSpec> _dtcRecords = [];
@@ -133,6 +134,14 @@ public sealed class CddBuilder
     public CddBuilder IoControl(int id, string name, IReadOnlyList<CddField> state, IReadOnlyList<CddField>? mask = null)
     {
         _ioControls.Add(new IoSpec(id, name, state, mask ?? []));
+        return this;
+    }
+
+    /// <summary>Declares a negative response code (reader dialect: an NRC element with a v attribute) for one service
+    /// (<paramref name="serviceId"/>, via its protocol service) or, when null, for every service.</summary>
+    public CddBuilder Nrc(int? serviceId, int code, string name = "")
+    {
+        _nrcs.Add((serviceId, code, name));
         return this;
     }
 
@@ -201,6 +210,16 @@ public sealed class CddBuilder
             sb.Append("    <DCLSRVTMPL id=\"_DX").Append(i).Append("\" tmplref=\"_PX").Append(i).Append("\"><QUAL>Send</QUAL></DCLSRVTMPL>\n");
         }
 
+        for (var i = 0; i < _nrcs.Count; i++)
+        {
+            var (sid, code, name) = _nrcs[i];
+            var nrc = "<NRC v=\"" + code.ToString(CultureInfo.InvariantCulture) + "\">" + (name.Length > 0 ? "<NAME>" + Esc(name) + "</NAME>" : "") + "</NRC>";
+            if (sid is { } id)
+                sb.Append("    <PROTOCOLSERVICE id=\"_PN").Append(i).Append("\"><QUAL>NrcOwner").Append(i).Append("</QUAL><REQ><CONSTCOMP id=\"_cn").Append(i)
+                  .Append("\" spec=\"sid\" bl=\"8\" v=\"").Append(id.ToString(CultureInfo.InvariantCulture)).Append("\"/></REQ>").Append(nrc).Append("</PROTOCOLSERVICE>\n");
+            else
+                sb.Append("    ").Append(nrc).Append('\n');
+        }
         sb.Append("    <SHSTATIC id=\"_SH\" spec=\"sub\"><QUAL>Identifier</QUAL></SHSTATIC>\n");
         for (var i = 0; i < _dids.Count; i++)
         {
