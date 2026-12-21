@@ -988,7 +988,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             var (report, spec) = await Task.Run(() =>
             {
                 var built = DiagnosticInsightBuilder.Build(frames, conversations, transactions,
-                    RbgCanInsight.Analysis.Events.VehicleEventServicesComposer.Compose(settings, databases, catalogs, timelines), token);
+                    RbgCanInsight.Analysis.Events.VehicleEventServicesComposer.Compose(settings, databases, catalogs, timelines).With(SharedPrescan(frames, catalogs)), token);
                 return (built, DiagnosticInsightBuilder.SpecRows(transactions, catalogs, token));
             }, token);
             token.ThrowIfCancellationRequested();
@@ -5572,10 +5572,25 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             database, OptionsFor(database))).ToList();
         var version = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "";
         var catalogs = Mapping.Catalogs;
+        var seedPrescan = SharedPrescan(frames, catalogs);
         var seed = new AiDiagnosticsSeed(catalogs,
-            RbgCanInsight.Analysis.Events.VehicleEventServicesComposer.Compose(VehicleEventSettings, _databases.ToArray(), catalogs, _timelines));
+            RbgCanInsight.Analysis.Events.VehicleEventServicesComposer.Compose(VehicleEventSettings, _databases.ToArray(), catalogs, _timelines).With(seedPrescan),
+            seedPrescan);
         return new AiTraceContextInput(frames, sources, dbcs, "RBG CAN Insight", version, DateTime.UtcNow,
             DiagnosticsSeed: seed);
+    }
+
+    private DiagnosticPrescan? _sharedPrescan;
+
+    /// <summary>One prescan per frame list and catalog set, so the UDS, OBD and identity passes run once for the
+    /// analysis, the event services and the AI export.</summary>
+    private DiagnosticPrescan SharedPrescan(IReadOnlyList<CanFrame> frames, IReadOnlyList<DidCatalog> catalogs)
+    {
+        var current = _sharedPrescan;
+        if (current is not null && current.IsFor(frames, catalogs)) return current;
+        current = new DiagnosticPrescan(frames, catalogs);
+        _sharedPrescan = current;
+        return current;
     }
 
     private DbcDecoder[] BuildDecoders() =>
@@ -5699,7 +5714,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                         sourceAt: physicalSourceAt);
                 // One shared prescan: the OBD decoding and the ECU identities are computed once for the conversations
                 // and the insight report instead of once per consumer.
-                var prescan = new DiagnosticPrescan(frames, diagnosticCatalogs);
+                var prescan = SharedPrescan(frames, diagnosticCatalogs);
                 var prescanObd = frames.Count > 0 ? prescan.ObdTransactions(token) : [];
                 builtConversations = frames.Count > 0
                     ? DiagnosticConversationBuilder.Build(frames, builtUdsTransactions, physicalSourceAt, token, prescanObd, diagnosticCatalogs)
@@ -5709,7 +5724,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 {
                     builtInsight = DiagnosticInsightBuilder.Build(frames, builtConversations, builtUdsTransactions,
                         RbgCanInsight.Analysis.Events.VehicleEventServicesComposer.Compose(
-                            vehicleEventSettings, databases, diagnosticCatalogs, builtTimelines),
+                            vehicleEventSettings, databases, diagnosticCatalogs, builtTimelines).With(prescan),
                         token, prescanObd, prescan.Identities(token), diagnosticCatalogs);
                     builtSpec = DiagnosticInsightBuilder.SpecRows(builtUdsTransactions, diagnosticCatalogs, token, builtInsight.Catalog);
                     builtPlotEvents = PlotEventBuilder.ToPlotEvents(builtInsight.Events);
@@ -5926,7 +5941,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 }
                 refreshedInsight = DiagnosticInsightBuilder.Build(frames, refreshedConversations, transactions,
                     RbgCanInsight.Analysis.Events.VehicleEventServicesComposer.Compose(
-                        refreshSettings, refreshDatabases, catalogs, refreshTimelines),
+                        refreshSettings, refreshDatabases, catalogs, refreshTimelines).With(SharedPrescan(frames, catalogs)),
                     token, catalogs: catalogs);
                 refreshedSpec = DiagnosticInsightBuilder.SpecRows(transactions, catalogs, token, refreshedInsight.Catalog);
                 refreshedPlotEvents = PlotEventBuilder.ToPlotEvents(refreshedInsight.Events);
