@@ -29,10 +29,25 @@ public static partial class TraceImporter
         TraceImportHealth? diagnostics = null) =>
         ReadTrackedAsync(path, cancellationToken, diagnostics);
 
+    /// <summary>True for the formats whose reader can start at a <see cref="TraceSeekStart"/> (BLF, MF4).</summary>
+    public static bool SupportsSeek(string path) =>
+        Path.GetExtension(path).ToLowerInvariant() is ".blf" or ".mf4" or ".mdf";
+
+    /// <summary>Like <see cref="ReadAsync(string, CancellationToken, TraceImportHealth?)"/> with seek points and an
+    /// optional start (see <see cref="TraceReadOptions"/>).</summary>
+    public static IAsyncEnumerable<CanFrame> ReadAsync(
+        string path, TraceReadOptions options, CancellationToken cancellationToken = default,
+        TraceImportHealth? diagnostics = null)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return ReadTrackedAsync(path, cancellationToken, diagnostics, options);
+    }
+
     private static async IAsyncEnumerable<CanFrame> ReadTrackedAsync(
         string path,
         [EnumeratorCancellation] CancellationToken cancellationToken,
-        TraceImportHealth? diagnostics)
+        TraceImportHealth? diagnostics,
+        TraceReadOptions? readOptions = null)
     {
         var extension = Path.GetExtension(path).ToLowerInvariant();
         diagnostics?.Start(extension);
@@ -42,8 +57,8 @@ public static partial class TraceImporter
             ".log" or ".txt" => ReadTextAsync(path, ParseCandump, extension, diagnostics, cancellationToken),
             ".csv" => ReadTextAsync(path, ParseCsv, extension, diagnostics, cancellationToken),
             ".trc" => TrcImporter.ReadAsync(path, cancellationToken, diagnostics),
-            ".blf" => BlfImporter.ReadAsync(path, cancellationToken, diagnostics),
-            ".mf4" or ".mdf" => Mdf4Importer.ReadAsync(path, cancellationToken, diagnostics),
+            ".blf" => BlfImporter.ReadAsync(path, cancellationToken, diagnostics, readOptions),
+            ".mf4" or ".mdf" => Mdf4Importer.ReadAsync(path, cancellationToken, diagnostics, null, readOptions),
             ".pcap" or ".pcapng" => PcapngCanImporter.ReadAsync(path, cancellationToken, diagnostics),
             _ => throw new NotSupportedException(
                 $"Unsupported trace format '{extension}'. Supported: {string.Join(", ", SupportedExtensions)}.")

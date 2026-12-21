@@ -10,8 +10,11 @@ public sealed record TraceIndexIdCount(int Channel, uint Identifier, bool IsExte
 /// <summary>A time range with a frame count: error frames close together, or the silence between two frames.</summary>
 public sealed record TraceIndexSpan(long StartNanoseconds, long EndNanoseconds, long Frames);
 
-/// <summary>"Frame number <see cref="FrameIndex"/> has this timestamp": a sparse time to frame map.</summary>
-public sealed record TraceTimeCheckpoint(long FrameIndex, long TimestampNanoseconds);
+/// <summary>"Frame number <see cref="FrameIndex"/> has this timestamp": a sparse time to frame map. <see cref="ByteOffset"/>
+/// (index version 2, BLF and MF4 only) is the file position from which reading can restart so that frame number
+/// <see cref="FrameIndex"/> is the first one produced (see <see cref="TraceSeekStart"/>); <see langword="null"/> when reading
+/// cannot restart there.</summary>
+public sealed record TraceTimeCheckpoint(long FrameIndex, long TimestampNanoseconds, long? ByteOffset = null);
 
 /// <summary>
 /// Sidecar summary of a trace file (<c>name.ext.rbgidx</c>, JSON): frame count, time range, whether timestamps are in order,
@@ -22,7 +25,9 @@ public sealed record TraceTimeCheckpoint(long FrameIndex, long TimestampNanoseco
 /// </summary>
 public sealed class TraceSidecarIndex
 {
-    public const int CurrentVersion = 1;
+    public const int CurrentVersion = 2;
+    /// <summary>The oldest index version that is still read (it has no byte offsets, so a windowed load cannot seek with it).</summary>
+    public const int MinimumReadableVersion = 1;
     public const string Extension = ".rbgidx";
     public const int DefaultCheckpointInterval = 1 << 16;
     public const long GapThresholdNanoseconds = 1_000_000_000L;
@@ -48,9 +53,10 @@ public sealed class TraceSidecarIndex
 
     /// <summary>Builds the index of the file's frames; the file stamp is read after the frames, so a file that changed while
     /// it was being read yields an index that will not match on reuse.</summary>
-    public static TraceSidecarIndex Build(string tracePath, IEnumerable<CanFrame> frames, CancellationToken cancellationToken = default)
+    public static TraceSidecarIndex Build(string tracePath, IEnumerable<CanFrame> frames, CancellationToken cancellationToken = default,
+        int checkpointInterval = DefaultCheckpointInterval)
     {
-        var builder = new Builder();
+        var builder = new Builder(checkpointInterval);
         foreach (var f in frames)
         {
             builder.Add(f);
@@ -59,11 +65,13 @@ public sealed class TraceSidecarIndex
         return builder.Complete(tracePath);
     }
 
-    public static async Task<TraceSidecarIndex> BuildAsync(string tracePath, CancellationToken cancellationToken = default)
+    public static async Task<TraceSidecarIndex> BuildAsync(string tracePath, CancellationToken cancellationToken = default,
+        int checkpointInterval = DefaultCheckpointInterval)
     {
         var stamp = ReadStamp(tracePath);
-        var builder = new Builder();
-        await foreach (var f in TraceImporter.ReadAsync(tracePath, cancellationToken).ConfigureAwait(false))
+        var builder = new Builder(checkpointInterval);
+        var readOptions = new TraceReadOptions { OnSeekPoint = builder.NoteSeekPoint };
+        await foreach (var f in TraceImporter.ReadAsync(tracePath, readOptions, cancellationToken).ConfigureAwait(false))
             builder.Add(f);
         var index = builder.Complete(tracePath);
         // The stamp from before reading wins: a file touched during the read must invalidate the index.
@@ -98,7 +106,7 @@ public sealed class TraceSidecarIndex
             return false;
         }
         if (loaded is null) { reason = "index empty"; return false; }
-        if (loaded.Version != CurrentVersion) { reason = "index version " + loaded.Version.ToString(CultureInfo.InvariantCulture) + " not supported"; return false; }
+        if (loaded.Version is < MinimumReadableVersion or > CurrentVersion) { reason = "index version " + loaded.Version.ToString(CultureInfo.InvariantCulture) + " not supported"; return false; }
         if (ReadStamp(tracePath) is not { } stamp) { reason = "trace file not found"; return false; }
         if (stamp.Length != loaded.SourceLength) { reason = "trace size changed"; return false; }
         if (stamp.Ticks != loaded.SourceLastWriteUtcTicks) { reason = "trace modification time changed"; return false; }
@@ -124,6 +132,26 @@ public sealed class TraceSidecarIndex
         return (first, Math.Max(first, end));
     }
 
+    /// <summary>True when the trace file still has the size and last-write time this index was built from.</summary>
+    public bool Matches(string tracePath) =>
+        ReadStamp(tracePath) is { } stamp && stamp.Length == SourceLength && stamp.Ticks == SourceLastWriteUtcTicks;
+
+    /// <summary>The latest checkpoint with a byte offset that lies at or before the first frame a window can contain, or
+    /// <see langword="null"/> when none does, the index is not usable for seeking (timestamps out of order, version 1) or the
+    /// window starts at the beginning.</summary>
+    public (TraceSeekStart Start, long TimestampNanoseconds)? SeekStartFor(long fromNanoseconds, long toNanoseconds)
+    {
+        if (!TimestampsInOrder || Checkpoints.Count == 0) return null;
+        var (first, _) = FrameRangeFor(fromNanoseconds, toNanoseconds);
+        (TraceSeekStart, long)? best = null;
+        foreach (var c in Checkpoints)
+        {
+            if (c.FrameIndex > first) break;
+            if (c.ByteOffset is { } offset && c.FrameIndex > 0 && offset > 0) best = (new TraceSeekStart(c.FrameIndex, offset), c.TimestampNanoseconds);
+        }
+        return best;
+    }
+
     private static (long Length, long Ticks)? ReadStamp(string path)
     {
         try
@@ -146,8 +174,17 @@ public sealed class TraceSidecarIndex
         private long _min = long.MaxValue, _max = long.MinValue;
         private bool _inOrder = true, _truncated;
         private long _errorStart = -1, _errorEnd, _errorFrames;
+        private readonly int _interval;
+        private TraceSeekStart? _pendingSeek;
+        private long _lastByteCheckpointFrame = -1;
+
+        public Builder(int checkpointInterval) => _interval = Math.Max(1, checkpointInterval);
 
         public long Count => _count;
+
+        /// <summary>The importer reports a point from which reading can restart; it is used when the next frame is
+        /// the one it describes and enough frames have passed since the last such point.</summary>
+        public void NoteSeekPoint(TraceSeekStart start) => _pendingSeek = start;
 
         public void Add(CanFrame f)
         {
@@ -158,7 +195,15 @@ public sealed class TraceSidecarIndex
                 if (ts < _previous) _inOrder = false;
                 else if (ts - _previous >= GapThresholdNanoseconds) AddSpan(_gaps, new TraceIndexSpan(_previous, ts, 1));
             }
-            if (_count % DefaultCheckpointInterval == 0) _checkpoints.Add(new TraceTimeCheckpoint(_count, ts));
+            long? byteOffset = null;
+            if (_pendingSeek is { } pending && pending.FrameIndex == _count && _count > 0 &&
+                _count - Math.Max(_lastByteCheckpointFrame, 0) >= _interval)
+            {
+                byteOffset = pending.ByteOffset;
+                _lastByteCheckpointFrame = _count;
+            }
+            _pendingSeek = null;
+            if (_count % _interval == 0 || byteOffset is not null) _checkpoints.Add(new TraceTimeCheckpoint(_count, ts, byteOffset));
             _previous = ts;
             _last = ts;
             _min = Math.Min(_min, ts);

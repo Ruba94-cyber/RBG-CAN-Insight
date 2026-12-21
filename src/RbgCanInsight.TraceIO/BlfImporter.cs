@@ -29,7 +29,8 @@ public static class BlfImporter
     public static async IAsyncEnumerable<CanFrame> ReadAsync(
         string path,
         [EnumeratorCancellation] CancellationToken cancellationToken = default,
-        TraceImportHealth? diagnostics = null)
+        TraceImportHealth? diagnostics = null,
+        TraceReadOptions? readOptions = null)
     {
         await using var stream = new FileStream(
             path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite,
@@ -59,15 +60,27 @@ public static class BlfImporter
                 $"BLF LOGG header declares {declaredFileSize:N0} bytes; actual source length is {stream.Length:N0}. " +
                 "The capture may be incomplete, still growing, or carry stale metadata.");
         stream.Position = headerSize;
+        long sequence = 0;
+        if (readOptions?.Seek is { } seek)
+        {
+            // A seek start is only valid at an object header after the file header; the object signature is checked below.
+            if (seek.ByteOffset < headerSize || seek.ByteOffset >= stream.Length || seek.FrameIndex < 0)
+                throw new InvalidDataException("The BLF seek point is outside the file.");
+            stream.Position = seek.ByteOffset;
+            sequence = seek.FrameIndex;
+        }
+        var firstObject = readOptions?.Seek is not null;
 
         // Objects inside LOG_CONTAINERs can span container boundaries, so decompressed bytes are
         // accumulated here and parsed as a continuous stream.
         var buffer = new ContainerBuffer();
-        long sequence = 0;
 
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            // A top-level object boundary with no object split across containers is a place to restart reading.
+            if (readOptions?.OnSeekPoint is { } onSeekPoint && !firstObject && buffer.NonPaddingTailBytes == 0)
+                onSeekPoint(new TraceSeekStart(sequence, stream.Position));
             var header = new byte[16];
             var read = await stream.ReadAtLeastAsync(header, 16, throwOnEndOfStream: false, cancellationToken);
             if (read < 16)
@@ -83,6 +96,12 @@ public static class BlfImporter
                 break; // optional zero padding at EOF is permitted
             }
 
+            if (firstObject)
+            {
+                firstObject = false;
+                if (BinaryPrimitives.ReadUInt32LittleEndian(header) != ObjectSignature)
+                    throw new InvalidDataException("The BLF seek point does not start an object.");
+            }
             if (BinaryPrimitives.ReadUInt32LittleEndian(header) != ObjectSignature)
             {
                 // Re-sync: record the lost byte, not a fabricated CAN frame.
