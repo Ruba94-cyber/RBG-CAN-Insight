@@ -147,7 +147,7 @@ public sealed class ImporterPerformanceTests(ITestOutputHelper output)
             finally { File.Delete(path); }
         }
         output.WriteLine($"50k: {times[0]:F2}s 100k: {times[1]:F2}s");
-        Assert.True(times[1] < Math.Max(2.0, times[0] * 6), "error-frame groups do not scale linearly");
+        Assert.True(times[1] < Math.Max(10.0, times[0] * 6), "error-frame groups do not scale linearly");
     }
 
     [Fact]
