@@ -272,13 +272,15 @@ public static class DtcRecordDecoder
 
     /// <summary>The fields the catalog declares for one record number of a DTC (<see cref="DiagnosticTroubleCode.FindRecord"/>).
     /// A source that declares no numbered layouts keeps its single layout for every record number.</summary>
-    internal static IReadOnlyList<DiagnosticFieldDefinition> DeclaredFields(
+    public static IReadOnlyList<DiagnosticFieldDefinition> DeclaredFields(
         DiagnosticTroubleCode? dtc, DtcLayoutKind kind, int recordNumber)
     {
         if (dtc is null) return [];
         if (dtc.FindRecord(kind, recordNumber) is { } layout) return layout.Fields;
         var numbered = dtc.Records.Any(r => r.Kind == kind && r.NumberDeclared);
-        return numbered ? [] : kind == DtcLayoutKind.Snapshot ? dtc.SnapshotFields : dtc.ExtendedDataFields;
+        // Several layouts without a declared number cannot be told apart: reading the first one would guess. Stay raw.
+        if (numbered || dtc.Records.Count(r => r.Kind == kind && !r.NumberDeclared) > 1) return [];
+        return kind == DtcLayoutKind.Snapshot ? dtc.SnapshotFields : dtc.ExtendedDataFields;
     }
 
     private static void ApplyDtcFields(

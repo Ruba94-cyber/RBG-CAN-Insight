@@ -28,3 +28,24 @@ public sealed class DtcFormatWiringTests
         Assert.Equal("0x6E0003", Assert.Single(plain.DtcRecords).DtcText);
     }
 }
+
+public sealed class AmbiguousDtcLayoutTests
+{
+    private static RbgCanInsight.DiagData.DiagnosticFieldDefinition Field(string name) =>
+        new(name, name, "", 0, 8, "A_UINT8", "", null, null, 1, 0, false, "BIG_ENDIAN");
+
+    [Fact]
+    public void SeveralUndeclaredLayoutsAreNotGuessed_ASingleOneStillApplies()
+    {
+        var one = new RbgCanInsight.DiagData.DiagnosticTroubleCode(0x123456, "T", "", "", "ECM", "f.cdd",
+            [Field("A")]) { Records = [new(RbgCanInsight.DiagData.DtcLayoutKind.Snapshot, 1, false, [Field("A")])] };
+        Assert.Single(DtcRecordDecoder.DeclaredFields(one, RbgCanInsight.DiagData.DtcLayoutKind.Snapshot, 7));
+
+        var two = one with
+        {
+            Records = [new(RbgCanInsight.DiagData.DtcLayoutKind.Snapshot, 1, false, [Field("A")]),
+                       new(RbgCanInsight.DiagData.DtcLayoutKind.Snapshot, 2, false, [Field("B")])]
+        };
+        Assert.Empty(DtcRecordDecoder.DeclaredFields(two, RbgCanInsight.DiagData.DtcLayoutKind.Snapshot, 7));
+    }
+}
