@@ -234,6 +234,22 @@
           <TextBox Style="{StaticResource FieldBox}" Text="{Binding DriveBusSilenceSeconds, UpdateSourceTrigger=PropertyChanged}" TextChanged="OnFieldChanged" AutomationProperties.AutomationId="eventSettings.driveBusSilence" />
         </WrapPanel>
 
+        <!-- J1939 UDS -->
+        <TextBlock FontWeight="SemiBold" Text="J1939 UDS PGNs" Margin="0,16,0,2" AutomationProperties.AutomationId="eventSettings.j1939UdsHeader" />
+        <TextBlock Style="{StaticResource FieldLabel}" TextWrapping="Wrap"
+                   Text="PGNs (hexadecimal, comma separated) that carry UDS over J1939 transport sessions. None is assumed: detect candidates from the trace, then confirm." Margin="0,0,0,2" />
+        <TextBox x:Name="J1939UdsPgnsBox" Height="28" Background="{DynamicResource SurfaceInputBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
+                 TextChanged="OnFieldChanged" AutomationProperties.AutomationId="eventSettings.j1939UdsPgns" AutomationProperties.Name="J1939 UDS PGNs" />
+        <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+          <Button x:Name="DetectJ1939UdsButton" Content="Detect from the trace" Padding="12,3" Margin="0,0,8,0" Click="OnDetectJ1939Uds"
+                  AutomationProperties.AutomationId="eventSettings.j1939UdsDetect" />
+          <Button x:Name="UseJ1939UdsButton" Content="Confirm probable candidates" Padding="12,3" Click="OnUseProbableJ1939Uds" IsEnabled="False"
+                  ToolTip="Adds the candidates seen as paired request and response. Single, unpaired candidates are never added automatically."
+                  AutomationProperties.AutomationId="eventSettings.j1939UdsUse" />
+        </StackPanel>
+        <TextBlock x:Name="J1939UdsStatus" Margin="0,4,0,0" TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}"
+                   AutomationProperties.AutomationId="eventSettings.j1939UdsStatus" />
+
         <!-- Plausibility -->
         <TextBlock FontWeight="SemiBold" Text="Signal plausibility" Margin="0,16,0,2" AutomationProperties.AutomationId="eventSettings.plausHeader" />
         <CheckBox Content="Check decoded signals for implausible values" IsChecked="{Binding PlausEnabled}" Checked="OnFieldChanged" Unchecked="OnFieldChanged"

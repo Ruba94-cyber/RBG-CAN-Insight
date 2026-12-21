@@ -29,7 +29,51 @@ public partial class VehicleEventSettingsWindow : Window
             ? $"{_form.PreservedRuleCount} other signal rule(s) from the project are kept unchanged."
             : "";
         PreservedText.Visibility = _form.PreservedRuleCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+        J1939UdsPgnsBox.Text = RbgCanInsight.Analysis.J1939UdsPgnList.Format(viewModel.J1939UdsPgns);
         Loaded += (_, _) => Revalidate();
+    }
+
+    private IReadOnlyList<RbgCanInsight.Analysis.J1939UdsCandidate> _j1939Candidates = [];
+
+    private async void OnDetectJ1939Uds(object sender, RoutedEventArgs e)
+    {
+        var frames = _viewModel.Frames;
+        if (frames.Count == 0)
+        {
+            J1939UdsStatus.Text = "Open a trace first: candidates are detected from the loaded frames.";
+            return;
+        }
+        DetectJ1939UdsButton.IsEnabled = false;
+        J1939UdsStatus.Text = "Looking for J1939 transport sessions that look like UDS…";
+        try
+        {
+            var configured = RbgCanInsight.Analysis.J1939UdsPgnList.Parse(J1939UdsPgnsBox.Text).Pgns;
+            var recognition = await Task.Run(() =>
+                RbgCanInsight.Analysis.J1939UdsRecognizer.Analyze(frames, configured));
+            _j1939Candidates = recognition.Candidates;
+            UseJ1939UdsButton.IsEnabled = _j1939Candidates.Any(c => !c.FromOverride &&
+                c.Certainty == RbgCanInsight.Analysis.J1939UdsCertainty.Probable);
+            J1939UdsStatus.Text = _j1939Candidates.Count == 0
+                ? "No J1939 transport session with a UDS request/response shape was found."
+                : string.Join(Environment.NewLine, _j1939Candidates.Select(c =>
+                    $"0x{c.Pgn:X5}: {c.Certainty}, {c.PairCount} pair(s). {c.Reason}"));
+        }
+        catch (Exception ex)
+        {
+            J1939UdsStatus.Text = "Detection failed: " + ex.Message;
+        }
+        finally
+        {
+            DetectJ1939UdsButton.IsEnabled = true;
+        }
+    }
+
+    private void OnUseProbableJ1939Uds(object sender, RoutedEventArgs e)
+    {
+        var current = RbgCanInsight.Analysis.J1939UdsPgnList.Parse(J1939UdsPgnsBox.Text).Pgns;
+        var probable = _j1939Candidates
+            .Where(c => c.Certainty == RbgCanInsight.Analysis.J1939UdsCertainty.Probable).Select(c => c.Pgn);
+        J1939UdsPgnsBox.Text = RbgCanInsight.Analysis.J1939UdsPgnList.Format(current.Concat(probable));
     }
 
     private void OnFieldChanged(object sender, RoutedEventArgs e) => Revalidate();
@@ -136,7 +180,8 @@ public partial class VehicleEventSettingsWindow : Window
     {
         NmFields.IsEnabled = _form.NmEnabled;
         CycleFields.IsEnabled = _form.CycleEnabled;
-        var errors = _form.Validate();
+        var errors = _form.Validate().ToList();
+        errors.AddRange(RbgCanInsight.Analysis.J1939UdsPgnList.Parse(J1939UdsPgnsBox.Text).Errors);
         ErrorsText.Text = errors.Count == 0 ? "" : string.Join(Environment.NewLine, errors);
         ApplyButton.IsEnabled = errors.Count == 0;
     }
@@ -146,14 +191,16 @@ public partial class VehicleEventSettingsWindow : Window
         RulesGrid.CommitEdit(DataGridEditingUnit.Row, true);
         E2eGrid.CommitEdit(DataGridEditingUnit.Row, true);
         GatewayGrid.CommitEdit(DataGridEditingUnit.Row, true);
-        if (_form.Validate().Count > 0)
+        if (_form.Validate().Count > 0 || RbgCanInsight.Analysis.J1939UdsPgnList.Parse(J1939UdsPgnsBox.Text).Errors.Count > 0)
         {
             Revalidate();
             return;
         }
+        var udsPgns = RbgCanInsight.Analysis.J1939UdsPgnList.Parse(J1939UdsPgnsBox.Text).Pgns;
         var settings = _form.ToSettings(_viewModel.VehicleEventSettings);
         DialogResult = true;
         Close();
         await _viewModel.ApplyVehicleEventSettingsAsync(settings);
+        await _viewModel.ApplyJ1939UdsPgnsAsync(udsPgns);
     }
 }

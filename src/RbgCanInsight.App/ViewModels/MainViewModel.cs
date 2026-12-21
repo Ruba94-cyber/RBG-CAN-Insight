@@ -5580,6 +5580,21 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             DiagnosticsSeed: seed);
     }
 
+    /// <summary>PGNs the analyst confirmed as UDS carriers on J1939 (empty by default; no PGN is assumed).</summary>
+    public IReadOnlyList<uint> J1939UdsPgns =>
+        J1939UdsPgnList.Parse(RbgCanInsight.App.Common.AppSettingsStore.LoadJ1939UdsPgns()).Pgns;
+
+    /// <summary>Stores the confirmed J1939 UDS PGNs and re-runs the diagnostic analysis when they changed.</summary>
+    public async Task ApplyJ1939UdsPgnsAsync(IReadOnlyList<uint> pgns)
+    {
+        var before = J1939UdsPgnList.Format(J1939UdsPgns);
+        var after = J1939UdsPgnList.Format(pgns);
+        if (before == after) return;
+        RbgCanInsight.App.Common.AppSettingsStore.SaveJ1939UdsPgns(after);
+        StatusText = pgns.Count == 0 ? "J1939 UDS PGNs cleared." : "J1939 UDS PGNs applied: " + after;
+        if (_framesSnapshot.Count > 0) await RefreshUdsAnalysisAsync();
+    }
+
     private DiagnosticPrescan? _sharedPrescan;
 
     /// <summary>One prescan per frame list and catalog set, so the UDS, OBD and identity passes run once for the
@@ -5635,6 +5650,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         var databases = _databases.ToArray();
         var diagnosticCatalogs = Mapping.Catalogs;
         var vehicleEventSettings = VehicleEventSettings;
+        var j1939UdsPgns = J1939UdsPgns;
 
         _analysisCancellation?.Cancel();
         _analysisCancellation?.Dispose();
@@ -5720,6 +5736,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                     ? DiagnosticConversationBuilder.Build(frames, builtUdsTransactions, physicalSourceAt, token, prescanObd, diagnosticCatalogs)
                     : [];
                 builtConversations = DoipDiagnostics.Merge(builtConversations, _doipDiagnostics);
+                builtConversations = J1939UdsDiagnostics.Merge(builtConversations,
+                    J1939UdsDiagnostics.Analyze(frames, j1939UdsPgns, diagnosticCatalogs, physicalSourceAt, token));
                 if (frames.Count > 0)
                 {
                     builtInsight = DiagnosticInsightBuilder.Build(frames, builtConversations, builtUdsTransactions,
@@ -5876,6 +5894,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         var refreshDatabases = _databases.ToArray();
         var refreshTimelines = _timelines;
         var refreshSettings = VehicleEventSettings;
+        var refreshJ1939UdsPgns = J1939UdsPgns;
 
         _analysisCancellation?.Cancel();
         _analysisCancellation?.Dispose();
@@ -5939,6 +5958,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                     _doipDiagnostics = DoipDiagnostics.Analyze(_doipMessages, catalogs, _doipWindow, token);
                     refreshedConversations = DoipDiagnostics.Merge(refreshedConversations, _doipDiagnostics);
                 }
+                refreshedConversations = J1939UdsDiagnostics.Merge(refreshedConversations,
+                    J1939UdsDiagnostics.Analyze(frames, refreshJ1939UdsPgns, catalogs, physicalSourceAt, token));
                 refreshedInsight = DiagnosticInsightBuilder.Build(frames, refreshedConversations, transactions,
                     RbgCanInsight.Analysis.Events.VehicleEventServicesComposer.Compose(
                         refreshSettings, refreshDatabases, catalogs, refreshTimelines).With(SharedPrescan(frames, catalogs)),

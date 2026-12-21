@@ -31,7 +31,8 @@ public static class AppSettingsStore
         string? DbcFolderMemoryJson = null,
         string? PanelLayoutJson = null,
         double TraceGhostSeconds = 2,
-        bool NextStepsDismissed = false);
+        bool NextStepsDismissed = false,
+        string? J1939UdsPgns = null);
 
     /// <summary>Bumped when a stored value needs a one-time migration. Files written before 5.0.3 have no marker (0).</summary>
     private const int CurrentSettingsVersion = 1;
@@ -138,6 +139,11 @@ public static class AppSettingsStore
     public static bool LoadQuickPlotDetailsExpanded() => Load().QuickPlotDetailsExpanded;
     public static void SaveQuickPlotDetailsExpanded(bool expanded) =>
         Save(Load() with { QuickPlotDetailsExpanded = expanded });
+
+    /// <summary>PGNs the analyst confirmed as carrying UDS over J1939 (hexadecimal, comma separated). No default.</summary>
+    public static string LoadJ1939UdsPgns() => Load().J1939UdsPgns ?? "";
+    public static void SaveJ1939UdsPgns(string text) =>
+        Save(Load() with { J1939UdsPgns = string.IsNullOrWhiteSpace(text) ? null : text });
 
     /// <summary>Shared playback speed for every offline transport control (Trace, Signals &amp;
     /// Plot, Byte Matrix, Quick Plot) — see <see cref="PlaybackSpeedStore"/>.</summary>
