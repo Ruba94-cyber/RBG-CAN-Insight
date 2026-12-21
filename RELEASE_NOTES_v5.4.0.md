@@ -1,6 +1,6 @@
 # RBG CAN Insight 5.4.0 (draft)
 
-Usability, diagnostics and logger-integration release. Draft: the version number in the build is not bumped yet.
+Usability, diagnostics and logger-integration release. The build now carries version 5.4.0; this file stays a draft until the owner publishes the release.
 
 ## Getting started
 
@@ -85,3 +85,17 @@ Retain the licensing terms of the previous releases: the GitHub build is free fo
 - Trace comparison aligns the clocks of the two traces before diagnostic timing is compared: a clock offset in milliseconds can be typed in, otherwise the offset remembered on the project's trace reference is used, otherwise it is estimated from requests present in both traces. The offset is stored in the project.
 - The AI export masks identifiers through the shared redactor when identifier redaction is on.
 - The Authentication / ROE sub-view lists each ResponseOnEvent response individually (time, ECU, service, setup, link status), not only the count per setup.
+
+## Roadmap 3 additions
+
+- **Title bar**: an asterisk after the title marks unsaved project changes.
+- **J1939**: DM12 and DM4 freeze-frame lifecycle events, DM14-DM16 and DM24-DM26 decoding (layouts marked unverified), recognition of UDS carried on J1939 transport sessions, a "J1939 UDS PGNs" list with detection and confirmation in the event settings, and conversations labelled "J1939 / UDS".
+- **DTC**: four-byte J1939 DTC format (0x02) and WWH-OBD reports use the format learned per ECU; several undeclared-number record layouts are no longer guessed.
+- **ResponseOnEvent**: windows are judged against observed cycle boundaries (drive cycles, ECUReset) for the known eventWindowTime values; the setup list shows the note and late responses are labelled.
+- **Catalogs**: 0x2F IO control decoding from CDD/ODX, declared negative responses from CDD, packed BCD, a closed list of piecewise/interpolation dialects, IO Controls and DTC Record Layouts sheets in the definition export.
+- **Conformance**: XLSX workbook (Export XLSX... button, `rbgcan report conformance --xlsx`).
+- **Import**: PCAN TRC error and controller-counter rows, skipped status rows counted in the Import health, sidecar index with byte offsets for BLF and MF4 windowed loads, DoIP TCP reordering.
+- **Plot strip**: own marker kinds for timing, gateway, E2E and plausibility findings.
+- **Analysis plumbing**: one shared diagnostic prescan for the event services and the AI export; a central map of which analyses re-run when a settings section changes.
+- **Documentation**: the User Guide statement about DTC snapshot and extended layouts was corrected, and a "Limitations that stay open" list was added.
+

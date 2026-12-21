@@ -313,9 +313,10 @@ with the DID widths declared in the loaded CDD/ODX and every DID is decoded like
 when the request named one record number (or the catalog's DTC definition covers the whole payload);
 otherwise the bytes stay raw and the note says that record boundaries are unresolved. A DID without a
 declared width, an unknown DID or a conflicting definition also stays raw with a note; nothing is guessed.
-DTC-level snapshot/extended field layouts of a catalog are applied to the bytes after the record number
-(the CDD/ODX readers of this version do not yet fill these layouts, so extended data from a real CDD is
-usually shown raw). The decoded text appears in the DTC detail and in the "Active recorded DTC" finding.
+DTC-level snapshot/extended field layouts of a catalog are applied to the bytes after the record number:
+the CDD and ODX readers fill the layout declared for each record number. A layout whose number is only a
+position in the source (not a declared record number) is never matched against a record number seen in a
+trace, and when several such layouts exist the bytes stay raw instead of guessing the first one. The decoded text appears in the DTC detail and in the "Active recorded DTC" finding.
 `rbgcan report faults` writes the **fault-memory table** (one row per ECU and DTC with the eight
 status-bit columns of the latest status, first/last seen, occurrences, cleared flag, latest snapshot and
 extended-data text and source frames).
@@ -1337,3 +1338,50 @@ Events & Diagnostics > Settings opens the vehicle event settings. Below the bus-
 ### Diagnostic reports, partial loads, queries and trace alignment
 
 The analysis export zip includes `diagnostic-report.pdf` and `diagnostic-report.html` next to the summary report. **Open time window...** (Trace view, next to Open) asks for a start and end in seconds and loads only that range; a banner at the top of the window and the Import health list state how many frames were loaded and how many were left out. In the diagnostic conversations view the query box accepts the diagnostic query language (`svc=22`, `nrc=31|78`, `ecu=0x7E0`, `dur>50ms`, combined with AND, OR, NOT); an invalid query is explained next to the box and leaves the list unfiltered. **Save query** stores it in the project, the list next to it reloads it and **Remove** deletes it. When two traces are compared, the field "Clock offset (ms, blank = auto)" on the ID compare tab shifts the comparison trace; blank uses the offset saved in the project or estimates it from diagnostic requests present in both traces, and the result is shown and saved with the trace. The Authentication / ROE sub-view lists every ResponseOnEvent response with the setup it was attributed to.
+
+
+## Roadmap 3 features (5.4.0)
+
+### Project changes in the title bar
+
+The window title ends with ` *` while the open project holds changes that were not saved (for example after applying event settings). Saving, opening or replacing the project clears the marker.
+
+### J1939 diagnostics and UDS over J1939
+
+- The J1939 event detectors follow DM1/DM2 and now also DM12 (emission-related active codes) and DM4 freeze-frame records (event kind `dtc.j1939.freeze-frame`). DM14-DM16 (memory access) and DM24-DM26 messages are decoded with layouts that are written from the public description and marked "unverified" until a trace of your own confirms them.
+- **Settings > Events & Diagnostics > Event settings > J1939 UDS PGNs** lists the PGNs that carry UDS over J1939 transport sessions. No PGN is built in. "Detect from the trace" looks for transport sessions whose payload has a UDS request and a paired response; candidates seen as two or more pairs are *Probable*, a single pair is only *Hypothetical* and is never used automatically. "Confirm probable candidates" copies the probable ones into the list; Apply stores the list (application-wide) and re-runs the diagnostic analysis. The resulting conversations show "J1939 / UDS" in the ECU column and link to the real transport frames.
+
+### DTC formats
+
+When an ECU announces a DTC format identifier in an earlier ReadDTCInformation count response, later list and record responses of that ECU use it: format 0x02 (J1939) makes each DTC four bytes wide and is shown as SPN / FMI / OC. Without a learned format the three-byte layout is used.
+
+### ResponseOnEvent windows
+
+The ResponseOnEvent setup list shows the eventWindowTime value together with a note ("infinite", "expired at ...", or why the window was not evaluated). A window is judged only for the values the program knows (infinite, current cycle, current and next cycle) and only when a cycle boundary was observed (a later drive cycle or a positive ECUReset response). Responses that arrive after the window had ended are labelled so. No value is ever converted to seconds.
+
+### IO control (0x2F) and catalog definition export
+
+0x2F requests and responses are decoded with the state, status and enable-mask definitions of a loaded CDD or ODX. The catalog definition export workbook has an "IO Controls" sheet and a "DTC Record Layouts" sheet (shown only when the catalog has such entries).
+
+### Conformance workbook
+
+Events & Diagnostics > Conformance has **Export XLSX...** next to Export CSV. The workbook has Summary, Findings and Rules sheets and contains the findings currently shown (after the severity, source and search filters). When identity masking is on, free text is redacted. The command line offers the same through `rbgcan conformance <trace> --xlsx <file.xlsx>`.
+
+### Trace import
+
+- PCAN-View TRC error rows (ER / EC) are read as error frames and controller counters; status rows that are not frames are counted in the Import health summary ("skipped N status row(s)").
+- Opening a time window of a BLF or MF4 file uses a byte-offset index stored next to the file (a sidecar index) to seek instead of scanning from the start; the result is identical to a full scan.
+- DoIP TCP streams are reordered before the UDS messages are paired.
+
+### Event categories on the plot strip
+
+Timing (cycle, timeout, loss), Gateway, E2E and Plausibility findings have their own marker kinds, legend entries and filter checkboxes on the plot event strip. Old projects load unchanged and all new kinds start enabled.
+
+### Limitations that stay open
+
+- The layouts of J1939 DM14-DM16 and DM24-DM26, the four-byte J1939 DTC byte order, WWH-OBD class and severity bits, ResponseOnEvent eventWindowTime values other than the three listed, and the PCAN TRC ER / EC row formats come from public descriptions and are checked only for internal consistency. Treat them as unverified until confirmed against a trace or the standard you license.
+- J1939 UDS recognition looks at payload shape only; a single 8-byte frame is never guessed to be UDS.
+- The CDD piecewise / interpolation dialects that are read are a closed list; anything else is kept raw with an issue naming the attribute.
+- The HTML report written into the analysis ZIP as `report.html` is still produced by the older summary writer; the structured `diagnostic-report.html` comes from the shared report model.
+- The FlaUI GUI tests and the packaging scripts were not run in the Linux environment this version was prepared in.
+
