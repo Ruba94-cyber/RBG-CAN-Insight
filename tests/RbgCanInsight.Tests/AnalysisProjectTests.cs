@@ -72,6 +72,24 @@ public sealed class AnalysisProjectTests : IDisposable
     }
 
     [Fact]
+    public void Recapture_KeepsTheRememberedAlignmentOffsetOfATrace()
+    {
+        var projectPath = Path.Combine(_root, "work", "aligned.rbgproj");
+        Directory.CreateDirectory(Path.GetDirectoryName(projectPath)!);
+        var trace = Make("work/c.asc", "frame-c");
+        var first = ProjectAssembler.Capture(projectPath, null, new[] { trace },
+            Array.Empty<ProjectDbcSource>(), Array.Empty<string>(), Array.Empty<ProjectMarker>());
+        first.Project.TraceFiles[0].AlignmentOffsetNanoseconds = 5_000_000;
+        first.Project.TraceFiles[0].AlignmentDriftPpm = 2.5;
+
+        var again = ProjectAssembler.Capture(projectPath, first.Project, new[] { trace },
+            Array.Empty<ProjectDbcSource>(), Array.Empty<string>(), Array.Empty<ProjectMarker>());
+
+        Assert.Equal(5_000_000, again.Project.TraceFiles[0].AlignmentOffsetNanoseconds);
+        Assert.Equal(2.5, again.Project.TraceFiles[0].AlignmentDriftPpm);
+    }
+
+    [Fact]
     public void CaptureMissingTrace_DoesNotStoreUnverifiedSource()
     {
         var projectPath = Path.Combine(_root, "work", "missing.rbgproj");

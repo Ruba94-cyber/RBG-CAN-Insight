@@ -19,11 +19,15 @@ public static class ProjectSession
 
     public static event EventHandler? DirtyChanged;
 
+    /// <summary>Raised when another project becomes the current one (opened, saved under a new name or replaced).</summary>
+    public static event EventHandler? ProjectChanged;
+
     public static void Set(AnalysisProject project, string? path)
     {
         Current = project;
         CurrentPath = path;
         SetDirty(false);
+        ProjectChanged?.Invoke(null, EventArgs.Empty);
     }
 
     public static void MarkDirty() => SetDirty(true);

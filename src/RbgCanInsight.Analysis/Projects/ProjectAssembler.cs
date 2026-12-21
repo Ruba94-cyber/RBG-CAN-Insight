@@ -57,6 +57,7 @@ public static class ProjectAssembler
         var skipped = new List<string>();
 
         project.TraceMergeMode = string.IsNullOrWhiteSpace(traceMergeMode) ? "ByTime" : traceMergeMode;
+        var previousTraceFiles = project.TraceFiles ?? new();
         project.TraceFiles = new();
         foreach (var tracePath in tracePaths.Where(p => !string.IsNullOrWhiteSpace(p))
                      .Distinct(StringComparer.OrdinalIgnoreCase))
@@ -78,7 +79,16 @@ public static class ProjectAssembler
                 }
             }
             else if (File.Exists(tracePath))
-                project.TraceFiles.Add(ProjectStore.CreateFileRef<TraceFileRef>(projectFilePath, tracePath));
+            {
+                var created = ProjectStore.CreateFileRef<TraceFileRef>(projectFilePath, tracePath);
+                // A recapture must not forget the clock offset remembered for this trace by an earlier comparison.
+                if (TraceAlignmentStore.Find(new AnalysisProject { TraceFiles = previousTraceFiles }, tracePath) is { } previous)
+                {
+                    created.AlignmentOffsetNanoseconds = previous.AlignmentOffsetNanoseconds;
+                    created.AlignmentDriftPpm = previous.AlignmentDriftPpm;
+                }
+                project.TraceFiles.Add(created);
+            }
             else
                 skipped.Add(tracePath);
         }

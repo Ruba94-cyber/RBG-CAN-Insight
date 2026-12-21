@@ -2681,7 +2681,7 @@
                   ToolTip="Jump to the first matching frame, restricted to the selected logger in Per logger mode" />
           <Button DockPanel.Dock="Left" Content="Open last frame" AutomationProperties.AutomationId="statistics.openLast" Command="{Binding OpenStatisticsRowCommand}" CommandParameter="last" Margin="0,0,12,0"
                   ToolTip="Jump to the last matching frame, restricted to the selected logger in Per logger mode" />
-          <Button DockPanel.Dock="Left" Content="Compare trace…" Command="{Binding CompareTraceCommand}" Margin="0,0,8,0"
+          <Button DockPanel.Dock="Left" Content="Compare trace…" Command="{Binding CompareTraceCommand}" Margin="0,0,8,0" AutomationProperties.AutomationId="statistics.compareTrace"
                   ToolTip="Load a second trace file and compare rates/frames/decoded signals against it" />
           <Button DockPanel.Dock="Left" x:Name="CompareWithReferenceButton" Content="Compare with reference" Command="{Binding CompareWithReferenceCommand}" Margin="0,0,12,0"
                   ToolTip="Compare the loaded trace with the reference trace you compared last, without choosing a file again"
@@ -3230,7 +3230,7 @@
                 </DataGrid>
               </DockPanel>
             </TabItem>
-            <TabItem Header="ID compare">
+            <TabItem Header="ID compare" AutomationProperties.AutomationId="statistics.compareTab">
               <DockPanel>
                 <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="4,5,4,0">
                   <TextBlock Text="Clock offset (ms, blank = auto):" VerticalAlignment="Center" Margin="0,0,6,0" />

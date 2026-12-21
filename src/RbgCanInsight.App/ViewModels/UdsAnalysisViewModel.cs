@@ -265,7 +265,7 @@ public sealed class UdsAnalysisViewModel : ObservableObject
 
     private string _conversationQueryText = string.Empty;
     private string _conversationQueryFeedback = string.Empty;
-    private string? _selectedSavedQuery;
+    private readonly SavedQueryList _savedQueryList = new();
     private RelayCommand? _saveConversationQueryCommand;
     private RelayCommand? _removeConversationQueryCommand;
 
@@ -286,15 +286,44 @@ public sealed class UdsAnalysisViewModel : ObservableObject
         private set => SetProperty(ref _conversationQueryFeedback, value);
     }
 
-    public IReadOnlyList<string> SavedConversationQueries =>
-        SavedQueries.List(RbgCanInsight.App.Projects.ProjectSession.Current).Select(f => f.Name).ToArray();
+    public IReadOnlyList<string> SavedConversationQueries
+    {
+        get
+        {
+            EnsureSavedQueryListCurrent();
+            return _savedQueryList.Names;
+        }
+    }
+
+    private bool _savedQueryHookInstalled;
+
+    private void EnsureSavedQueryListCurrent()
+    {
+        if (!_savedQueryHookInstalled)
+        {
+            _savedQueryHookInstalled = true;
+            // The list is bound once; a project opened later must refresh it.
+            RbgCanInsight.App.Projects.ProjectSession.ProjectChanged += (_, _) => RefreshSavedConversationQueries();
+        }
+        _savedQueryList.Refresh(RbgCanInsight.App.Projects.ProjectSession.Current);
+    }
+
+    private void RefreshSavedConversationQueries()
+    {
+        if (!_savedQueryList.Refresh(RbgCanInsight.App.Projects.ProjectSession.Current)) return;
+        OnPropertyChanged(nameof(SavedConversationQueries));
+        OnPropertyChanged(nameof(SelectedSavedConversationQuery));
+    }
 
     public string? SelectedSavedConversationQuery
     {
-        get => _selectedSavedQuery;
+        get => _savedQueryList.Selected;
         set
         {
-            if (!SetProperty(ref _selectedSavedQuery, value) || value is null) return;
+            if (_savedQueryList.Selected == value) return;
+            _savedQueryList.Select(value);
+            OnPropertyChanged();
+            if (value is null) return;
             var saved = SavedQueries.List(RbgCanInsight.App.Projects.ProjectSession.Current)
                 .FirstOrDefault(f => f.Name == value);
             if (saved?.SearchText is { } text) ConversationQueryText = text;
@@ -307,16 +336,17 @@ public sealed class UdsAnalysisViewModel : ObservableObject
         ConversationQueryFeedback = message;
         if (!saved) return;
         RbgCanInsight.App.Projects.ProjectSession.MarkDirty();
-        OnPropertyChanged(nameof(SavedConversationQueries));
+        RefreshSavedConversationQueries();
     });
 
     public RelayCommand RemoveConversationQueryCommand => _removeConversationQueryCommand ??= new RelayCommand(() =>
     {
-        if (_selectedSavedQuery is null) return;
-        if (SavedQueries.Remove(RbgCanInsight.App.Projects.ProjectSession.Current, _selectedSavedQuery))
+        if (_savedQueryList.Selected is not { } selected) return;
+        if (SavedQueries.Remove(RbgCanInsight.App.Projects.ProjectSession.Current, selected))
             RbgCanInsight.App.Projects.ProjectSession.MarkDirty();
-        _selectedSavedQuery = null;
+        _savedQueryList.Select(null);
         OnPropertyChanged(nameof(SelectedSavedConversationQuery));
+        RefreshSavedConversationQueries();
         OnPropertyChanged(nameof(SavedConversationQueries));
         ConversationQueryFeedback = "Saved query removed.";
     });
