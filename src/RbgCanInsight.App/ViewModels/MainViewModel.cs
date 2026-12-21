@@ -816,8 +816,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 ? new RbgCanInsight.Diagnostics.CatalogUdsInterpreter(Mapping.Catalogs) : null);
             Trace.SetDidNameResolver(Mapping.ResolveDidName);
             CatalogExplorer.SetCatalogs(Mapping.Catalogs);
-            await RefreshUdsAnalysisAsync();
+            await ApplyAnalysisInvalidationAsync(RbgCanInsight.Analysis.Insight.AnalysisSettingsSection.Catalogs);
         };
+        Insight.MaskIdentityChanged += async (_, _) =>
+            await ApplyAnalysisInvalidationAsync(RbgCanInsight.Analysis.Insight.AnalysisSettingsSection.Redaction);
         Uds.TraceFrameRequested += (_, frameIndex) =>
         {
             if (IsDiagnosticSourceCurrent())
@@ -960,11 +962,23 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         StatusText = "Vehicle event settings applied. Save the project to keep them.";
         // While a full analysis runs, the light rebuild would cancel it and work from the previous (possibly empty)
         // conversations. A full refresh reads the new settings itself and supersedes the running analysis cleanly.
-        if (IsBusy || RbgCanInsight.Analysis.Insight.AnalysisInvalidation.NeedsFullRefresh(
-                RbgCanInsight.Analysis.Insight.AnalysisSettingsSection.VehicleEvents)) await RefreshUdsAnalysisAsync();
-        else await RebuildInsightAsync();
+        await ApplyAnalysisInvalidationAsync(RbgCanInsight.Analysis.Insight.AnalysisSettingsSection.VehicleEvents);
         NotifyNextStepsAfterAnalysis(_framesSnapshot);
     }
+
+    /// <summary>The one place that re-runs analyses after a settings change: exactly the stages
+    /// <see cref="RbgCanInsight.Analysis.Insight.AnalysisInvalidation"/> lists for the section, nothing more.
+    /// Reports and the AI export are built on demand from the current state, so there is no cached copy to drop.</summary>
+    private async Task ApplyAnalysisInvalidationAsync(RbgCanInsight.Analysis.Insight.AnalysisSettingsSection section)
+    {
+        var plan = RbgCanInsight.Analysis.Insight.AnalysisInvalidation.PlanFor(section, IsBusy);
+        if (plan.FullRefresh) await RefreshUdsAnalysisAsync();
+        else if (plan.RebuildEvents) await RebuildInsightAsync();
+        if (plan.RerunCompare && _lastComparePath is { } path && !IsBusy) await CompareWithAsync(path, rememberAsReference: false);
+    }
+
+    private string? _lastComparePath;
+    private System.Threading.CancellationTokenSource? _alignmentDebounce;
 
     /// <summary>Re-runs only the vehicle-event pipeline and the diagnostic insight analysers on the open trace.</summary>
     private async Task RebuildInsightAsync()
@@ -4569,6 +4583,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         BusyText = "Comparing trace…";
         try
         {
+            _lastComparePath = path;
             var compareFrames = new List<CanFrame>();
             await foreach (var frame in TraceImporter.ReadAsync(path))
             {
@@ -4647,7 +4662,27 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public string CompareAlignOffsetText
     {
         get => _compareAlignOffsetText;
-        set => SetProperty(ref _compareAlignOffsetText, value ?? string.Empty);
+        set
+        {
+            if (!SetProperty(ref _compareAlignOffsetText, value ?? string.Empty) || _lastComparePath is null) return;
+            _ = RerunCompareAfterAlignmentChangeAsync();
+        }
+    }
+
+    /// <summary>A changed alignment offset re-runs only the comparison (debounced while the user is typing).</summary>
+    private async Task RerunCompareAfterAlignmentChangeAsync()
+    {
+        _alignmentDebounce?.Cancel();
+        var cts = _alignmentDebounce = new System.Threading.CancellationTokenSource();
+        try
+        {
+            await Task.Delay(700, cts.Token);
+            await ApplyAnalysisInvalidationAsync(RbgCanInsight.Analysis.Insight.AnalysisSettingsSection.Alignment);
+        }
+        catch (OperationCanceledException)
+        {
+            // Superseded by a newer keystroke.
+        }
     }
 
     public string CompareAlignmentText
@@ -5596,7 +5631,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         if (before == after) return;
         RbgCanInsight.App.Common.AppSettingsStore.SaveJ1939UdsPgns(after);
         StatusText = pgns.Count == 0 ? "J1939 UDS PGNs cleared." : "J1939 UDS PGNs applied: " + after;
-        if (_framesSnapshot.Count > 0) await RefreshUdsAnalysisAsync();
+        if (_framesSnapshot.Count > 0) await ApplyAnalysisInvalidationAsync(RbgCanInsight.Analysis.Insight.AnalysisSettingsSection.J1939UdsPgns);
     }
 
     private DiagnosticPrescan? _sharedPrescan;
@@ -7533,6 +7568,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             new DiagnosticReportOptions
             {
                 Title = "RBG CAN Insight diagnostic report",
+                Redact = Insight.MaskIdentity,
                 GeneratedText = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)
             });
     }

@@ -35,4 +35,46 @@ public sealed class AnalysisInvalidationTests
         Assert.False(generation.IsCurrent(first));
         Assert.True(generation.IsCurrent(second));
     }
+
+    [Fact]
+    public void RedactionOnlyAffectsOutputsNotAnalyses()
+    {
+        var plan = AnalysisInvalidation.PlanFor(AnalysisSettingsSection.Redaction, isBusy: false);
+        Assert.False(plan.FullRefresh);
+        Assert.False(plan.RebuildEvents);
+        Assert.False(plan.RerunCompare);
+        Assert.True(plan.DropReportCaches);
+    }
+
+    [Fact]
+    public void AlignmentRerunsOnlyTheComparison()
+    {
+        var plan = AnalysisInvalidation.PlanFor(AnalysisSettingsSection.Alignment, isBusy: false);
+        Assert.True(plan.RerunCompare);
+        Assert.False(plan.FullRefresh);
+        Assert.False(plan.RebuildEvents);
+    }
+
+    [Fact]
+    public void CatalogsTriggerAFullRefreshAndEventSettingsOnlyAnEventRebuild()
+    {
+        Assert.True(AnalysisInvalidation.PlanFor(AnalysisSettingsSection.Catalogs, false).FullRefresh);
+        var events = AnalysisInvalidation.PlanFor(AnalysisSettingsSection.VehicleEvents, false);
+        Assert.True(events.RebuildEvents);
+        Assert.False(events.FullRefresh);
+    }
+
+    [Fact]
+    public void WhileBusyEventSettingsWidenToAFullRefresh()
+    {
+        var plan = AnalysisInvalidation.PlanFor(AnalysisSettingsSection.VehicleEvents, isBusy: true);
+        Assert.True(plan.FullRefresh);
+        Assert.False(plan.RebuildEvents);
+        // A busy state does not make output-only sections re-run analyses.
+        Assert.False(AnalysisInvalidation.PlanFor(AnalysisSettingsSection.Redaction, isBusy: true).FullRefresh);
+    }
+
+    [Theory, MemberData(nameof(Sections))]
+    public void EveryPlanIsNonEmpty(AnalysisSettingsSection section) =>
+        Assert.False(AnalysisInvalidation.PlanFor(section, false).IsEmpty);
 }

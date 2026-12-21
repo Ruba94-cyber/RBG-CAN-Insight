@@ -306,8 +306,11 @@ public sealed class DiagnosticInsightViewModel : ObservableObject
     public bool MaskIdentity
     {
         get => _maskIdentity;
-        set { if (SetProperty(ref _maskIdentity, value)) RebuildIdentity(); }
+        set { if (SetProperty(ref _maskIdentity, value)) { RebuildIdentity(); MaskIdentityChanged?.Invoke(this, EventArgs.Empty); } }
     }
+
+    /// <summary>Raised after the redaction setting changed (identity cards already rebuilt).</summary>
+    public event EventHandler? MaskIdentityChanged;
 
     private void RebuildIdentity()
     {

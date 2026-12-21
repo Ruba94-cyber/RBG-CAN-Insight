@@ -25,7 +25,15 @@ public enum AnalysisStage
     /// <summary>The Export-for-AI document (built on demand; a cached copy must be dropped).</summary>
     AiExportCache = 8,
     /// <summary>The command-line tool reads the same settings from the project; it caches nothing in the app.</summary>
-    Cli = 16
+    Cli = 16,
+    /// <summary>The comparison of the open trace with a reference trace (regression findings, diagnostic diff).</summary>
+    Compare = 32
+}
+
+/// <summary>What the application has to run after a settings change: exactly the analyses the section affects.</summary>
+public readonly record struct AnalysisRunPlan(bool FullRefresh, bool RebuildEvents, bool RerunCompare, bool DropReportCaches)
+{
+    public bool IsEmpty => !FullRefresh && !RebuildEvents && !RerunCompare && !DropReportCaches;
 }
 
 /// <summary>Central map from a settings section to the stages that must be re-run when it changes, so every code path
@@ -38,13 +46,27 @@ public static class AnalysisInvalidation
             [AnalysisSettingsSection.VehicleEvents] = AnalysisStage.Events | AnalysisStage.Report | AnalysisStage.AiExportCache | AnalysisStage.Cli,
             [AnalysisSettingsSection.Catalogs] = AnalysisStage.Events | AnalysisStage.Conversations | AnalysisStage.Report | AnalysisStage.AiExportCache | AnalysisStage.Cli,
             [AnalysisSettingsSection.Redaction] = AnalysisStage.Report | AnalysisStage.AiExportCache,
-            [AnalysisSettingsSection.Alignment] = AnalysisStage.Events | AnalysisStage.Conversations | AnalysisStage.Report | AnalysisStage.AiExportCache,
+            [AnalysisSettingsSection.Alignment] = AnalysisStage.Compare | AnalysisStage.Report | AnalysisStage.AiExportCache,
             [AnalysisSettingsSection.DbcSet] = AnalysisStage.Events | AnalysisStage.Report | AnalysisStage.AiExportCache,
             [AnalysisSettingsSection.J1939UdsPgns] = AnalysisStage.Events | AnalysisStage.Conversations | AnalysisStage.Report | AnalysisStage.AiExportCache | AnalysisStage.Cli
         };
 
     public static AnalysisStage StagesFor(AnalysisSettingsSection section) =>
         Map.TryGetValue(section, out var stages) ? stages : AnalysisStage.Events | AnalysisStage.Conversations | AnalysisStage.Report | AnalysisStage.AiExportCache;
+
+    /// <summary>The runs a change of <paramref name="section"/> requires. While a full analysis is already running
+    /// (<paramref name="isBusy"/>), a light event rebuild would cancel it and work from stale conversations, so it is
+    /// widened to a full refresh, which supersedes the running analysis cleanly.</summary>
+    public static AnalysisRunPlan PlanFor(AnalysisSettingsSection section, bool isBusy)
+    {
+        var stages = StagesFor(section);
+        var full = stages.HasFlag(AnalysisStage.Conversations) || (isBusy && stages.HasFlag(AnalysisStage.Events));
+        return new AnalysisRunPlan(
+            FullRefresh: full,
+            RebuildEvents: !full && stages.HasFlag(AnalysisStage.Events),
+            RerunCompare: stages.HasFlag(AnalysisStage.Compare),
+            DropReportCaches: stages.HasFlag(AnalysisStage.Report) || stages.HasFlag(AnalysisStage.AiExportCache));
+    }
 
     /// <summary>True when the conversation list itself must be rebuilt (a full UDS refresh); otherwise rebuilding the
     /// event pipeline and the insight analysers on the existing conversations is enough.</summary>
