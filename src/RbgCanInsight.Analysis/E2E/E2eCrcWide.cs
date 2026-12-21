@@ -83,6 +83,14 @@ public static partial class E2eCrc
 
     /// <summary>Profile 11 CRC: payload without the CRC byte, then the data-ID low byte and either the high byte
     /// (<see cref="E2eP11DataIdMode.Both"/>) or 0x00 (<see cref="E2eP11DataIdMode.Nibble"/>).</summary>
+    /// <remarks>
+    /// UNVERIFIED against the AUTOSAR PRS_E2EProtocol / SWS_E2ELibrary text (not available when this was written).
+    /// Internal consistency check: the data-ID byte order here is low byte then high byte (or 0x00 in Nibble mode), the
+    /// same low/high order as <see cref="E2eCrc.Profile1"/> in Both mode. The position differs, though: P01 feeds the data ID
+    /// BEFORE the payload, P02 (<see cref="E2eCrc.Profile2"/>) feeds it AFTER the payload, and this method follows P02 (after).
+    /// If a real P11 capture fails the CRC while the counter and data ID are right, try data ID first (as P01) before
+    /// suspecting the byte order; confirm against a reference implementation or a known-good frame.
+    /// </remarks>
     public static byte Profile11(byte[] payload, int crcByte, ushort dataId, E2eP11DataIdMode mode)
     {
         byte crc = 0xFF;

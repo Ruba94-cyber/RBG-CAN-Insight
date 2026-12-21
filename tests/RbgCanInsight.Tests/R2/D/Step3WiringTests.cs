@@ -100,4 +100,65 @@ public sealed class Step3WiringTests
     [Fact]
     public void EmptyDoipCaptureYieldsEmptyResult() =>
         Assert.Empty(DoipDiagnostics.Analyze([]).Conversations);
+
+    private static async Task<DoipDiagnosticsResult> AnalyzeDoipAsync()
+    {
+        var pcap = new PcapBuilder()
+            .Packet(PcapBuilder.Tcp(PcapBuilder.DiagnosticMessage(0x0E80, 0x1010, 0x22, 0xF1, 0x90), 1, 50000, 13400))
+            .Packet(PcapBuilder.Tcp(PcapBuilder.DiagnosticMessage(0x1010, 0x0E80, 0x62, 0xF1, 0x90, 0x41, 0x42), 1, 13400, 50000, 2, 1))
+            .ToPcapng();
+        var path = Path.Combine(Path.GetTempPath(), "doip-idx-" + Guid.NewGuid().ToString("N") + ".pcapng");
+        try
+        {
+            await File.WriteAllBytesAsync(path, pcap);
+            var capture = await RbgCanInsight.TraceIO.TraceImporter.ReadDoipAsync(path);
+            return DoipDiagnostics.Analyze(DoipUdsAdapter.ToIsoTpMessages(capture));
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public async Task DoipConversationHasNoCanFrameIndexAndShowsPcapPacket()
+    {
+        var result = await AnalyzeDoipAsync();
+        var c = Assert.Single(result.Conversations);
+        Assert.Empty(c.FrameIndices);
+        Assert.NotEmpty(c.PcapPackets);
+        Assert.True(c.IsDoip);
+        Assert.Empty(Assert.Single(result.Transactions).FrameIndices);
+        var row = DiagnosticConversationRows.BuildRow(c, _ => "x");
+        Assert.Equal(-1, row.FirstFrameIndex);
+        Assert.Contains("pcap #" + c.PcapPackets[0], row.SourceText);
+    }
+
+    [Fact]
+    public async Task DoipWindowFilterKeepsOnlyConversationsInsideWindow()
+    {
+        var result = await AnalyzeDoipAsync();
+        var t = Assert.Single(result.Conversations).TimestampNanoseconds;
+        Assert.Single(DoipDiagnostics.FilterToWindow(result, t, t).Conversations);
+        Assert.Empty(DoipDiagnostics.FilterToWindow(result, t + 1, t + 10).Conversations);
+        Assert.Empty(DoipDiagnostics.FilterToWindow(result, 0, t - 1).Transactions);
+    }
+
+    [Fact]
+    public async Task DoipAnalyzeWithWindowIsRepeatableAfterCatalogChange()
+    {
+        var all = await AnalyzeDoipAsync();
+        var t = Assert.Single(all.Conversations).TimestampNanoseconds;
+        var pcap = new PcapBuilder()
+            .Packet(PcapBuilder.Tcp(PcapBuilder.DiagnosticMessage(0x0E80, 0x1010, 0x22, 0xF1, 0x90), 1, 50000, 13400))
+            .Packet(PcapBuilder.Tcp(PcapBuilder.DiagnosticMessage(0x1010, 0x0E80, 0x62, 0xF1, 0x90, 0x41, 0x42), 1, 13400, 50000, 2, 1))
+            .ToPcapng();
+        var path = Path.Combine(Path.GetTempPath(), "doip-win-" + Guid.NewGuid().ToString("N") + ".pcapng");
+        try
+        {
+            await File.WriteAllBytesAsync(path, pcap);
+            var messages = DoipUdsAdapter.ToIsoTpMessages(await RbgCanInsight.TraceIO.TraceImporter.ReadDoipAsync(path));
+            Assert.Single(DoipDiagnostics.Analyze(messages, [], (t, t)).Conversations);
+            Assert.Empty(DoipDiagnostics.Analyze(messages, [], (t + 1, t + 2)).Conversations);
+            Assert.Single(DoipDiagnostics.Analyze(messages, [], null).Conversations);
+        }
+        finally { File.Delete(path); }
+    }
 }

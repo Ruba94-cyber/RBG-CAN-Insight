@@ -54,4 +54,13 @@ public sealed class CliQueryTests : IDisposable
         Assert.Equal(0, (await Run("query", trace, "nrc=31", "-", "--assert", "rows.count == 1")).Code);
         Assert.Equal(1, (await Run("query", trace, "nrc=31", "-", "--assert", "rows.count == 0")).Code);
     }
+
+    [Fact]
+    public async Task MalformedCatalogXmlIsAnErrorExitNotACrash()
+    {
+        await File.WriteAllTextAsync(P("bad.odx"), "<ODX><unclosed></ODX>");
+        var r = await Run("check-cdd", P("bad.odx"));
+        Assert.Equal(1, r.Code);
+        Assert.StartsWith("Error:", r.Err);
+    }
 }

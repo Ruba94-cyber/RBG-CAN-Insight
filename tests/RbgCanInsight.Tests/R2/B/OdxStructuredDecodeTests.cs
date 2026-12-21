@@ -417,4 +417,17 @@ public sealed class OdxStructuredDecodeTests : IDisposable
         Assert.Equal(OdxSupportLevel.Partial, row.Level);
         Assert.Contains("OdxStructuredDecoder", row.Note);
     }
+
+    [Fact]
+    public void NestedRepeatedFieldsWithoutValuesStayBounded()
+    {
+        var node = new OdxLayoutNode { Name = "Hidden", Kind = OdxLayoutKind.Scalar, BitLength = 8, Emit = false };
+        for (var level = 0; level < 4; level++)
+            node = new OdxLayoutNode { Name = "L" + level, Kind = OdxLayoutKind.StaticField, Count = 4000, Item = node };
+        var layout = new OdxDynamicLayout { Parameters = [node] };
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var result = OdxStructuredDecoder.Decode(layout, new byte[4]);
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(10));
+        Assert.Contains(result.Issues, i => i.Contains("step limit"));
+    }
 }

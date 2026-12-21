@@ -129,8 +129,12 @@ public static class DiagnosticConversationRows
             ProtocolName(c.Protocol),
             c.Ecu, c.Service, c.Subject, request, response, NrcText(c), timing, c.OutcomeText,
             BadgeText(c.Recognition.Confidence), c.Recognition.Reason,
-            SourceText(first, sourceNameAt), first);
+            c.IsDoip ? DoipSourceText(c) : SourceText(first, sourceNameAt), first);
     }
+
+    private static string DoipSourceText(DiagnosticConversation c) =>
+        "Ethernet / DoIP · pcap #" + c.PcapPackets[0].ToString(CultureInfo.InvariantCulture) +
+        (c.PcapPackets.Count > 1 ? "–#" + c.PcapPackets[^1].ToString(CultureInfo.InvariantCulture) : string.Empty);
 
     private static string SourceText(int frameIndex, Func<int, string?>? sourceNameAt)
     {

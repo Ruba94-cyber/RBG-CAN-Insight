@@ -40,6 +40,12 @@ public sealed record DiagnosticConversation(
     /// <summary>ECU jobs of a loaded ODX whose declared service sequence equals this conversation's neighbourhood
     /// (observed evidence only, not proof that a tester ran the job).</summary>
     public IReadOnlyList<string> PossibleJobs { get; init; } = [];
+    /// <summary>Packet numbers (1-based position in the pcap) of a conversation that came from a DoIP capture.
+    /// Such a conversation has no CAN frame, so <see cref="FrameIndices"/> is empty and jump-to-frame is disabled;
+    /// the UI shows these as "pcap #N". Empty for CAN conversations.</summary>
+    public IReadOnlyList<int> PcapPackets { get; init; } = [];
+    /// <summary>True when the conversation was read from an Ethernet / DoIP capture.</summary>
+    public bool IsDoip => PcapPackets.Count > 0;
 }
 
 public static class DiagnosticConversationBuilder

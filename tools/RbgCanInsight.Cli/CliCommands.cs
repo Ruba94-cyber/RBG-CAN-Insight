@@ -120,7 +120,7 @@ public static partial class CliCommands
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException
                                        or ArgumentException or InvalidDataException or FormatException
-                                       or InvalidOperationException or OverflowException)
+                                       or InvalidOperationException or OverflowException or System.Xml.XmlException)
         {
             // Expected failures: message only, no stack trace, no payload content.
             await stderr.WriteLineAsync("Error: " + ex.Message);

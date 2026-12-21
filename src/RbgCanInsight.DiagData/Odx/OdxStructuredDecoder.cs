@@ -21,6 +21,9 @@ public static class OdxStructuredDecoder
     public const int MaximumRepetitions = 4096;
     private const int MaximumDepth = 24;
     private const int MaximumValues = 50000;
+    /// <summary>Upper bound on visited nodes per decode. Nested repeated fields whose items emit no value (hidden or
+    /// reserved parameters) would otherwise multiply their counts (4096^depth) without ever reaching the value cap.</summary>
+    private const int MaximumSteps = 1_000_000;
 
     /// <summary>Decodes a DID record. <paramref name="record"/> starts at the first byte after the DID (the
     /// response byte <see cref="OdxDynamicLayout.RecordOriginByte"/>).</summary>
@@ -60,8 +63,15 @@ public static class OdxStructuredDecoder
             return end;
         }
 
+        private int _steps;
+
         private long WalkNode(OdxLayoutNode node, long start, string path, int depth, bool isItem = false)
         {
+            if (++_steps > MaximumSteps)
+            {
+                if (_steps == MaximumSteps + 1) Issues.Add("Structure step limit reached; the rest stays raw.");
+                return start;
+            }
             if (depth > MaximumDepth)
             {
                 Issues.Add("Structure nesting limit reached; the rest stays raw.");

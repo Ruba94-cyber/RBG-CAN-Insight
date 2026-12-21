@@ -219,17 +219,22 @@ public sealed class J1939BreadthTests
     [Fact]
     public void Dm22IndividualClear()
     {
-        Assert.True(J1939DmDecoders.TryDecodeDm22([0x11, 0xFF, 0xFF, 0xFF, 0xFF, 0x6E, 0x00, 0x03], out var req));
+        Assert.True(J1939DmDecoders.TryDecodeDm22([0x02, 0xFF, 0xFF, 0xFF, 0xFF, 0x6E, 0x00, 0x03], out var req));
         Assert.True(req!.TargetsActive);
         Assert.Contains("request", req.ControlName);
         Assert.Equal(110, req.Dtc!.Spn);
         Assert.Equal(3, req.Dtc.Fmi);
-        Assert.True(J1939DmDecoders.TryDecodeDm22([0x03, 0x02, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF], out var nack));
+        Assert.True(J1939DmDecoders.TryDecodeDm22([0x13, 0x02, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF], out var nack));
         Assert.Equal("DTC unknown / not supported", nack!.NackName);
         Assert.Null(nack.Dtc);
         Assert.False(nack.TargetsActive);
         Assert.True(J1939DmDecoders.TryDecodeDm22([0x12, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF], out var ack));
         Assert.Contains("positive", ack!.ControlName);
+        Assert.Contains("negative", nack.ControlName);
+        // J1939-73: 0x03 is not a defined control value (negative acknowledgment is 0x13 / 0x14).
+        Assert.True(J1939DmDecoders.TryDecodeDm22([0x03, 0x02, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF], out var undefined));
+        Assert.Contains("unknown control", undefined!.ControlName);
+        Assert.Equal("", undefined.NackName);
         Assert.False(J1939DmDecoders.TryDecodeDm22([1, 2, 3], out _));
     }
 

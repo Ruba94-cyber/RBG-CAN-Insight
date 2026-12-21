@@ -108,23 +108,24 @@ public static class J1939DmDecoders
         return true;
     }
 
-    /// <summary>DM22 (PGN 49920): byte 1 control (0x01/0x11 request, 0x02/0x12 positive acknowledgment,
-    /// 0x03/0x13 negative acknowledgment; bit 4 selects active DTCs), byte 2 NACK indicator, bytes 6-8 the DTC.</summary>
+    /// <summary>DM22 (PGN 49920): byte 1 control (J1939-73: 1 request to clear/reset a previously active DTC, 2 request for
+    /// an active DTC, 17 / 18 positive acknowledgment (previously active / active), 19 / 20 negative acknowledgment),
+    /// byte 2 NACK indicator, bytes 6-8 the DTC. Any other control value is reported as unknown, not guessed.</summary>
     public static bool TryDecodeDm22(ReadOnlySpan<byte> payload, out J1939Dm22? dm22)
     {
         dm22 = null;
         if (payload.Length != 8) return false;
         var control = payload[0];
-        var kind = control & 0x0F;
-        var name = kind switch
+        var (name, active, kind) = control switch
         {
-            1 => "request to clear/reset",
-            2 => "positive acknowledgment",
-            3 => "negative acknowledgment",
-            _ => string.Create(CultureInfo.InvariantCulture, $"unknown control 0x{control:X2}")
+            0x01 => ("request to clear/reset", false, 1),
+            0x02 => ("request to clear/reset", true, 1),
+            0x11 => ("positive acknowledgment", false, 2),
+            0x12 => ("positive acknowledgment", true, 2),
+            0x13 => ("negative acknowledgment", false, 3),
+            0x14 => ("negative acknowledgment", true, 3),
+            _ => (string.Create(CultureInfo.InvariantCulture, $"unknown control 0x{control:X2}"), false, 0)
         };
-        var active = (control & 0xF0) == 0x10;
-        if ((control & 0xE0) != 0) name = string.Create(CultureInfo.InvariantCulture, $"unknown control 0x{control:X2}");
         var nack = payload[1];
         var nackName = kind != 3 ? "" : nack switch
         {
@@ -137,7 +138,7 @@ public static class J1939DmDecoders
         };
         Span<byte> dtcBytes = [payload[5], payload[6], payload[7], 0];
         var dtc = payload[5] == 0xFF && payload[6] == 0xFF && payload[7] == 0xFF ? null : ReadDtc(dtcBytes);
-        dm22 = new J1939Dm22(control, name + (active ? " (active DTC)" : " (previously active DTC)"), active, nack, nackName, dtc);
+        dm22 = new J1939Dm22(control, kind == 0 ? name : name + (active ? " (active DTC)" : " (previously active DTC)"), active, nack, nackName, dtc);
         return true;
     }
 }

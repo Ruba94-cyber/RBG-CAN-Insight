@@ -869,6 +869,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     private IReadOnlyList<DiagnosticConversation> _insightConversations = [];
     private DoipDiagnosticsResult _doipDiagnostics = DoipDiagnosticsResult.Empty;
+    // The converted DoIP messages and the load window are kept, so a catalog change re-reads the DoIP rows
+    // instead of dropping them from the conversation list.
+    private IReadOnlyList<IsoTpMessage> _doipMessages = [];
+    private (long From, long To)? _doipWindow;
     private TraceLoadWindow? _pendingLoadWindow;
     private PartialLoadInfo? _partialLoad;
     /// <summary>Banner text of a windowed load ("Partial load: only the window ... was loaded"); empty for a full load.</summary>
@@ -5089,6 +5093,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         CanFrameCollection? imported = null;
         TraceSessionImportResult? multiImport = null;
         DoipDiagnosticsResult doipResult = DoipDiagnosticsResult.Empty;
+        IReadOnlyList<IsoTpMessage> doipMessages = [];
+        (long From, long To)? doipWindow = windowFilter is null ? null : (windowFilter.Window.FromNanoseconds, windowFilter.Window.ToNanoseconds);
         var previousFrames = _loadedFrames;
         try
         {
@@ -5118,7 +5124,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 if (DoipDiagnostics.IsDoipCandidate(path))
                 {
                     var capture = await TraceImporter.ReadDoipAsync(path);
-                    doipResult = DoipDiagnostics.Analyze(DoipUdsAdapter.ToIsoTpMessages(capture), Mapping.Catalogs);
+                    doipMessages = DoipUdsAdapter.ToIsoTpMessages(capture);
+                    doipResult = DoipDiagnostics.Analyze(doipMessages, Mapping.Catalogs, doipWindow);
                 }
             });
             var importedHealth = importDiagnostics.Snapshot();
@@ -5152,6 +5159,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             _loadedFrames = imported;
             _importGeneration++;
             _doipDiagnostics = doipResult;
+            _doipMessages = doipMessages;
+            _doipWindow = doipWindow;
             _partialLoad = windowFilter?.Info;
             OnPropertyChanged(nameof(PartialLoadBanner));
             OnPropertyChanged(nameof(HasPartialLoad));
@@ -5257,6 +5266,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         PlotEvents = [];
         _insightConversations = [];
         _doipDiagnostics = DoipDiagnosticsResult.Empty;
+        _doipMessages = [];
+        _doipWindow = null;
         _partialLoad = null;
         OnPropertyChanged(nameof(PartialLoadBanner));
         OnPropertyChanged(nameof(HasPartialLoad));
@@ -5881,6 +5892,11 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                     sourceAt: physicalSourceAt);
                 refreshedConversations = DiagnosticConversationBuilder.Build(
                     frames, transactions, physicalSourceAt, token, null, catalogs);
+                if (_doipMessages.Count > 0)
+                {
+                    _doipDiagnostics = DoipDiagnostics.Analyze(_doipMessages, catalogs, _doipWindow, token);
+                    refreshedConversations = DoipDiagnostics.Merge(refreshedConversations, _doipDiagnostics);
+                }
                 refreshedInsight = DiagnosticInsightBuilder.Build(frames, refreshedConversations, transactions,
                     RbgCanInsight.Analysis.Events.VehicleEventServicesComposer.Compose(
                         refreshSettings, refreshDatabases, catalogs, refreshTimelines),

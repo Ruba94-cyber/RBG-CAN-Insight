@@ -27,9 +27,27 @@ public static class DoipDiagnostics
         if (messages.Count == 0) return DoipDiagnosticsResult.Empty;
         var transactions = UdsTransactionAnalyzer.AnalyzeMessages(messages, catalogs, cancellationToken);
         var conversations = DiagnosticConversationBuilder.Build([], transactions, null, cancellationToken, null, catalogs)
-            .Select(c => c with { Ecu = LabelEcu(c.Ecu) })
+            .Select(c => (c with
+            {
+                Ecu = LabelEcu(c.Ecu),
+                // The adapter stores pcap packet numbers in FrameIndices; those are not CAN frame indices. Move
+                // them to PcapPackets so nothing treats them as a position in the CAN frame list.
+                FrameIndices = [],
+                Transaction = c.Transaction is { } t ? t with { FrameIndices = [] } : null
+            }) with { PcapPackets = c.FrameIndices })
             .ToArray();
+        transactions = transactions.Select(t => t with { FrameIndices = [] }).ToArray();
         return new DoipDiagnosticsResult(transactions, conversations, SourceLabel);
+    }
+
+    /// <summary>Analyzes the messages and keeps only the conversations inside an optional (windowed load) time window.
+    /// Used again whenever the catalogs change, so the DoIP rows follow the same window and the new catalog text.</summary>
+    public static DoipDiagnosticsResult Analyze(
+        IReadOnlyList<IsoTpMessage> messages, IReadOnlyList<DidCatalog>? catalogs, (long From, long To)? window,
+        CancellationToken cancellationToken = default)
+    {
+        var result = Analyze(messages, catalogs, cancellationToken);
+        return window is { } w ? FilterToWindow(result, w.From, w.To) : result;
     }
 
     public static bool IsDoipCandidate(string path)
@@ -37,6 +55,17 @@ public static class DoipDiagnostics
         var ext = Path.GetExtension(path);
         return ext.Equals(".pcap", StringComparison.OrdinalIgnoreCase) ||
                ext.Equals(".pcapng", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Keeps the DoIP conversations whose timestamp lies inside a windowed (partial) load, so a window
+    /// covers CAN and DoIP data alike. A null window keeps everything.</summary>
+    public static DoipDiagnosticsResult FilterToWindow(DoipDiagnosticsResult result, long fromNanoseconds, long toNanoseconds)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        bool In(long t) => t >= fromNanoseconds && t <= toNanoseconds;
+        var conversations = result.Conversations.Where(c => In(c.TimestampNanoseconds)).ToArray();
+        var transactions = result.Transactions.Where(t => In(t.StartTimestampNanoseconds)).ToArray();
+        return result with { Conversations = conversations, Transactions = transactions };
     }
 
     /// <summary>Appends the DoIP conversations to the CAN ones, ordered by time and renumbered.</summary>
