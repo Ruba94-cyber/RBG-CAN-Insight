@@ -27,6 +27,12 @@ public partial class TraceToolsWindow : Window
             MessageBox.Show(owner, "Open a trace first.", "Trace tools", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
+        if (vm.Frames.Count == 0)
+        {
+            // A DoIP-only capture is loaded but has no CAN frames to cut, merge or export.
+            vm.StatusText = "Trace tools work on CAN frames; the loaded capture contains none.";
+            return;
+        }
         new TraceToolsWindow(vm, fromSeconds, toSeconds) { Owner = owner }.Show();
     }
 

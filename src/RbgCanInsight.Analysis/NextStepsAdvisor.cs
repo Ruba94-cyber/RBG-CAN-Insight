@@ -18,7 +18,8 @@ public static class NextStepActions
     public const string OpenEvents = "open-events";
 }
 
-/// <summary>What the advisor knows about the open trace. Counts only, no frame data.</summary>
+/// <summary>What the advisor knows about the open trace. Counts only, no frame data.
+/// <see cref="CanFrameCount"/> is -1 when unknown; 0 marks a capture without CAN frames (for example DoIP only).</summary>
 public sealed record NextStepsContext(
     int DecodedSignalCount,
     bool HasDbc,
@@ -27,7 +28,8 @@ public sealed record NextStepsContext(
     int PlottedSignalCount,
     int ConformanceFindingCount = 0,
     int DtcStoryCount = 0,
-    int VehicleEventCount = 0);
+    int VehicleEventCount = 0,
+    int CanFrameCount = -1);
 
 /// <summary>Pure rules that turn the content of the opened file into at most <see cref="MaxSteps"/> next steps.
 /// The list is never empty: a trace always offers "Explore the Trace view" and "Export for AI".</summary>
@@ -67,7 +69,7 @@ public static class NextStepsAdvisor
         foreach (var extra in extras)
             if (steps.Count < MaxSteps - 1) steps.Add(extra);
 
-        if (steps.Count < 2)
+        if (steps.Count < 2 && context.CanFrameCount != 0)
             steps.Add(new NextStep("Explore the Trace view", NextStepActions.ExploreTrace));
         steps = steps.Take(MaxSteps - 1).ToList();
         steps.Add(new NextStep("Export for AI to ask questions about this trace", NextStepActions.ExportForAi));

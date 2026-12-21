@@ -389,6 +389,9 @@ internal sealed class GuiSession : IDisposable
         Until(() => IsWindowOpen(titleContains) ? null : "closed", "message box closed");
     }
 
+    /// <summary>True while the app shows any Win32 message box (an unhandled-error or warning dialog).</summary>
+    public bool HasMessageBox() => ProcessWindows().Any(w => w.Class == "#32770");
+
     public bool IsWindowOpen(string title) =>
         ProcessWindows().Any(w => w.Title.Contains(title, StringComparison.OrdinalIgnoreCase));
 

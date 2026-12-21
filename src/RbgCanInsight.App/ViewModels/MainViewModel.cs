@@ -897,7 +897,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         PlottedSignalCount: Signals.AllSeries.Count(series => series.IsPlotted),
         ConformanceFindingCount: Insight.ConformanceFindingCount,
         DtcStoryCount: Insight.DtcStoryCount,
-        VehicleEventCount: Insight.TotalEventCount);
+        VehicleEventCount: Insight.TotalEventCount,
+        CanFrameCount: _frames.Count);
 
     /// <summary>Runs one suggestion of the Next steps panel through existing navigation and commands only.</summary>
     private void RunNextStepAction(string actionId)
