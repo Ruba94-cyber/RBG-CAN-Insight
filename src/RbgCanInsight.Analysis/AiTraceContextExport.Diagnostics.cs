@@ -157,12 +157,47 @@ public static partial class AiTraceContextExport
                 : "Conversations that were not OK:").AppendLine();
             if (picked.Count < notable.Count)
                 c.Notes.Add($"Not-OK conversation list shows {picked.Count:N0} of {notable.Count:N0} (evenly sampled).");
-            sb.AppendLine("| Time s | ECU | Service | Subject | Outcome |");
-            sb.AppendLine("|---|---|---|---|---|");
+            var withCatalog = picked.Any(x => x.CatalogText.Length > 0);
+            sb.AppendLine(withCatalog ? "| Time s | ECU | Service | Subject | Outcome | Catalog reading |" : "| Time s | ECU | Service | Subject | Outcome |");
+            sb.AppendLine(withCatalog ? "|---|---|---|---|---|---|" : "|---|---|---|---|---|");
             foreach (var x in picked)
-                sb.AppendLine($"| {c.Time(x.TimestampNanoseconds)} | {Md(x.Ecu)} | {Md(x.Service)} | {Md(x.Subject)} | {Md(x.OutcomeText)} |");
+                sb.AppendLine($"| {c.Time(x.TimestampNanoseconds)} | {Md(x.Ecu)} | {Md(x.Service)} | {Md(x.Subject)} | {Md(x.OutcomeText)} |" +
+                              (withCatalog ? $" {Md(CatalogReading(x, c.Options))} |" : ""));
             sb.AppendLine();
         }
+        WriteCatalogReadings(sb, list, c);
+    }
+
+    /// <summary>The names, decoded values, NRC meanings and session / security-level names that the loaded CDD/ODX files
+    /// gave to the conversations, each item tagged with its source. Omitted without a catalog.</summary>
+    /// <summary>The catalog reading of a conversation. With identifier redaction on, the decoded value of an identification
+    /// DID (0xF180-0xF19F: VIN, serial numbers) is replaced, whatever name the catalog gives the field.</summary>
+    internal static string CatalogReading(DiagnosticConversation x, AiTraceContextOptions o)
+    {
+        var text = x.CatalogText;
+        if (!o.RedactIdentifiers || !text.Contains("DID 0xF18", StringComparison.Ordinal) && !text.Contains("DID 0xF19", StringComparison.Ordinal))
+            return text;
+        return System.Text.RegularExpressions.Regex.Replace(text, @" = [^\u00B7\[]*?(?= \[source:| \u00B7|$)", " = [redacted]");
+    }
+
+    private static void WriteCatalogReadings(StringBuilder sb, IReadOnlyList<DiagnosticConversation> list, DiagContext c)
+    {
+        var groups = list.Where(x => x.CatalogText.Length > 0)
+            .GroupBy(x => CatalogReading(x, c.Options), StringComparer.Ordinal)
+            .OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal).ToArray();
+        if (groups.Length == 0) return;
+        sb.AppendLine("Catalog-sourced interpretation (from the loaded CDD/ODX files; every item carries its source tag, and an item tagged ISO comes from ISO 14229, not from a catalog):").AppendLine();
+        sb.AppendLine("| Count | First at s | Interpretation |");
+        sb.AppendLine("|---|---|---|");
+        foreach (var g in groups.Take(c.Options.MaxDiagnosticRows))
+            sb.AppendLine($"| {g.Count():N0} | {c.Time(g.Min(x => x.TimestampNanoseconds))} | {Md(g.Key)} |");
+        sb.AppendLine();
+        if (groups.Length > c.Options.MaxDiagnosticRows)
+            c.Notes.Add($"Catalog interpretation lists {c.Options.MaxDiagnosticRows} of {groups.Length} distinct readings.");
+        var jobs = list.SelectMany(x => x.PossibleJobs).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        if (jobs.Length > 0)
+            sb.AppendLine("- Possible ECU jobs (observed service sequences equal their declared sequence; not proof that a tester ran them) [source: ODX]: "
+                          + string.Join(", ", jobs.Take(20).Select(Md))).AppendLine();
     }
 
     // ------------------------------------------------------------------------------------ DTC stories
@@ -181,6 +216,9 @@ public static partial class AiTraceContextExport
         {
             sb.AppendLine($"### {Md(s.CodeText)} on {Md(s.Ecu)} ({s.Protocol})").AppendLine();
             sb.AppendLine($"- Summary: {Md(s.Summary)}");
+            if (s.Protocol == DtcProtocol.Uds && d.Catalogs.Count > 0 &&
+                new CatalogUdsInterpreter(d.Catalogs).DtcText(s.Code) is { IsCatalog: true } dtcText)
+                sb.AppendLine($"- Catalog description: {Md(dtcText.Tagged)}");
             sb.AppendLine($"- First seen: {c.Time(s.FirstSeenNanoseconds)} s; last seen: {c.Time(s.LastSeenNanoseconds)} s");
             if (s.LastStatus is { } status) sb.AppendLine($"- Last reported status byte: 0x{status:X2}");
             sb.AppendLine();
@@ -211,7 +249,9 @@ public static partial class AiTraceContextExport
             {
                 var values = string.Join("; ", entry.Values.Select(v => IdentityText(v, c.Options)));
                 var note = entry.Changed ? $"Value changed between reads ({entry.Values.Count} distinct values)" : "";
-                sb.AppendLine($"| {Md(ecu.Label)} | 0x{entry.Did:X4} | {Md(entry.Name)} | {Md(values)} | {entry.ReadCount:N0} | {Md(note)} |");
+                var name = d.Catalogs.Count > 0 && new CatalogUdsInterpreter(d.Catalogs).DidName(entry.Did) is { IsCatalog: true } named
+                    ? named.Tagged : entry.Name;
+                sb.AppendLine($"| {Md(ecu.Label)} | 0x{entry.Did:X4} | {Md(name)} | {Md(values)} | {entry.ReadCount:N0} | {Md(note)} |");
             }
         sb.AppendLine();
     }
