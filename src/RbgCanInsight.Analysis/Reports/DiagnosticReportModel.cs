@@ -43,14 +43,17 @@ public sealed record DiagnosticReportData(
 
     public static DiagnosticReportData Compute(
         IReadOnlyList<CanFrame> frames, IReadOnlyList<DidCatalog>? catalogs = null, VehicleEventServices? services = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, DiagnosticPrescan? prescan = null)
     {
         ArgumentNullException.ThrowIfNull(frames);
         catalogs ??= [];
         if (frames.Count == 0) return Empty with { Catalogs = catalogs };
-        var transactions = RbgCanInsight.Diagnostics.UdsTransactionAnalyzer.Analyze(frames, catalogs, null, cancellationToken);
-        var conversations = DiagnosticConversationBuilder.Build(frames, transactions, null, cancellationToken);
-        var insight = DiagnosticInsightBuilder.Build(frames, conversations, transactions, services, cancellationToken);
+        // One shared prescan: UDS pairing, OBD decoding, conversations and identities each run once.
+        prescan = prescan is not null && prescan.IsFor(frames, catalogs) ? prescan : new DiagnosticPrescan(frames, catalogs);
+        var transactions = prescan.UdsTransactions(cancellationToken);
+        var conversations = prescan.Conversations(cancellationToken);
+        var insight = DiagnosticInsightBuilder.Build(frames, conversations, transactions, services, cancellationToken,
+            prescan.ObdTransactions(cancellationToken), prescan.Identities(cancellationToken));
         var spec = DiagnosticInsightBuilder.SpecRows(transactions, catalogs, cancellationToken);
         return new DiagnosticReportData(conversations, insight, spec, catalogs);
     }

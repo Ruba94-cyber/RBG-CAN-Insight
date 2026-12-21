@@ -36,7 +36,9 @@ public static class DiagnosticInsightBuilder
         IReadOnlyList<DiagnosticConversation> conversations,
         IReadOnlyList<DiagnosticTransaction> transactions,
         VehicleEventServices? services,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        IReadOnlyList<ObdTransaction>? obdTransactions = null,
+        IReadOnlyList<EcuIdentity>? identities = null)
     {
         ArgumentNullException.ThrowIfNull(frames);
         ArgumentNullException.ThrowIfNull(conversations);
@@ -48,11 +50,11 @@ public static class DiagnosticInsightBuilder
         var events = VehicleEventPipeline.Default.Run(context, cancellationToken);
 
         var observations = new List<DtcObservation>(DtcObservationSources.FromUds(transactions));
-        observations.AddRange(DtcObservationSources.FromObd(ObdDecoder.Decode(frames, cancellationToken: cancellationToken)));
+        observations.AddRange(DtcObservationSources.FromObd(obdTransactions ?? ObdDecoder.Decode(frames, cancellationToken: cancellationToken)));
         var stories = DtcLifecycleBuilder.Build(observations, cancellationToken).Stories;
         cancellationToken.ThrowIfCancellationRequested();
 
-        var identities = EcuIdentityBuilder.Build(IsoTpReassembler.Reassemble(frames, cancellationToken));
+        identities ??= EcuIdentityBuilder.Build(IsoTpReassembler.Reassemble(frames, cancellationToken));
         var transfers = UdsTransferAnalyzer.Analyze(transactions, cancellationToken);
         var security = SecurityAccessAnalyzer.Analyze(transactions, cancellationToken);
         var traceEnd = frames[^1].TimestampNanoseconds;

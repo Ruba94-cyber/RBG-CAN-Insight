@@ -40,7 +40,8 @@ public static class DiagnosticConversationBuilder
         IReadOnlyList<CanFrame> frames,
         IReadOnlyList<DiagnosticTransaction> udsTransactions,
         Func<int, int>? sourceAt = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        IReadOnlyList<ObdTransaction>? obdTransactions = null)
     {
         ArgumentNullException.ThrowIfNull(frames);
         ArgumentNullException.ThrowIfNull(udsTransactions);
@@ -48,7 +49,8 @@ public static class DiagnosticConversationBuilder
 
         var list = new List<DiagnosticConversation>();
 
-        var obd = ObdDecoder.Decode(frames, cancellationToken: cancellationToken);
+        // A caller that already decoded the OBD traffic (see DiagnosticPrescan) passes it in: same result, one pass less.
+        var obd = obdTransactions ?? ObdDecoder.Decode(frames, cancellationToken: cancellationToken);
         var obdFrames = new HashSet<int>();
         foreach (var transaction in obd)
         {
