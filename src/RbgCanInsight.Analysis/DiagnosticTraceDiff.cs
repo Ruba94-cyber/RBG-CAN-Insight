@@ -14,7 +14,8 @@ public enum DiagnosticDiffKind
     NegativeResponseGone,
     MissingResponses,
     ResponseValueChanged,
-    TimingChanged
+    TimingChanged,
+    StartTimeShifted
 }
 
 /// <summary>One aligned difference between two traces for the same diagnostic request.</summary>
@@ -32,7 +33,9 @@ public sealed record DiagnosticDiffFinding(
 public sealed record DiagnosticDiffOptions(
     double TimingToleranceRatio = 0.25,
     double MinTimingDeltaMilliseconds = 5,
-    int MaxFramesPerFinding = 10);
+    int MaxFramesPerFinding = 10,
+    TraceAlignmentResult? Alignment = null,
+    double MinStartShiftMilliseconds = 100);
 
 /// <summary>
 /// X4: aligns the diagnostic conversations of a baseline and a candidate trace by ECU and request (service plus
@@ -130,8 +133,19 @@ public static class DiagnosticTraceDiff
             Add(DiagnosticDiffKind.ResponseValueChanged, RegressionSeverity.Warning, "Response content changed",
                 Join(onlyA, valuesA.Count), Join(onlyB, valuesB.Count));
 
+        var drift = options.Alignment;
         var ta = MedianMs(a);
         var tb = MedianMs(b);
+        if (drift is not null && tb is { } rawB) tb = drift.ScaleDuration(rawB);
+
+        if (drift is not null && a.Count > 0 && b.Count > 0)
+        {
+            var shift = (drift.ToBaseline(b[0].StartTimestampNanoseconds) - a[0].StartTimestampNanoseconds) / 1e6;
+            if (Math.Abs(shift) >= options.MinStartShiftMilliseconds)
+                Add(DiagnosticDiffKind.StartTimeShifted, drift.LowConfidence ? RegressionSeverity.Info : RegressionSeverity.Warning,
+                    $"First request occurs {Math.Abs(shift).ToString("F1", CultureInfo.InvariantCulture)} ms {(shift > 0 ? "later" : "earlier")} on the aligned time axis",
+                    "t0", $"{(shift > 0 ? "+" : "-")}{Math.Abs(shift).ToString("F1", CultureInfo.InvariantCulture)} ms");
+        }
         if (ta is { } ma && tb is { } mb)
         {
             var delta = mb - ma;
