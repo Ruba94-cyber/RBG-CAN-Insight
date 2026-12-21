@@ -267,6 +267,7 @@ public static partial class AiTraceContextExport
     {
         var text = v.Text ?? "";
         if (!o.RedactIdentifiers) return text;
+        if (o.Redactor is { } redactor) return redactor.RedactIdentifier(v.Did, v.Name ?? "", text, v.IsSensitive);
         if (v.Did == StandardDidTable.Vin || LooksLikeVin(text)) return MaskKeepingEnd(text, VinKeep(o));
         if (v.IsSensitive || (v.Name ?? "").Contains("serial", StringComparison.OrdinalIgnoreCase) ||
             (v.Encoding == StandardDidEncoding.Ascii && LooksLikeSerial(text)))

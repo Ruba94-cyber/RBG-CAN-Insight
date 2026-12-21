@@ -764,6 +764,9 @@
           <WrapPanel Margin="0,0,0,0">
           <Button DockPanel.Dock="Left" Content="Open trace…" AutomationProperties.AutomationId="trace.open" Style="{StaticResource AccentButton}"
                   Command="{Binding OpenTraceCommand}" Margin="0,0,6,0" />
+          <Button Content="Open time window…" Command="{Binding OpenTraceWindowCommand}" Margin="0,0,6,0"
+                  ToolTip="Load only the frames inside a time window of a large trace"
+                  AutomationProperties.AutomationId="trace.openWindow" />
           <Button DockPanel.Dock="Left" Content="Load DBC…" Command="{Binding LoadDbcCommand}" Margin="0,0,8,0" />
           <Button Content="Open session folder…" Command="{Binding OpenSessionFolderCommand}" Margin="0,0,6,0"
                   AutomationProperties.AutomationId="trace.openSessionFolder"
@@ -3229,6 +3232,14 @@
             </TabItem>
             <TabItem Header="ID compare">
               <DockPanel>
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="4,5,4,0">
+                  <TextBlock Text="Clock offset (ms, blank = auto):" VerticalAlignment="Center" Margin="0,0,6,0" />
+                  <TextBox Width="90" Text="{Binding CompareAlignOffsetText, UpdateSourceTrigger=PropertyChanged}"
+                           ToolTip="Shift added to the comparison trace before diagnostic timing is compared"
+                           AutomationProperties.Name="Comparison clock offset" AutomationProperties.AutomationId="compare.alignOffset" />
+                  <TextBlock Text="{Binding CompareAlignmentText}" Style="{StaticResource MutedText}" Margin="10,0,0,0"
+                             VerticalAlignment="Center" AutomationProperties.AutomationId="compare.alignStatus" />
+                </StackPanel>
                 <TextBlock DockPanel.Dock="Top" Text="{Binding CompareSummary}" Style="{StaticResource MutedText}" Margin="4,5,4,5"/>
                 <DataGrid ItemsSource="{Binding CompareTraceRows}" IsReadOnly="True"
                         AutoGenerateColumns="False" CanUserSortColumns="True"
@@ -4074,6 +4085,21 @@
                     AutomationProperties.AutomationId="uds.conversationOpenFrame" />
             <TextBlock DockPanel.Dock="Right" Text="{Binding Uds.ConversationSummaryText}" Style="{StaticResource MutedText}"
                        VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.AutomationId="uds.conversationSummary" />
+            <TextBox DockPanel.Dock="Left" Width="220" Margin="0,0,6,0"
+                     Text="{Binding Uds.ConversationQueryText, UpdateSourceTrigger=PropertyChanged, Delay=200}"
+                     ToolTip="{Binding Uds.ConversationQueryFeedback}"
+                     common:PlaceholderService.Text="Query: svc=22 nrc=31 ecu=…"
+                     AutomationProperties.Name="Diagnostic query" AutomationProperties.AutomationId="uds.query" />
+            <Button DockPanel.Dock="Left" Content="Save query" Command="{Binding Uds.SaveConversationQueryCommand}" Margin="0,0,6,0"
+                    ToolTip="Save this query in the project" AutomationProperties.AutomationId="uds.querySave" />
+            <ComboBox DockPanel.Dock="Left" Width="130" Margin="0,0,6,0" ItemsSource="{Binding Uds.SavedConversationQueries}"
+                      SelectedItem="{Binding Uds.SelectedSavedConversationQuery}"
+                      AutomationProperties.Name="Saved queries" AutomationProperties.AutomationId="uds.savedQueries" />
+            <Button DockPanel.Dock="Left" Content="Remove" Command="{Binding Uds.RemoveConversationQueryCommand}" Margin="0,0,6,0"
+                    ToolTip="Remove the selected saved query" AutomationProperties.AutomationId="uds.queryRemove" />
+            <TextBlock DockPanel.Dock="Left" Text="{Binding Uds.ConversationQueryFeedback}" Style="{StaticResource MutedText}"
+                       VerticalAlignment="Center" Margin="0,0,8,0" MaxWidth="260" TextTrimming="CharacterEllipsis"
+                       AutomationProperties.AutomationId="uds.queryFeedback" />
             <TextBox Text="{Binding Uds.ConversationSearchText, UpdateSourceTrigger=PropertyChanged, Delay=150}"
                      common:PlaceholderService.Text="🔍 Filter ECU, service, DID, DTC or outcome…"
                      AutomationProperties.Name="Filter conversations" AutomationProperties.AutomationId="uds.conversationSearch" />
@@ -4916,6 +4942,14 @@
           </Grid>
         </Grid>
       </Grid>
+
+      <!-- Partial-load banner: an overlay at the top (no layout row), shown while only a time window of the trace is loaded. -->
+      <Border Panel.ZIndex="98" VerticalAlignment="Top" HorizontalAlignment="Center" Margin="16,8,16,0" Padding="12,6" MaxWidth="900"
+              CornerRadius="6" BorderThickness="1" BorderBrush="{DynamicResource AccentBrush}" Background="{DynamicResource SurfaceBrush}"
+              Visibility="{Binding HasPartialLoad, Converter={StaticResource VisibleWhenTrue}}">
+        <TextBlock Text="{Binding PartialLoadBanner}" TextWrapping="Wrap"
+                   AutomationProperties.AutomationId="partial.banner" AutomationProperties.Name="{Binding PartialLoadBanner}" />
+      </Border>
 
       <!-- Non-blocking notice banner: an overlay on top of the content (no layout row), so showing or
            dismissing it never moves scroll positions or selections underneath. -->

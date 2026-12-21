@@ -59,3 +59,40 @@ public static partial class TraceImporter
         return (frames, new PartialLoadInfo(window, frames.Count, outside, stoppedEarly, index?.FrameCount));
     }
 }
+
+/// <summary>Counts the frames a windowed load keeps and skips while a trace is read frame by frame, so the caller can
+/// show <see cref="PartialLoadInfo.BannerText"/> afterwards. Use <see cref="Accept"/> as the filter of the read loop.</summary>
+public sealed class TraceWindowFilter(TraceLoadWindow window)
+{
+    private long _loaded, _outside;
+
+    public TraceLoadWindow Window { get; } = window;
+
+    public bool Accept(CanFrame frame)
+    {
+        if (Window.Contains(frame.TimestampNanoseconds)) { _loaded++; return true; }
+        _outside++;
+        return false;
+    }
+
+    public PartialLoadInfo Info => new(Window, _loaded, _outside, false, null);
+}
+
+/// <summary>Parses the two seconds fields of the "open time window" dialog.</summary>
+public static class TraceWindowText
+{
+    public static bool TryParse(string? fromSeconds, string? toSeconds, out TraceLoadWindow window, out string error)
+    {
+        window = default;
+        error = "";
+        if (!TryParseSeconds(fromSeconds, out var from)) { error = "Enter the window start as a number of seconds (for example 12.5)."; return false; }
+        if (!TryParseSeconds(toSeconds, out var to)) { error = "Enter the window end as a number of seconds (for example 30)."; return false; }
+        if (to < from) { error = "The window end must not be before its start."; return false; }
+        window = new TraceLoadWindow((long)Math.Round(from * 1e9), (long)Math.Round(to * 1e9));
+        return true;
+    }
+
+    private static bool TryParseSeconds(string? text, out double seconds) =>
+        double.TryParse((text ?? "").Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out seconds) &&
+        double.IsFinite(seconds) && seconds >= 0 && seconds < 9e9;
+}

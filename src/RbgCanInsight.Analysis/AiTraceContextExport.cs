@@ -48,7 +48,8 @@ public sealed record AiTraceContextOptions(
     bool RedactIdentifiers = true,
     int VinVisibleCharacters = 6,
     int MaxDiagnosticRows = 40,
-    int MaxDtcStories = 30);
+    int MaxDtcStories = 30,
+    RbgCanInsight.Analysis.Reports.IRedactor? Redactor = null);
 
 /// <summary>Builds one self-contained, deterministic Markdown document describing a trace already
 /// interpreted with the loaded databases, intended to be attached to an AI chat.</summary>
@@ -105,8 +106,10 @@ public static partial class AiTraceContextExport
         try
         {
             var text = BuildCore(input, options);
-            return (options ?? new AiTraceContextOptions()).RedactIdentifiers
-                ? RedactVins(text, options ?? new AiTraceContextOptions()) : text;
+            var effective = options ?? new AiTraceContextOptions();
+            if (!effective.RedactIdentifiers) return text;
+            // A supplied redactor (the one the report writers use) replaces the built-in VIN masking for the whole document.
+            return effective.Redactor is { } redactor ? redactor.Redact(text) : RedactVins(text, effective);
         }
         finally { CultureInfo.CurrentCulture = saved; }
     }

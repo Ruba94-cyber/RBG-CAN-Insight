@@ -76,3 +76,12 @@ Retain the licensing terms of the previous releases: the GitHub build is free fo
 - E2E check window: profiles 4, 6, 7 and 11 are selectable; for the fixed-header profiles 4, 6 and 7 the layout field is the header start byte and the data ID may have 8 hex digits (profiles 4 and 7).
 - CLI: `report e2e` accepts `--profile p1|p2|p4|p5|p6|p7|p11` and `--header-byte <n>` (header start byte for p4/p6/p7, CRC byte otherwise).
 - The OBD decoding and the ECU identities of one analysis run are computed once (shared diagnostic prescan) and reused by the conversations and the insight report.
+
+## Reports, partial loads, queries and alignment (C2 wiring)
+
+- The analysis export zip now contains `diagnostic-report.pdf` and `diagnostic-report.html`, written by the shared diagnostic report writers from the same model; the existing summary report and the other files are unchanged.
+- "Open time window..." next to "Open" loads only a time range of a large trace. A banner on the trace view and the Import health list say how many frames were loaded and how many fell outside the window, so a shortened trace is never mistaken for a complete one.
+- The diagnostic conversations view has a query box (for example `svc=22 nrc=31`). It combines with the filter controls, explains syntax errors in place and can save queries in the project ("Save query", saved-query list, "Remove"). Frame filters are not touched.
+- Trace comparison aligns the clocks of the two traces before diagnostic timing is compared: a clock offset in milliseconds can be typed in, otherwise the offset remembered on the project's trace reference is used, otherwise it is estimated from requests present in both traces. The offset is stored in the project.
+- The AI export masks identifiers through the shared redactor when identifier redaction is on.
+- The Authentication / ROE sub-view lists each ResponseOnEvent response individually (time, ECU, service, setup, link status), not only the count per setup.

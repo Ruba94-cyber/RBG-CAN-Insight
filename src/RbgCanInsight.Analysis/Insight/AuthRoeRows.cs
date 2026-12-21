@@ -51,6 +51,27 @@ public sealed record RoeSetupRow(RoeSetup Setup)
             $"{report.Setups.Count:N0} ResponseOnEvent setup(s) \u00B7 {report.Events.Count:N0} event-triggered response(s) \u00B7 event windows are shown, not evaluated.");
 }
 
+/// <summary>One event-triggered (unsolicited) response, listed individually next to the setups.</summary>
+public sealed record RoeEventRow(RoeEvent Event)
+{
+    public string Ecu => Event.Ecu;
+    public string TimeText => InsightText.Seconds(Event.TimestampNanoseconds);
+    public string ServiceText => "0x" + Event.ResponseServiceId.ToString("X2", CultureInfo.InvariantCulture);
+    public string SetupText => Event.SetupId is { } id ? "setup " + (id + 1).ToString(CultureInfo.InvariantCulture) : "none";
+    public string StatusText => Event.Status switch
+    {
+        RoeLinkStatus.Linked => "Linked to a started event",
+        RoeLinkStatus.LinkedStartNotObserved => "Linked, start not observed",
+        RoeLinkStatus.OrphanAfterStop => "After the event was stopped",
+        _ => "No matching setup"
+    };
+    public string Description => Event.Description;
+    public int FirstFrameIndex => Event.FrameIndices.Where(i => i >= 0).DefaultIfEmpty(-1).Min();
+
+    public static IReadOnlyList<RoeEventRow> Build(RoeReport? report) =>
+        report is null ? [] : report.Events.OrderBy(e => e.TimestampNanoseconds).Select(e => new RoeEventRow(e)).ToArray();
+}
+
 /// <summary>File-transfer (0x38) display text. Paths are always redacted to "[path]/name".</summary>
 public static class TransferFileText
 {

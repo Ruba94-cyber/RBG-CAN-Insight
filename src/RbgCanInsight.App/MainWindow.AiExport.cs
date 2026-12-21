@@ -46,7 +46,8 @@ public partial class MainWindow
             // so a failure never leaves a partial export at the chosen path. A document that fits one part is written to
             // the chosen file exactly as before; a larger one is split into <name>-part1.md, <name>-part2.md, ...
             var written = await Task.Run(() => AiTraceContextExport.WriteParts(target, input,
-                new AiTraceContextOptions(IncludeRawFrameExcerpt: true, MaxBytesPerPart: MaxAiExportPartBytes)));
+                new AiTraceContextOptions(IncludeRawFrameExcerpt: true, MaxBytesPerPart: MaxAiExportPartBytes,
+                    Redactor: new RbgCanInsight.Analysis.Reports.DefaultRedactor(6))));
             _viewModel.StatusText = written.Count == 1
                 ? $"AI context written to {Path.GetFileName(target)}. It contains decoded trace data: review it before sharing with an external AI service."
                 : $"AI context written as {written.Count} parts ({Path.GetFileName(written[0])} ... {Path.GetFileName(written[^1])}). It contains decoded trace data: review it before sharing with an external AI service.";

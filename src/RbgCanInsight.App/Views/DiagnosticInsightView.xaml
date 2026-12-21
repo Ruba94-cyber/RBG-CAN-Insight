@@ -319,6 +319,7 @@
             <RowDefinition Height="100" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="100" />
+            <RowDefinition Height="100" />
           </Grid.RowDefinitions>
           <TextBlock Text="{Binding Insight.AuthSummaryText}" Style="{StaticResource MutedText}" Margin="0,0,0,6"
                      AutomationProperties.AutomationId="auth.summary" />
@@ -361,6 +362,18 @@
               <DataGridTextColumn Header="Window" Binding="{Binding WindowText}" Width="80" MinWidth="60" FontFamily="Consolas" />
               <DataGridTextColumn Header="State" Binding="{Binding StateText}" Width="100" MinWidth="70" />
               <DataGridTextColumn Header="Responses" Binding="{Binding LinkedEvents}" Width="*" MinWidth="80" />
+            </DataGrid.Columns>
+          </DataGrid>
+          <DataGrid Grid.Row="5" Margin="0,8,0,0" AutomationProperties.AutomationId="roe.eventsGrid" AutomationProperties.Name="ResponseOnEvent responses"
+                    ItemsSource="{Binding Insight.RoeEvents}"
+                    AutoGenerateColumns="False" IsReadOnly="True" CanUserSortColumns="True" SelectionMode="Single" FontSize="12" RowHeight="26">
+            <DataGrid.Columns>
+              <DataGridTextColumn Header="Time [s]" Binding="{Binding TimeText}" Width="100" MinWidth="90" FontFamily="Consolas" />
+              <DataGridTextColumn Header="ECU" Binding="{Binding Ecu}" Width="120" MinWidth="80" />
+              <DataGridTextColumn Header="Service" Binding="{Binding ServiceText}" Width="80" MinWidth="60" FontFamily="Consolas" />
+              <DataGridTextColumn Header="Setup" Binding="{Binding SetupText}" Width="80" MinWidth="60" />
+              <DataGridTextColumn Header="Link" Binding="{Binding StatusText}" Width="200" MinWidth="100" />
+              <DataGridTextColumn Header="Response" Binding="{Binding Description}" Width="*" MinWidth="150" />
             </DataGrid.Columns>
           </DataGrid>
         </Grid>

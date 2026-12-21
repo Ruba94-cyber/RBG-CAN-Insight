@@ -47,7 +47,8 @@ public static class TraceRegressionAnalyzer
         RegressionOptions? options = null,
         IReadOnlyList<DiagnosticTransaction>? baselineTransactions = null,
         IReadOnlyList<DiagnosticTransaction>? candidateTransactions = null,
-        IReadOnlyList<RbgCanInsight.DiagData.DidCatalog>? catalogs = null)
+        IReadOnlyList<RbgCanInsight.DiagData.DidCatalog>? catalogs = null,
+        DiagnosticDiffOptions? diagnosticDiffOptions = null)
     {
         options ??= new RegressionOptions();
         var findings = new List<RegressionFinding>();
@@ -58,7 +59,7 @@ public static class TraceRegressionAnalyzer
             CompareDiagnostics(baselineDiagnostics, candidateDiagnostics, findings);
         if (baselineTransactions is not null && candidateTransactions is not null)
             findings.AddRange(DiagnosticTraceDiff.ToRegressionFindings(
-                DiagnosticTraceDiff.Compare(baselineTransactions, candidateTransactions, catalogs)));
+                DiagnosticTraceDiff.Compare(baselineTransactions, candidateTransactions, catalogs, diagnosticDiffOptions)));
 
         return findings
             .OrderByDescending(item => item.Severity)

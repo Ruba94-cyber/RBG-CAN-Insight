@@ -1,3 +1,4 @@
+using RbgCanInsight.Analysis.Query;
 using System.IO;
 using System.Globalization;
 using RbgCanInsight.Analysis;
@@ -262,6 +263,64 @@ public sealed class UdsAnalysisViewModel : ObservableObject
         }
     }
 
+    private string _conversationQueryText = string.Empty;
+    private string _conversationQueryFeedback = string.Empty;
+    private string? _selectedSavedQuery;
+    private RelayCommand? _saveConversationQueryCommand;
+    private RelayCommand? _removeConversationQueryCommand;
+
+    /// <summary>Diagnostic query language text (svc=22 nrc=31 ...). Combines with the filter controls; invalid text keeps
+    /// all rows and shows the reason in <see cref="ConversationQueryFeedback"/>.</summary>
+    public string ConversationQueryText
+    {
+        get => _conversationQueryText;
+        set
+        {
+            if (SetProperty(ref _conversationQueryText, value ?? string.Empty)) RefreshConversationRows();
+        }
+    }
+
+    public string ConversationQueryFeedback
+    {
+        get => _conversationQueryFeedback;
+        private set => SetProperty(ref _conversationQueryFeedback, value);
+    }
+
+    public IReadOnlyList<string> SavedConversationQueries =>
+        SavedQueries.List(RbgCanInsight.App.Projects.ProjectSession.Current).Select(f => f.Name).ToArray();
+
+    public string? SelectedSavedConversationQuery
+    {
+        get => _selectedSavedQuery;
+        set
+        {
+            if (!SetProperty(ref _selectedSavedQuery, value) || value is null) return;
+            var saved = SavedQueries.List(RbgCanInsight.App.Projects.ProjectSession.Current)
+                .FirstOrDefault(f => f.Name == value);
+            if (saved?.SearchText is { } text) ConversationQueryText = text;
+        }
+    }
+
+    public RelayCommand SaveConversationQueryCommand => _saveConversationQueryCommand ??= new RelayCommand(() =>
+    {
+        var (saved, message) = ConversationQueryState.Save(RbgCanInsight.App.Projects.ProjectSession.Current, _conversationQueryText);
+        ConversationQueryFeedback = message;
+        if (!saved) return;
+        RbgCanInsight.App.Projects.ProjectSession.MarkDirty();
+        OnPropertyChanged(nameof(SavedConversationQueries));
+    });
+
+    public RelayCommand RemoveConversationQueryCommand => _removeConversationQueryCommand ??= new RelayCommand(() =>
+    {
+        if (_selectedSavedQuery is null) return;
+        if (SavedQueries.Remove(RbgCanInsight.App.Projects.ProjectSession.Current, _selectedSavedQuery))
+            RbgCanInsight.App.Projects.ProjectSession.MarkDirty();
+        _selectedSavedQuery = null;
+        OnPropertyChanged(nameof(SelectedSavedConversationQuery));
+        OnPropertyChanged(nameof(SavedConversationQueries));
+        ConversationQueryFeedback = "Saved query removed.";
+    });
+
     public DiagnosticConversationRowViewModel? SelectedConversationRow
     {
         get => _selectedConversationRow;
@@ -309,8 +368,11 @@ public sealed class UdsAnalysisViewModel : ObservableObject
         var previous = _selectedConversationRow?.Sequence;
         var byRow = _conversationRows.ToDictionary<DiagnosticConversationRowViewModel, object>(
             r => r.Row, ReferenceEqualityComparer.Instance);
-        _visibleConversationRows = DiagnosticConversationRows
-            .Apply(_conversationRows.Select(r => r.Row).ToArray(), CurrentConversationQuery)
+        var applied = DiagnosticConversationRows
+            .Apply(_conversationRows.Select(r => r.Row).ToArray(), CurrentConversationQuery);
+        var outcome = ConversationQueryState.Evaluate(_conversationQueryText, applied);
+        ConversationQueryFeedback = outcome.Feedback;
+        _visibleConversationRows = (outcome.IsActive && outcome.IsValid ? outcome.Rows! : applied)
             .Select(r => byRow[r]).ToArray();
         OnPropertyChanged(nameof(VisibleConversationRows));
         OnPropertyChanged(nameof(ConversationSummaryText));

@@ -161,9 +161,10 @@ public sealed class DiagnosticInsightViewModel : ObservableObject
         _authRows = AuthenticationRowView.Build(report.Authentication);
         _authFindings = AuthenticationRowView.Findings(report.Authentication);
         _roeSetups = RoeSetupRow.Build(report.ResponseOnEvent);
+        _roeEvents = RoeEventRow.Build(report.ResponseOnEvent);
         foreach (var name in new[]
                  {
-                     nameof(AuthenticationRows), nameof(AuthenticationFindings), nameof(RoeSetups), nameof(AuthSummaryText),
+                     nameof(AuthenticationRows), nameof(AuthenticationFindings), nameof(RoeSetups), nameof(RoeEvents), nameof(AuthSummaryText),
                      nameof(RoeSummaryText), nameof(FileOperationsText), nameof(HasFileOperations), nameof(HasNoAuthentication),
                      nameof(TransferSessions), nameof(SelectedTransfer), nameof(TransferFindings), nameof(SecurityAttempts),
                      nameof(SecurityFindings), nameof(StateLanes), nameof(TransferSummaryText), nameof(SecuritySummaryText),
@@ -181,6 +182,11 @@ public sealed class DiagnosticInsightViewModel : ObservableObject
 
     /// <summary>Forgets everything (trace closed).</summary>
     public void Clear() => SetReport(DiagnosticInsightReport.Empty, [], []);
+
+    /// <summary>The analysis report and the specification findings currently shown (for the HTML / PDF report writers).</summary>
+    public DiagnosticInsightReport CurrentReport => _report;
+    public IReadOnlyList<ConformanceRow> CurrentSpecFindings => _specRows;
+    public IReadOnlyList<DidCatalog> CurrentCatalogs => _catalogs;
 
     // ------------------------------------------------------------------------------------ events
 
@@ -325,7 +331,9 @@ public sealed class DiagnosticInsightViewModel : ObservableObject
     private IReadOnlyList<RoeSetupRow> _roeSetups = [];
     public IReadOnlyList<AuthenticationRowView> AuthenticationRows => _authRows;
     public IReadOnlyList<InsightFindingRow> AuthenticationFindings => _authFindings;
+    private IReadOnlyList<RoeEventRow> _roeEvents = [];
     public IReadOnlyList<RoeSetupRow> RoeSetups => _roeSetups;
+    public IReadOnlyList<RoeEventRow> RoeEvents => _roeEvents;
     public bool HasNoAuthentication => _authRows.Count == 0;
     public string AuthSummaryText => AuthenticationRowView.SummaryText(_report.Authentication);
     public string RoeSummaryText => RoeSetupRow.SummaryText(_report.ResponseOnEvent);

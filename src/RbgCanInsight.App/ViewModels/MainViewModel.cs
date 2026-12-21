@@ -8,6 +8,8 @@ using System.Text.Json;
 using System.Windows;
 using RbgCanInsight.Analysis;
 using RbgCanInsight.Analysis.Insight;
+using RbgCanInsight.Analysis.Reports;
+using RbgCanInsight.Analysis.Projects;
 using RbgCanInsight.App.Common;
 using RbgCanInsight.Correlation;
 using RbgCanInsight.Dbc;
@@ -867,6 +869,11 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     private IReadOnlyList<DiagnosticConversation> _insightConversations = [];
     private DoipDiagnosticsResult _doipDiagnostics = DoipDiagnosticsResult.Empty;
+    private TraceLoadWindow? _pendingLoadWindow;
+    private PartialLoadInfo? _partialLoad;
+    /// <summary>Banner text of a windowed load ("Partial load: only the window ... was loaded"); empty for a full load.</summary>
+    public string PartialLoadBanner => _partialLoad?.BannerText ?? string.Empty;
+    public bool HasPartialLoad => _partialLoad is not null;
     /// <summary>"Ethernet / DoIP" when the loaded capture carries UDS over DoIP, else empty.</summary>
     public string DoipSourceLabel => _doipDiagnostics.Conversations.Count > 0 ? _doipDiagnostics.SourceLabel : string.Empty;
     private IReadOnlyList<DiagnosticTransaction> _insightTransactions = [];
@@ -2669,6 +2676,22 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         }
     });
 
+
+    /// <summary>Opens one trace but keeps only the frames inside a time window the user types; the banner says it is partial.</summary>
+    public AsyncCommand OpenTraceWindowCommand => _openTraceWindowCommand ??= new AsyncCommand(async () =>
+    {
+        if (_traceImportRunning) return;
+        var dialog = new RbgCanInsight.App.Common.SeamOpenFileDialog
+        {
+            Filter = TraceImporter.FileDialogFilter,
+            Title = "Open CAN trace (time window only)"
+        };
+        if (dialog.ShowDialog() != true) return;
+        if (TraceWindowDialog.Ask(System.Windows.Application.Current?.MainWindow) is not { } window) return;
+        _pendingLoadWindow = window;
+        await LoadTraceWithRememberedDbcAsync(dialog.FileName);
+    });
+    private AsyncCommand? _openTraceWindowCommand;
 
     /// <summary>Add more logs to the existing workspace without losing its current source list.
     /// The collection is reimported as one session; huge source logs may take time.</summary>
@@ -4564,12 +4587,14 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             var catalogs = Mapping.Catalogs;
             var candidateDiagnostics = await Task.Run(() =>
                 DiagnosticInsightAnalyzer.Analyze(UdsTransactionAnalyzer.Analyze(compareFrames, catalogs), catalogs));
+            var alignment = ResolveCompareAlignment(path, _diagnosticSnapshot.Transactions, candidateDiagnostics.Transactions);
             var findings = TraceRegressionAnalyzer.Compare(
                 _statistics, compareStats,
                 compareReports is null ? null : _reports, compareReports,
                 _diagnosticSnapshot, candidateDiagnostics,
                 baselineTransactions: _diagnosticSnapshot.Transactions, candidateTransactions: candidateDiagnostics.Transactions,
-                catalogs: catalogs);
+                catalogs: catalogs,
+                diagnosticDiffOptions: alignment is null ? null : new DiagnosticDiffOptions(Alignment: alignment));
             RegressionRows.Clear();
             foreach (var finding in findings) RegressionRows.Add(finding);
             var warnings = findings.Count(item => item.Severity == RegressionSeverity.Warning);
@@ -4596,6 +4621,51 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         {
             IsBusy = false;
         }
+    }
+
+    private string _compareAlignOffsetText = string.Empty;
+    private string _compareAlignmentText = string.Empty;
+
+    /// <summary>Optional manual clock offset in milliseconds added to the comparison trace; blank means: use the offset
+    /// remembered on the project, else estimate it from shared diagnostic requests.</summary>
+    public string CompareAlignOffsetText
+    {
+        get => _compareAlignOffsetText;
+        set => SetProperty(ref _compareAlignOffsetText, value ?? string.Empty);
+    }
+
+    public string CompareAlignmentText
+    {
+        get => _compareAlignmentText;
+        private set => SetProperty(ref _compareAlignmentText, value);
+    }
+
+    private TraceAlignmentResult? ResolveCompareAlignment(
+        string path, IReadOnlyList<DiagnosticTransaction> baseline, IReadOnlyList<DiagnosticTransaction> candidate)
+    {
+        var project = RbgCanInsight.App.Projects.ProjectSession.Current;
+        double? manual = null;
+        var invalid = false;
+        if (!string.IsNullOrWhiteSpace(_compareAlignOffsetText))
+        {
+            if (double.TryParse(_compareAlignOffsetText.Trim(), System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out var parsed)) manual = parsed;
+            else invalid = true;
+        }
+        else if (TraceAlignmentStore.RememberedOffset(project, path) is { } remembered)
+            manual = remembered / 1_000_000.0;
+        var result = TraceAlignmentStore.Estimate(baseline, candidate, manual);
+        if (result is null)
+        {
+            CompareAlignmentText = "Alignment: no shared diagnostic request to align on; times compared as recorded.";
+            return null;
+        }
+        var saved = TraceAlignmentStore.Remember(project, path, result);
+        if (saved) RbgCanInsight.App.Projects.ProjectSession.MarkDirty();
+        CompareAlignmentText = $"Alignment: {result.OffsetNanoseconds / 1_000_000.0:F1} ms ({result.Method})" +
+            (result.LowConfidence ? ", low confidence" : "") + (saved ? ", saved in project" : "") +
+            (invalid ? " - the entered offset is not a number, estimate used" : "");
+        return result;
     }
 
     public AsyncCommand ExportReportCommand => _exportReportCommand ??= new AsyncCommand(async () =>
@@ -4995,6 +5065,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         TraceMergeMode sessionMode, bool preserveWorkspace = false, string? activeSourcePath = null)
     {
         if (_traceImportRunning) return;
+        var loadWindow = sessionPaths is null ? _pendingLoadWindow : null;
+        _pendingLoadWindow = null;
+        var windowFilter = loadWindow is { } lw ? new TraceWindowFilter(lw) : null;
         // A single log session is imported through the multi-source path (it is one source made of many files).
         var promotedSingleSession = sessionPaths is null && SourceDisplayName.IsSession(path);
         if (promotedSingleSession) sessionPaths = new[] { path };
@@ -5038,7 +5111,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 await foreach (var frame in TraceImporter.ReadAsync(path,
                                    diagnostics: importDiagnostics))
                 {
-                    collector.Add(frame);
+                    if (windowFilter is null || windowFilter.Accept(frame))
+                        collector.Add(frame);
                 }
                 // A pcap / pcapng can also carry UDS over Ethernet (DoIP): read it with the separate DoIP reader.
                 if (DoipDiagnostics.IsDoipCandidate(path))
@@ -5078,6 +5152,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             _loadedFrames = imported;
             _importGeneration++;
             _doipDiagnostics = doipResult;
+            _partialLoad = windowFilter?.Info;
+            OnPropertyChanged(nameof(PartialLoadBanner));
+            OnPropertyChanged(nameof(HasPartialLoad));
             _traceImportHealth = importedHealth;
             BusFrames = importDiagnostics.BusFrames;
             _traceSourceFingerprint = sourceFingerprint;
@@ -5114,7 +5191,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 foreach (var sourcePath in sessionPaths ?? new[] { path })
                     if (!SourceDisplayName.IsSession(sourcePath)) AddRecent(sourcePath, "trace");
             await RebuildAnalysisAsync();
-            StatusText = $"Trace loaded: {TraceSummary} · {ImportHealthSummary}" +
+            StatusText = $"Trace loaded: {TraceSummary} · {ImportHealthSummary}" + (HasPartialLoad ? " · partial load (time window)" : "") +
                 (DoipSourceLabel.Length > 0 ? $" · {DoipSourceLabel}: {_doipDiagnostics.Conversations.Count} diagnostic conversation(s)" : string.Empty);
             if (!preserveWorkspace) ShowSessionWarnings();
             if (SelectedNavIndex == 0 && !_internalReload)
@@ -5180,6 +5257,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         PlotEvents = [];
         _insightConversations = [];
         _doipDiagnostics = DoipDiagnosticsResult.Empty;
+        _partialLoad = null;
+        OnPropertyChanged(nameof(PartialLoadBanner));
+        OnPropertyChanged(nameof(HasPartialLoad));
         _insightTransactions = [];
         Insight.Clear();
         BusFrames = new BusFrameCollection();
@@ -7184,7 +7264,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             new("MAE", Uds.CorrelationRows.Select(row => row.MeanAbsoluteError.ToString("G9", System.Globalization.CultureInfo.InvariantCulture)).ToArray()),
             new("Explanation", Uds.CorrelationRows.Select(row => row.Explanation).ToArray())
         ]));
-        WriteReportEntry(archive, "diagnostic-report.pdf", BuildDiagnosticReportPdf());
+        var diagnosticModel = BuildDiagnosticReportModel();
+        WriteReportEntry(archive, "diagnostic-report.pdf", PdfReportWriter.Write(diagnosticModel));
+        WriteReportEntry(archive, "diagnostic-report.html", HtmlReportWriter.Write(diagnosticModel));
         WriteReportEntry(archive, "rule-bookmarks.csv", BuildCsv([
             new("Name", Trace.RuleBookmarkPresets.Select(row => row.Name).ToArray()),
             new("Rules", Trace.RuleBookmarkPresets.Select(row => row.Rules.ReplaceLineEndings("; ")).ToArray())
@@ -7256,7 +7338,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         }
 
         builder.AppendLine();
-        builder.AppendLine("Included files: report.html, analysis-manifest.json, trace-import-health.json, trace-import-channels.csv, trace-import-issues.csv, statistics.csv, trace-health.csv, dbc-cycle-timing.csv, dbc-cycle-gap-evidence.csv, top-movers.csv, dbc-coverage.csv, unmatched-ids.csv, watch-list.csv, mapping.csv, diagnostic-analysis.json, offline-findings.csv, diagnostic-sequence.csv, ecu-snapshot.csv, diagnostic-catalog-coverage.csv, uds-transactions.csv, spec-vs-trace.csv, did-samples.csv, fault-memory.csv, routine-analysis.csv, uds-can-correlation.csv, diagnostic-report.pdf, rule-bookmarks.csv, markers.csv" +
+        builder.AppendLine("Included files: report.html, analysis-manifest.json, trace-import-health.json, trace-import-channels.csv, trace-import-issues.csv, statistics.csv, trace-health.csv, dbc-cycle-timing.csv, dbc-cycle-gap-evidence.csv, top-movers.csv, dbc-coverage.csv, unmatched-ids.csv, watch-list.csv, mapping.csv, diagnostic-analysis.json, offline-findings.csv, diagnostic-sequence.csv, ecu-snapshot.csv, diagnostic-catalog-coverage.csv, uds-transactions.csv, spec-vs-trace.csv, did-samples.csv, fault-memory.csv, routine-analysis.csv, uds-can-correlation.csv, diagnostic-report.pdf, diagnostic-report.html, rule-bookmarks.csv, markers.csv" +
                            (CompareTraceRows.Count > 0 ? ", compare-trace.csv" : string.Empty) +
                            (CompareSignalRows.Count > 0 ? ", compare-signals.csv" : string.Empty));
         return builder.ToString();
@@ -7355,51 +7437,23 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         return JsonSerializer.Serialize(model, new JsonSerializerOptions { WriteIndented = true });
     }
 
-    private byte[] BuildDiagnosticReportPdf()
+    /// <summary>The format-independent diagnostic report of the loaded analysis; <see cref="HtmlReportWriter"/> and
+    /// <see cref="PdfReportWriter"/> render exactly this model.</summary>
+    private DiagnosticReportModel BuildDiagnosticReportModel()
     {
-        var lines = new List<string>
-        {
-            $"Generated: {DateTime.Now:yyyy-MM-dd HH:mm:ss}",
-            "Mode: offline read-only analysis of recorded traffic",
-            $"Trace: {TraceName}",
-            Uds.InsightSummary,
-            string.Empty,
-            "SERVICE ACTIVITY"
-        };
-        lines.AddRange(Uds.ServiceRows.Select(row =>
-            $"0x{row.ServiceId:X2} {row.ServiceName}: requests {row.Requests}, positive {row.Positive}, negative {row.Negative}, missing {row.Missing}"));
-        lines.Add(string.Empty);
-        lines.Add("OFFLINE FINDINGS");
-        lines.AddRange(Uds.FindingRows.Select(row =>
-            $"[{row.SeverityText}] {row.Category} at {row.TimeText}s: {row.Title}; {row.Details}"));
-        lines.Add(string.Empty);
-        lines.Add("RECORDED ECU SNAPSHOT");
-        lines.AddRange(Uds.EcuSnapshotRows.Select(row =>
-            $"{row.Ecu} {row.DidText} {row.Parameter}: {row.PhysicalValue} at {row.TimeText}s"));
-        lines.Add(string.Empty);
-        lines.Add("CDD / ODX COVERAGE");
-        lines.AddRange(Uds.CatalogCoverageRows.Select(row =>
-            $"{row.Entity}: {row.Resolved}/{row.Observed} observed resolved ({row.CoverageText}); unknown {row.UnknownText}"));
-        lines.Add(string.Empty);
-        lines.Add("FAULT MEMORY");
-        lines.AddRange(Uds.FaultRows.Select(row =>
-            $"{row.CodeText} {row.Name}: {row.CurrentStatusText}; reads {row.Occurrences}; cleared {row.WasCleared}"));
-        lines.Add(string.Empty);
-        lines.Add("RECORDED ROUTINES");
-        lines.AddRange(Uds.RoutineRows.Select(row =>
-            $"{row.IdentifierText} {row.Name}: {row.State}; {row.DurationMilliseconds:F2} ms; result {row.ResultSummary}"));
-        lines.Add(string.Empty);
-        lines.Add("UDS TO CAN CORRELATION");
-        lines.AddRange(Uds.CorrelationRows.Select(row =>
-            $"{row.DidText} {row.DidName} -> {row.SignalText}: {row.Verdict}, association {row.AssociationConfidence:P0}, statistical fit {row.StatisticalFitScore:P0}; {row.MetricsText}"));
-        if (Uds.TransportIssues.Count > 0)
-        {
-            lines.Add(string.Empty);
-            lines.Add("TRANSPORT FINDINGS");
-            lines.AddRange(Uds.TransportIssues);
-        }
-        return SimplePdfWriter.Create("RBG CAN Insight - Diagnostic Analysis Report", lines);
+        var data = new DiagnosticReportData(_insightConversations, Insight.CurrentReport, Insight.CurrentSpecFindings, Insight.CurrentCatalogs);
+        var health = new List<KeyValuePair<string, string>> { new("Summary", ImportHealthSummary) };
+        if (PartialLoadBanner.Length > 0) health.Add(new("Partial load", PartialLoadBanner));
+        return DiagnosticReportBuilder.Build(
+            new DiagnosticReportInput(TraceName, _frames, data, health),
+            new DiagnosticReportOptions
+            {
+                Title = "RBG CAN Insight diagnostic report",
+                GeneratedText = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)
+            });
     }
+
+    private byte[] BuildDiagnosticReportPdf() => PdfReportWriter.Write(BuildDiagnosticReportModel());
 
     private string BuildReportManifest(string? traceSourceSha256)
     {
