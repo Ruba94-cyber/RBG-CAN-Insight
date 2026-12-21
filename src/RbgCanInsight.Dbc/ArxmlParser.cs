@@ -39,12 +39,16 @@ public sealed class ArxmlParser
     public DbcDatabase ParseFile(string path)
     {
         // ARXML is untrusted offline XML. Never resolve external entities or DTDs.
-        using var xmlReader = XmlReader.Create(path, new XmlReaderSettings
+        static XmlReaderSettings Settings() => new()
         {
             DtdProcessing = DtdProcessing.Prohibit,
             XmlResolver = null,
             MaxCharactersInDocument = 256L * 1024 * 1024
-        });
+        };
+        // XDocument.Load is super-linear in nesting depth: reject absurdly deep documents with a linear pre-pass.
+        using (var guard = XmlReader.Create(path, Settings()))
+            RbgCanInsight.DiagData.XmlDepthGuard.Check(guard);
+        using var xmlReader = XmlReader.Create(path, Settings());
         var document = XDocument.Load(xmlReader, LoadOptions.PreserveWhitespace);
         var warnings = new List<string>();
 

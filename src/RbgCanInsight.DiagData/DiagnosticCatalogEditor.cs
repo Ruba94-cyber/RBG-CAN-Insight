@@ -147,8 +147,12 @@ public static class DiagnosticCatalogEditor
         {
             DtdProcessing = DtdProcessing.Parse,      // keep the DOCTYPE node ...
             XmlResolver = null,                        // ... but never fetch an external DTD
+            MaxCharactersFromEntities = 1_000_000,     // internal-entity expansion ("billion laughs") is bounded
+            MaxCharactersInDocument = 256L * 1024 * 1024,
             IgnoreWhitespace = false
         };
+        using (var guard = XmlReader.Create(new StringReader(text), readerSettings))
+            XmlDepthGuard.Check(guard);
         using var reader = XmlReader.Create(new StringReader(text), readerSettings);
         var document = XDocument.Load(reader, LoadOptions.PreserveWhitespace);
         if (document.DocumentType is { InternalSubset: { Length: 0 } } doctype)
