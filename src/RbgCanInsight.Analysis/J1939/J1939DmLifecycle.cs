@@ -91,6 +91,7 @@ public static class J1939DmLifecycle
         public Dictionary<(int Spn, int Fmi), int> Active = [];
         public HashSet<(int Spn, int Fmi)> EverActive = [];
         public HashSet<(int Spn, int Fmi)> Stored = [];
+        public HashSet<(int Spn, int Fmi)> StoredEmission = [];
         public J1939LampStatus? Lamps;
         public long LastClearAckTime = long.MinValue;
         public string LastClearAckLabel = "";
@@ -144,7 +145,7 @@ public static class J1939DmLifecycle
             var ps = (byte)((f.Identifier >> 8) & 0xFF);
             switch (pgn)
             {
-                case J1939DiagnosticDecoder.Dm1Pgn or J1939DiagnosticDecoder.Dm2Pgn:
+                case J1939DiagnosticDecoder.Dm1Pgn or J1939DiagnosticDecoder.Dm2Pgn or J1939DiagnosticDecoder.Dm23Pgn:
                     messages.Add(new Message(f.TimestampNanoseconds, i, f.Channel, sa, pgn, f.GetPayload(), [i]));
                     break;
                 case J1939DiagnosticDecoder.RequestPgn:
@@ -189,6 +190,8 @@ public static class J1939DmLifecycle
             }
             if (message.Pgn == J1939DiagnosticDecoder.Dm1Pgn)
                 ApplyDm1(message, decoded, state, events, lifecycles, firstLast, observations, clearAckTimes);
+            else if (message.Pgn == J1939DiagnosticDecoder.Dm23Pgn)
+                ApplyStored(message, decoded, state.StoredEmission, "DM23", "previously active (emission related)", events, observations);
             else
                 ApplyDm2(message, decoded, state, events, observations);
         }
@@ -346,24 +349,30 @@ public static class J1939DmLifecycle
     }
 
     private static void ApplyDm2(Message m, J1939DiagnosticMessage decoded, SourceState state,
-        List<J1939DmEvent> events, List<DtcObservation> observations)
+        List<J1939DmEvent> events, List<DtcObservation> observations) =>
+        ApplyStored(m, decoded, state.Stored, "DM2", "previously active", events, observations);
+
+    /// <summary>Shared stored-DTC tracking for DM2 and DM23: reports DTCs that appear in the list and DTCs that
+    /// an earlier list of the same source no longer contains.</summary>
+    private static void ApplyStored(Message m, J1939DiagnosticMessage decoded, HashSet<(int Spn, int Fmi)> stored,
+        string label, string meaning, List<J1939DmEvent> events, List<DtcObservation> observations)
     {
         var current = decoded.Dtcs.Select(d => (d.Spn, d.Fmi)).ToHashSet();
         foreach (var key in current.OrderBy(k => k.Spn).ThenBy(k => k.Fmi))
         {
-            if (!state.Stored.Add(key)) continue;
+            if (!stored.Add(key)) continue;
             events.Add(new J1939DmEvent(J1939DmEventKind.StoredReported, m.Time, m.Channel, m.Sa, key.Spn, key.Fmi,
                 decoded.Dtcs.First(d => (d.Spn, d.Fmi) == key).OccurrenceCount,
-                $"DM2 lists {DtcText(key.Spn, key.Fmi)} as previously active on SA 0x{m.Sa:X2}", m.Frames, null, "DM2"));
+                $"{label} lists {DtcText(key.Spn, key.Fmi)} as {meaning} on SA 0x{m.Sa:X2}", m.Frames, null, label));
             observations.Add(new DtcObservation(m.Time, DtcProtocol.J1939, EcuLabel(m.Sa), DtcObservationKind.Reported,
-                (key.Spn << 5) | key.Fmi, DtcText(key.Spn, key.Fmi), null, "DM2 previously active", m.Frames)
-            { Memory = "DM2" });
+                (key.Spn << 5) | key.Fmi, DtcText(key.Spn, key.Fmi), null, $"{label} {meaning}", m.Frames)
+            { Memory = label });
         }
-        foreach (var key in state.Stored.Where(k => !current.Contains(k)).OrderBy(k => k.Spn).ThenBy(k => k.Fmi).ToArray())
+        foreach (var key in stored.Where(k => !current.Contains(k)).OrderBy(k => k.Spn).ThenBy(k => k.Fmi).ToArray())
         {
             events.Add(new J1939DmEvent(J1939DmEventKind.StoredDisappeared, m.Time, m.Channel, m.Sa, key.Spn, key.Fmi, 0,
-                $"DM2 of SA 0x{m.Sa:X2} no longer lists {DtcText(key.Spn, key.Fmi)}", m.Frames, null, "DM2"));
-            state.Stored.Remove(key);
+                $"{label} of SA 0x{m.Sa:X2} no longer lists {DtcText(key.Spn, key.Fmi)}", m.Frames, null, label));
+            stored.Remove(key);
         }
     }
 

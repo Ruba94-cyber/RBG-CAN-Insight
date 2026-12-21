@@ -24,7 +24,7 @@ public sealed record ObdPidDefinition(
     Func<byte[], double>? Convert = null,
     Func<byte[], string>? Describe = null);
 
-public static class ObdPidCatalog
+public static partial class ObdPidCatalog
 {
     private static readonly Dictionary<byte, ObdPidDefinition> Current = Build();
     private static readonly ObdPidDefinition FreezeFrameDtc = new(
@@ -41,7 +41,17 @@ public static class ObdPidCatalog
             ObdValueKind.PerformanceTracking),
         [0x0B] = new(0x0B, "In-use performance tracking (compression ignition)", 2, "", "16-bit big-endian items",
             ObdValueKind.PerformanceTracking),
-        [0x0A] = new(0x0A, "ECU name", 20, "", "ASCII", ObdValueKind.Ascii)
+        [0x0A] = new(0x0A, "ECU name", 20, "", "ASCII", ObdValueKind.Ascii),
+        // Message-count PIDs and the O2-sensor monitor tracking PID (SAE J1979 / ISO 15031-5 mode 09).
+        [0x01] = new(0x01, "VIN message count", 1, "", "A", ObdValueKind.Numeric, d => d[0]),
+        [0x03] = new(0x03, "Calibration ID message count", 1, "", "A", ObdValueKind.Numeric, d => d[0]),
+        [0x05] = new(0x05, "Calibration verification number message count", 1, "", "A", ObdValueKind.Numeric,
+            d => d[0]),
+        [0x07] = new(0x07, "In-use performance tracking message count", 1, "", "A", ObdValueKind.Numeric,
+            d => d[0]),
+        [0x09] = new(0x09, "ECU name message count", 1, "", "A", ObdValueKind.Numeric, d => d[0]),
+        [0x14] = new(0x14, "O2 sensor monitor tracking", 0, "", "16-bit big-endian items (shown raw)",
+            ObdValueKind.PerformanceTracking)
     };
 
     /// <summary>Looks up a PID for mode 01 / 02 (current / freeze frame data) or 09 (vehicle info).
@@ -59,6 +69,10 @@ public static class ObdPidCatalog
                     return true;
                 }
                 return Current.TryGetValue(pid, out definition!);
+            case 0x05:
+                return O2TestResults.TryGetValue(pid, out definition!);
+            case 0x08:
+                return ControlOfSystem.TryGetValue(pid, out definition!);
             case 0x09:
                 return VehicleInfo.TryGetValue(pid, out definition!);
             default:
@@ -75,7 +89,10 @@ public static class ObdPidCatalog
         0x02 => "Freeze frame data",
         0x03 => "Stored DTCs",
         0x04 => "Clear DTCs and stored values",
+        0x05 => "O2 sensor test results",
+        0x06 => "On-board monitoring test results",
         0x07 => "Pending DTCs",
+        0x08 => "Control of on-board system",
         0x09 => "Vehicle information",
         0x0A => "Permanent DTCs",
         _ => $"Mode 0x{mode:X2}"
@@ -150,6 +167,7 @@ public static class ObdPidCatalog
         Num(0x5D, "Fuel injection timing", 2, "°", "(256*A+B)/128-210", d => U16(d) / 128.0 - 210);
         Num(0x5C, "Engine oil temperature", 1, "°C", "A-40", d => d[0] - 40);
         Num(0x5E, "Engine fuel rate", 2, "L/h", "(256*A+B)/20", d => U16(d) / 20);
+        AddExtended(list);
         return list.ToDictionary(d => d.Pid);
     }
 }

@@ -2,7 +2,9 @@ namespace RbgCanInsight.Analysis;
 
 public enum J1939TransportStatus { Complete, Incomplete, Aborted, TimedOut }
 
-public enum J1939TransportKind { Bam, RtsCts }
+/// <summary>Bam and RtsCts are J1939-21 TP; Etp is the extended transport protocol (ETP.CM / ETP.DT) for
+/// messages of 1786 bytes up to about 117 MB.</summary>
+public enum J1939TransportKind { Bam, RtsCts, Etp }
 
 /// <summary>One accepted TP.DT packet (the 7 data bytes after the sequence number).</summary>
 public sealed record J1939TransportPacket(

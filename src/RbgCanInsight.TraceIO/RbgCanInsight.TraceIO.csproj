@@ -12,5 +12,6 @@
     <ProjectReference Include="..\RbgCanInsight.Domain\RbgCanInsight.Domain.csproj" />
     <ProjectReference Include="..\RbgCanInsight.Dbc\RbgCanInsight.Dbc.csproj" />
     <ProjectReference Include="..\RbgCanInsight.DiagData\RbgCanInsight.DiagData.csproj" />
+    <ProjectReference Include="..\RbgCanInsight.Diagnostics\RbgCanInsight.Diagnostics.csproj" />
   </ItemGroup>
 </Project>

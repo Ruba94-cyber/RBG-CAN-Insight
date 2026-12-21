@@ -45,6 +45,15 @@ public static class J1939DiagnosticDecoder
     public const uint Dm5Pgn = 0xFECE;
     public const uint Dm11Pgn = 0xFED3;
     public const uint Dm13Pgn = 0xDF00;
+    public const uint Dm4Pgn = 0xFECD;
+    public const uint Dm6Pgn = 0xFECF;
+    public const uint Dm12Pgn = 0xFED4;
+    public const uint Dm19Pgn = 0xD300;
+    public const uint Dm20Pgn = 0xC200;
+    public const uint Dm21Pgn = 0xC100;
+    public const uint Dm22Pgn = 0xC300;
+    public const uint Dm23Pgn = 0xFDB5;
+    public const uint Dm27Pgn = 0xFD82;
     public const uint RequestPgn = 0xEA00;
     public const uint AcknowledgmentPgn = 0xE800;
 
@@ -52,8 +61,14 @@ public static class J1939DiagnosticDecoder
     public static string? DmLabel(uint pgn) => J1939Catalog.Normalize(pgn) switch
     {
         Dm1Pgn => "DM1", Dm2Pgn => "DM2", Dm3Pgn => "DM3", Dm5Pgn => "DM5", Dm11Pgn => "DM11", Dm13Pgn => "DM13",
+        Dm23Pgn => "DM23",
         _ => null
     };
+
+    /// <summary>True for PGNs that use the DM1 payload layout (two lamp bytes then 4-byte DTCs): DM1, DM2, DM6,
+    /// DM12, DM23 and DM27 (SAE J1939-73).</summary>
+    public static bool IsDtcListPgn(uint pgn) =>
+        J1939Catalog.Normalize(pgn) is Dm1Pgn or Dm2Pgn or Dm6Pgn or Dm12Pgn or Dm23Pgn or Dm27Pgn;
 
     /// <summary>Decodes an acknowledgment payload (8 bytes). Returns false for any other length.</summary>
     public static bool TryDecodeAck(ReadOnlySpan<byte> payload, out J1939Acknowledgment? ack)
@@ -83,7 +98,7 @@ public static class J1939DiagnosticDecoder
         return true;
     }
 
-    private static readonly string[] FmiNames =
+    internal static readonly string[] FmiNames =
     [
         "Data valid but above normal operational range - most severe",
         "Data valid but below normal operational range - most severe",
@@ -126,7 +141,8 @@ public static class J1939DiagnosticDecoder
     public static bool TryDecode(uint pgn, ReadOnlySpan<byte> payload, out J1939DiagnosticMessage? message)
     {
         message = null;
-        if (pgn != Dm1Pgn && pgn != Dm2Pgn) return false;
+        if (!IsDtcListPgn(pgn)) return false;
+        pgn = J1939Catalog.Normalize(pgn);
         if (payload.Length < 2) return false;
         var rest = payload[2..];
         var full = rest.Length / 4;

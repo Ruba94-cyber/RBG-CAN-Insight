@@ -75,6 +75,14 @@ public static class J1939Catalog
         Add(64965, "ECUID", "ECU Identification Information");
         Add(65242, "SOFT", "Software Identification");
         Add(65247, "EEC3", "Electronic Engine Controller 3");
+        Add(61441, "EBC1", "Electronic Brake Controller 1");
+        Add(61454, "AT1IG1", "Aftertreatment 1 Intake Gas 1");
+        Add(61455, "AT1OG1", "Aftertreatment 1 Outlet Gas 1");
+        Add(65257, "LFC", "Fuel Consumption (Liquid)");
+        Add(65272, "TF", "Transmission Fluids 1");
+        Add(65276, "DD", "Dash Display");
+        Add(51200, "ETP.CM", "Extended Transport Protocol - Connection Management");
+        Add(50944, "ETP.DT", "Extended Transport Protocol - Data Transfer");
         Add(65248, "VD", "Vehicle Distance");
         Add(65253, "HOURS", "Engine Hours, Revolutions");
         Add(65259, "CI", "Component Identification");
