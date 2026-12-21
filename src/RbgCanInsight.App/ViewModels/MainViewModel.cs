@@ -6850,7 +6850,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
         using var archive = ZipFile.Open(path, ZipArchiveMode.Create);
         WriteReportEntry(archive, "summary.md", BuildReportSummary(statisticsScope, statisticsSummary));
-        WriteReportEntry(archive, "report.html", BuildReportHtml(hasScreenshot: screenshot is { Length: > 0 }));
+        var diagnosticModel = BuildDiagnosticReportModel();
+        var diagnosticHtml = HtmlReportWriter.Write(diagnosticModel);
+        WriteReportEntry(archive, "report.html", diagnosticHtml);
         // Source-file health evidence is captured at import time, before
         // chronological sorting and before any DBC interpretation.
         WriteReportEntry(archive, "trace-import-health.json",
@@ -7347,9 +7349,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             new("MAE", Uds.CorrelationRows.Select(row => row.MeanAbsoluteError.ToString("G9", System.Globalization.CultureInfo.InvariantCulture)).ToArray()),
             new("Explanation", Uds.CorrelationRows.Select(row => row.Explanation).ToArray())
         ]));
-        var diagnosticModel = BuildDiagnosticReportModel();
         WriteReportEntry(archive, "diagnostic-report.pdf", PdfReportWriter.Write(diagnosticModel));
-        WriteReportEntry(archive, "diagnostic-report.html", HtmlReportWriter.Write(diagnosticModel));
+        WriteReportEntry(archive, "diagnostic-report.html", diagnosticHtml);
         WriteReportEntry(archive, "rule-bookmarks.csv", BuildCsv([
             new("Name", Trace.RuleBookmarkPresets.Select(row => row.Name).ToArray()),
             new("Rules", Trace.RuleBookmarkPresets.Select(row => row.Rules.ReplaceLineEndings("; ")).ToArray())
@@ -7621,144 +7622,6 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             return null;
         }
     }
-
-    private string BuildReportHtml(bool hasScreenshot)
-    {
-        var builder = new StringBuilder();
-        builder.AppendLine("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>RBG CAN Insight Report</title>");
-        builder.AppendLine("<style>body{font-family:Segoe UI,Arial,sans-serif;margin:24px;color:#17202a;background:#f6f8fb}h1{margin:0 0 4px}section{background:#fff;border:1px solid #d8e0ea;border-radius:8px;padding:16px;margin:14px 0}.muted{color:#5d6d7e}.bar{height:12px;background:#2ea8ff;border-radius:3px}.row{display:grid;grid-template-columns:280px 1fr 90px;gap:10px;align-items:center;margin:7px 0}table{border-collapse:collapse;width:100%;font-size:13px}th,td{border-bottom:1px solid #e3e8ef;padding:6px;text-align:left}th{color:#5d6d7e}</style></head><body>");
-        builder.AppendLine("<h1>RBG CAN Insight Analysis Report</h1>");
-        builder.AppendLine($"<div class=\"muted\">Generated {Html(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture))}</div>");
-        builder.AppendLine("<section><h2>Session</h2><table>");
-        AppendHtmlRow(builder, "Trace", TraceName);
-        AppendHtmlRow(builder, "Trace summary", TraceSummary);
-        AppendHtmlRow(builder, "Import integrity", ImportHealthSummary);
-        AppendHtmlRow(builder, "Trace health", TraceHealthSummary);
-        AppendHtmlRow(builder, "DBC nominal cycles", CycleTiming.Summary);
-        AppendHtmlRow(builder, "Databases", DbcSummary);
-        AppendHtmlRow(builder, "Coverage", DecodeCoverageSummary);
-        AppendHtmlRow(builder, "Mapping", Mapping.CatalogSummary);
-        AppendHtmlRow(builder, "Saved rule sets", Trace.RuleBookmarkPresets.Count.ToString("N0", System.Globalization.CultureInfo.InvariantCulture));
-        AppendHtmlRow(builder, "Trace markers", Trace.MarkedFrames.Count.ToString("N0", System.Globalization.CultureInfo.InvariantCulture));
-        builder.AppendLine("</table></section>");
-
-        if (CycleTiming.Rows.Count > 0)
-        {
-            builder.AppendLine("<section><h2>DBC Nominal Cycle vs Recorded CAN Traffic</h2>");
-            builder.AppendLine($"<p class=\"muted\">{Html(CycleTiming.Interpretation)}</p>");
-            builder.AppendLine("<table><tr><th>DBC</th><th>Channel</th><th>ID</th><th>Message</th><th>Nominal ms</th><th>Observed mean ms</th><th>Deviation</th><th>Late</th><th>Assessment</th></tr>");
-            foreach (var row in CycleTiming.Rows.Take(150))
-            {
-                builder.AppendLine($"<tr><td>{Html(row.Database)}</td><td>{row.Channel}</td><td>{Html(row.Identifier)}</td>" +
-                    $"<td>{Html(row.Message)}</td><td>{row.NominalMs}</td><td>{Html(row.MeanMs)}</td>" +
-                    $"<td>{Html(row.DeviationText)}</td><td>{row.LateGaps}</td><td>{Html(row.Status)}</td></tr>");
-            }
-            builder.AppendLine("</table><p class=\"muted\">Individual late gaps, their physical CAN source identifiers and original frame numbers are in dbc-cycle-gap-evidence.csv. Raw frame loss cannot be concluded from timing alone.</p></section>");
-        }
-
-        builder.AppendLine("<section><h2>Offline UDS Analysis</h2><table>");
-        AppendHtmlRow(builder, "Transactions", Uds.AllRows.Count.ToString("N0", System.Globalization.CultureInfo.InvariantCulture));
-        AppendHtmlRow(builder, "Physical DID samples", Uds.DidSampleRows.Sum(row => row.SampleCount).ToString("N0", System.Globalization.CultureInfo.InvariantCulture));
-        AppendHtmlRow(builder, "DTCs reconstructed", Uds.FaultRows.Count.ToString("N0", System.Globalization.CultureInfo.InvariantCulture));
-        AppendHtmlRow(builder, "Routine executions", Uds.RoutineRows.Count.ToString("N0", System.Globalization.CultureInfo.InvariantCulture));
-        AppendHtmlRow(builder, "Offline findings", Uds.FindingRows.Count.ToString("N0", System.Globalization.CultureInfo.InvariantCulture));
-        AppendHtmlRow(builder, "Recorded ECU identification values", Uds.EcuSnapshotRows.Count.ToString("N0", System.Globalization.CultureInfo.InvariantCulture));
-        AppendHtmlRow(builder, "Strong UDS-CAN candidates (unreviewed)", Uds.CorrelationRows.Count(row => row.Verdict == CorrelationVerdict.StrongCandidate).ToString("N0", System.Globalization.CultureInfo.InvariantCulture));
-        builder.AppendLine("</table><p class=\"muted\">Read-only analysis of recorded traffic. No diagnostic request or routine can be transmitted.</p></section>");
-
-        if (Uds.FindingRows.Count > 0)
-        {
-            builder.AppendLine("<section><h2>Offline Findings</h2><table><tr><th>Severity</th><th>Category</th><th>Time</th><th>Finding</th><th>Evidence</th></tr>");
-            foreach (var finding in Uds.FindingRows.Take(200))
-                builder.AppendLine($"<tr><td>{finding.SeverityText}</td><td>{Html(finding.Category)}</td><td>{Html(finding.TimeText)} s</td><td>{Html(finding.Title)}</td><td>{Html(finding.Details)}</td></tr>");
-            builder.AppendLine("</table></section>");
-        }
-
-        if (Uds.EcuSnapshotRows.Count > 0)
-        {
-            builder.AppendLine("<section><h2>Recorded ECU Snapshot</h2><table><tr><th>ECU</th><th>DID</th><th>Parameter</th><th>Recorded value</th><th>Time</th></tr>");
-            foreach (var value in Uds.EcuSnapshotRows.Take(200))
-                builder.AppendLine($"<tr><td>{Html(value.Ecu)}</td><td>{Html(value.DidText)}</td><td>{Html(value.Parameter)}</td><td>{Html(value.PhysicalValue)}</td><td>{Html(value.TimeText)} s</td></tr>");
-            builder.AppendLine("</table></section>");
-        }
-
-        if (Uds.CatalogCoverageRows.Count > 0)
-        {
-            builder.AppendLine("<section><h2>CDD / ODX Coverage</h2><table><tr><th>Entity</th><th>Defined</th><th>Observed</th><th>Resolved</th><th>Coverage</th><th>Unresolved</th></tr>");
-            foreach (var row in Uds.CatalogCoverageRows)
-                builder.AppendLine($"<tr><td>{Html(row.Entity)}</td><td>{row.Defined}</td><td>{row.Observed}</td><td>{row.Resolved}</td><td>{Html(row.CoverageText)}</td><td>{Html(row.UnknownText)}</td></tr>");
-            builder.AppendLine("</table></section>");
-        }
-
-        if (Uds.FaultRows.Count > 0)
-        {
-            builder.AppendLine("<section><h2>Fault Memory</h2><table><tr><th>DTC</th><th>Description</th><th>Status</th><th>Reads</th><th>Cleared</th></tr>");
-            foreach (var fault in Uds.FaultRows.Take(100)) builder.AppendLine($"<tr><td>{Html(fault.CodeText)}</td><td>{Html(fault.Name)}</td><td>{Html(fault.CurrentStatusText)}</td><td>{fault.Occurrences}</td><td>{fault.WasCleared}</td></tr>");
-            builder.AppendLine("</table></section>");
-        }
-
-        if (Uds.RoutineRows.Count > 0)
-        {
-            builder.AppendLine("<section><h2>Recorded Routines</h2><table><tr><th>Routine</th><th>Name</th><th>State</th><th>Duration</th><th>Result</th></tr>");
-            foreach (var routine in Uds.RoutineRows.Take(100)) builder.AppendLine($"<tr><td>{Html(routine.IdentifierText)}</td><td>{Html(routine.Name)}</td><td>{routine.State}</td><td>{routine.DurationMilliseconds:F2} ms</td><td>{Html(routine.ResultSummary)}</td></tr>");
-            builder.AppendLine("</table></section>");
-        }
-
-        if (Uds.CorrelationRows.Count > 0)
-        {
-            builder.AppendLine("<section><h2>UDS to CAN Correlation</h2><table><tr><th>DID</th><th>CAN signal</th><th>Verdict</th><th>Association (unreviewed)</th><th>Statistical fit</th><th>Evidence</th></tr>");
-            foreach (var correlation in Uds.CorrelationRows.Take(100)) builder.AppendLine($"<tr><td>{Html(correlation.DidText)} {Html(correlation.DidName)}</td><td>{Html(correlation.SignalText)}</td><td>{correlation.Verdict}</td><td>{correlation.AssociationConfidence:P0}</td><td>{correlation.StatisticalFitScore:P0}</td><td>{Html(correlation.MetricsText)}</td></tr>");
-            builder.AppendLine("</table></section>");
-        }
-
-        if (hasScreenshot)
-        {
-            builder.AppendLine("<section><h2>View Screenshot</h2><img src=\"view-screenshot.png\" style=\"max-width:100%;border:1px solid #d8e0ea;border-radius:6px\" alt=\"Screenshot of the analysis view at export time\"></section>");
-        }
-
-        builder.AppendLine("<section><h2>Top Changing Signals</h2>");
-        var movers = TopMovers.ToArray();
-        var maxChanges = Math.Max(1, movers.Select(row => row.ChangeCount).DefaultIfEmpty().Max());
-        foreach (var row in movers)
-        {
-            var width = Math.Clamp(row.ChangeCount * 100d / maxChanges, 2, 100);
-            builder.AppendLine("<div class=\"row\">" +
-                               $"<div>{Html(row.MessageName)}.{Html(row.SignalName)}</div>" +
-                               $"<div><div class=\"bar\" style=\"width:{width:F1}%\"></div></div>" +
-                               $"<div>{row.ChangeCount:N0}</div></div>");
-        }
-
-        if (movers.Length == 0)
-        {
-            builder.AppendLine("<div class=\"muted\">No decoded signal changes available.</div>");
-        }
-
-        builder.AppendLine("</section>");
-
-        if (CompareSignalRows.Count > 0)
-        {
-            builder.AppendLine("<section><h2>Decoded Signal Compare</h2><table><tr><th>Signal</th><th>Base last</th><th>Compare last</th><th>Delta</th><th>Status</th></tr>");
-            foreach (var row in CompareSignalRows.Take(60))
-            {
-                builder.AppendLine("<tr>" +
-                                   $"<td>{Html(row.Message)}.{Html(row.Signal)}</td>" +
-                                   $"<td>{Html(row.BaseLast)}</td>" +
-                                   $"<td>{Html(row.CompareLast)}</td>" +
-                                   $"<td>{Html(row.DeltaLast)}</td>" +
-                                   $"<td>{Html(row.Status)}</td></tr>");
-            }
-
-            builder.AppendLine("</table></section>");
-        }
-
-        builder.AppendLine("</body></html>");
-        return builder.ToString();
-    }
-
-    private static void AppendHtmlRow(StringBuilder builder, string key, string value) =>
-        builder.AppendLine($"<tr><th>{Html(key)}</th><td>{Html(value)}</td></tr>");
-
-    private static string Html(string value) => System.Net.WebUtility.HtmlEncode(value);
 
     private static string BuildCsv(IReadOnlyList<ExportColumn> columns)
     {
