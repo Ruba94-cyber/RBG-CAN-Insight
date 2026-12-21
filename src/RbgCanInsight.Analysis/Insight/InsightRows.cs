@@ -48,6 +48,9 @@ public sealed record DtcStoryRow(DtcStory Story)
     public int FirstFrameIndex => Story.Steps.SelectMany(s => s.FrameIndices).Where(i => i >= 0).DefaultIfEmpty(-1).Min();
     public string Summary => Story.Summary;
 
+    /// <summary>DTC text from the loaded CDD/ODX or DTC table with its "[source: ...]" tag; empty when none defines the code.</summary>
+    public string CatalogText { get; init; } = "";
+
     /// <summary>1-based drive cycle in which the code was first reported (see <see cref="DriveCycleSegmenter"/>);
     /// 0 when unknown or no cycle model was supplied.</summary>
     public int CycleNumber { get; init; }
@@ -67,6 +70,7 @@ public sealed record DtcStoryRow(DtcStory Story)
         get
         {
             var sb = new StringBuilder(Story.Summary).Append('\n');
+            if (CatalogText.Length > 0) sb.Append("Catalog: ").Append(CatalogText).Append('\n');
             foreach (var step in Story.Steps)
                 sb.Append(InsightText.Seconds(step.TimestampNanoseconds)).Append(" s \u00B7 ").Append(step.Kind).Append(" \u00B7 ")
                     .Append(step.Text).Append(" (frames ").Append(InsightText.FrameNumbers(step.FrameIndices, 4)).Append(")\n");
@@ -79,9 +83,15 @@ public sealed record DtcStoryRow(DtcStory Story)
             .ThenBy(r => r.Code, StringComparer.Ordinal).ToArray();
 
     /// <summary>As <see cref="Build"/>, with the drive cycle of each story and the observed cycle counts after it.</summary>
-    public static IReadOnlyList<DtcStoryRow> Build(IEnumerable<DtcStory> stories, DriveCycleModel? cycles)
+    public static IReadOnlyList<DtcStoryRow> Build(IEnumerable<DtcStory> stories, DriveCycleModel? cycles,
+        InsightCatalogContext? catalog = null)
     {
         var rows = Build(stories);
+        if (catalog is { IsEmpty: false })
+            rows = rows.Select(r => r with
+            {
+                CatalogText = r.Story.Protocol == DtcProtocol.Uds ? catalog.DtcText(r.Story.Code) : ""
+            }).ToArray();
         if (cycles is null || cycles.Cycles.Count == 0) return rows;
         return rows.Select(r => r with
         {
@@ -98,24 +108,38 @@ public sealed record DtcStoryRow(DtcStory Story)
 }
 
 /// <summary>One printable line of an ECU identity card.</summary>
-public sealed record EcuIdentityLine(string Did, string Name, string Value, string Note, int ReadCount);
+public sealed record EcuIdentityLine(string Did, string Name, string Value, string Note, int ReadCount)
+{
+    /// <summary>Catalog name of the DID with its "[source: ...]" tag, empty when no loaded catalog defines it.</summary>
+    public string CatalogName { get; init; } = "";
+    /// <summary>The name column: the catalog name (tagged) when a catalog defines the DID, else the standard name.</summary>
+    public string DisplayName => CatalogName.Length > 0 ? CatalogName : Name;
+}
 
 /// <summary>One card per ECU: its identification DIDs (VIN, software/hardware numbers, serial, dates).</summary>
 public sealed record EcuIdentityCard(string Title, string Headline, IReadOnlyList<EcuIdentityLine> Lines)
 {
-    public static IReadOnlyList<EcuIdentityCard> Build(IReadOnlyList<EcuIdentity> identities, bool maskSensitive)
+    public static IReadOnlyList<EcuIdentityCard> Build(IReadOnlyList<EcuIdentity> identities, bool maskSensitive,
+        InsightCatalogContext? catalog = null)
     {
         var rows = EcuIdentityBuilder.ToRows(identities, maskSensitive);
         var cards = new List<EcuIdentityCard>();
         foreach (var group in rows.GroupBy(r => r.Ecu))
         {
-            var lines = group.Select(r => new EcuIdentityLine(r.Did, r.Name, r.Value, r.Note, r.ReadCount)).ToArray();
+            var lines = group.Select(r => new EcuIdentityLine(r.Did, r.Name, r.Value, r.Note, r.ReadCount)
+            {
+                CatalogName = catalog is { IsEmpty: false } && TryDid(r.Did, out var did) ? catalog.DidText(did) : ""
+            }).ToArray();
             var vin = lines.FirstOrDefault(l => l.Did.Equals("0xF190", StringComparison.OrdinalIgnoreCase));
             var headline = vin is null ? $"{lines.Length} identification value(s)" : "VIN " + vin.Value;
             cards.Add(new EcuIdentityCard(group.Key, headline, lines));
         }
         return cards;
     }
+
+    private static bool TryDid(string text, out int did) =>
+        int.TryParse(text.StartsWith("0x", StringComparison.OrdinalIgnoreCase) ? text[2..] : text, NumberStyles.HexNumber,
+            CultureInfo.InvariantCulture, out did);
 
     public static string SummaryText(IReadOnlyList<EcuIdentityCard> cards) => cards.Count == 0
         ? "No ECU identification (service 0x22 with identification DIDs) was found in this trace."
@@ -191,6 +215,8 @@ public sealed record SecurityAttemptRow(SecurityAttempt Attempt)
 
     public string Ecu => Attempt.Ecu;
     public string LevelText => "0x" + Attempt.Level.ToString("X2", CultureInfo.InvariantCulture);
+    /// <summary>Level name from the loaded CDD/ODX ("[source: ...]" tagged); empty when no catalog names the level.</summary>
+    public string LevelName { get; init; } = "";
     public string SeedTimeText => InsightText.Seconds(Attempt.SeedTimestampNanoseconds);
     public string SeedLengthText => Attempt.SeedLength.ToString(CultureInfo.InvariantCulture) + " bytes" + (Attempt.SeedAllZero ? " (all zero)" : "");
     public string KeyLengthText => Attempt.KeyLength is { } k ? k.ToString(CultureInfo.InvariantCulture) + " bytes" : "no key sent";
@@ -204,8 +230,11 @@ public sealed record SecurityAttemptRow(SecurityAttempt Attempt)
     public bool IsProblem => Attempt.Outcome is not (SecurityAttemptOutcome.Unlocked or SecurityAttemptOutcome.SeedOnly);
     public int FirstFrameIndex => Attempt.FrameIndices.Where(i => i >= 0).DefaultIfEmpty(-1).Min();
 
-    public static IReadOnlyList<SecurityAttemptRow> Build(SecurityAccessReport report) =>
-        report.Attempts.Select(a => new SecurityAttemptRow(a)).OrderBy(r => r.Attempt.SeedTimestampNanoseconds).ToArray();
+    public static IReadOnlyList<SecurityAttemptRow> Build(SecurityAccessReport report, InsightCatalogContext? catalog = null) =>
+        report.Attempts.Select(a => new SecurityAttemptRow(a)
+        {
+            LevelName = catalog is { IsEmpty: false } && a.Level is >= 0 and <= 0xFF ? catalog.SecurityLevel((byte)a.Level) : ""
+        }).OrderBy(r => r.Attempt.SeedTimestampNanoseconds).ToArray();
 
     public static string SummaryText(SecurityAccessReport report)
     {
@@ -232,6 +261,9 @@ public sealed record StateLaneRow(EcuStateSegment Segment, long TraceEndNanoseco
     };
 
     public string State => Segment.State;
+    /// <summary>Session / security-level name from the loaded CDD/ODX ("[source: ...]" tagged), empty when none applies.</summary>
+    public string CatalogName { get; init; } = "";
+    public string StateDisplay => CatalogName.Length > 0 ? $"{Segment.State} \u00B7 {CatalogName}" : Segment.State;
     public string StartText => InsightText.Seconds(Segment.StartNanoseconds);
     public string EndText => Segment.EndNanoseconds is { } e ? InsightText.Seconds(e) : "end of trace";
 
@@ -240,8 +272,12 @@ public sealed record StateLaneRow(EcuStateSegment Segment, long TraceEndNanoseco
     public string BasisText => Segment.Inferred ? "Inferred (assumed S3 expiry)" : "Confirmed by a response";
     public int FirstFrameIndex => Segment.FrameIndices.Where(i => i >= 0).DefaultIfEmpty(-1).Min();
 
-    public static IReadOnlyList<StateLaneRow> Build(IReadOnlyList<EcuStateSegment> segments, long traceEndNanoseconds) =>
-        segments.Select(s => new StateLaneRow(s, traceEndNanoseconds)).ToArray();
+    public static IReadOnlyList<StateLaneRow> Build(IReadOnlyList<EcuStateSegment> segments, long traceEndNanoseconds,
+        InsightCatalogContext? catalog = null) =>
+        segments.Select(s => new StateLaneRow(s, traceEndNanoseconds)
+        {
+            CatalogName = catalog is { IsEmpty: false } ? catalog.StateText(s.Lane, s.State) : ""
+        }).ToArray();
 
     public static string SummaryText(IReadOnlyList<StateLaneRow> rows) => rows.Count == 0
         ? "No ECU session, security or communication state changes were confirmed in this trace."

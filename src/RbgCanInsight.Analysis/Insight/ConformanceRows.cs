@@ -30,6 +30,9 @@ public sealed record ConformanceRow(
 {
     public const int MaxFirstFrames = 8;
 
+    /// <summary>Catalog-sourced reading of the UDS conversation behind the finding ("[source: ...]" tagged).</summary>
+    public string CatalogText { get; init; } = "";
+
     /// <summary>Group header: "CNF-001 - NRC not allowed for this service".</summary>
     public string RuleGroup => RuleTitle.Length == 0 ? RuleId : RuleId + " \u00B7 " + RuleTitle;
 
@@ -66,6 +69,7 @@ public sealed record ConformanceRow(
             if (Subject.Length > 0) sb.Append(" \u00B7 Subject: ").Append(Subject);
             sb.Append(" \u00B7 Seen ").Append(CountText).Append("x, first at ").Append(TimeText).Append(" s\n");
             sb.Append("First frames: ").Append(FirstFramesText).Append('\n');
+            if (CatalogText.Length > 0) sb.Append("Catalog: ").Append(CatalogText).Append('\n');
             sb.Append("Caveat: ").Append(Caveat);
             return sb.ToString();
         }
@@ -94,6 +98,11 @@ public static class ConformanceRows
         IsoTpFindingSeverity.Warning => VehicleEventSeverity.Warning,
         _ => VehicleEventSeverity.Info
     };
+
+    /// <summary>Adds the catalog reading of the frames behind each finding (no change without a loaded catalog).</summary>
+    public static IReadOnlyList<ConformanceRow> WithCatalog(IReadOnlyList<ConformanceRow> rows, InsightCatalogContext? catalog) =>
+        catalog is null or { IsEmpty: true } ? rows
+            : rows.Select(r => r with { CatalogText = catalog.ForFrames(r.FrameIndices) }).ToArray();
 
     public static IReadOnlyList<ConformanceRow> FromUds(IEnumerable<UdsConformanceFinding> findings) =>
         findings.Select(f => new ConformanceRow(ConformanceSource.Uds, f.RuleId, f.Rule.Title, Map(f.Severity), f.Ecu,
@@ -157,7 +166,7 @@ public static class ConformanceRows
             query = query.Where(r => terms.All(t =>
                 r.RuleId.Contains(t, StringComparison.OrdinalIgnoreCase) || r.RuleTitle.Contains(t, StringComparison.OrdinalIgnoreCase) ||
                 r.Ecu.Contains(t, StringComparison.OrdinalIgnoreCase) || r.Subject.Contains(t, StringComparison.OrdinalIgnoreCase) ||
-                r.Message.Contains(t, StringComparison.OrdinalIgnoreCase)));
+                r.Message.Contains(t, StringComparison.OrdinalIgnoreCase) || r.CatalogText.Contains(t, StringComparison.OrdinalIgnoreCase)));
         return query.OrderBy(r => r.RuleId, StringComparer.Ordinal).ThenBy(r => r.TimestampNanoseconds)
             .ThenBy(r => r.FirstFrameIndex).ToArray();
     }

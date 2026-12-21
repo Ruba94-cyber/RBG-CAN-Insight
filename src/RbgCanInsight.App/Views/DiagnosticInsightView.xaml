@@ -151,6 +151,14 @@
             <DataGridTextColumn Header="Protocol" Binding="{Binding Protocol}" Width="80" MinWidth="70" />
             <DataGridTextColumn Header="ECU" Binding="{Binding Ecu}" Width="130" MinWidth="80" />
             <DataGridTextColumn Header="DTC" Binding="{Binding Code}" Width="120" MinWidth="80" />
+            <DataGridTextColumn Header="Description" Binding="{Binding CatalogText}" Width="230" MinWidth="120">
+              <DataGridTextColumn.ElementStyle>
+                <Style TargetType="TextBlock">
+                  <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                  <Setter Property="ToolTip" Value="{Binding CatalogText}" />
+                </Style>
+              </DataGridTextColumn.ElementStyle>
+            </DataGridTextColumn>
             <DataGridTextColumn Header="First seen [s]" Binding="{Binding FirstSeenText}" SortMemberPath="Story.FirstSeenNanoseconds" Width="105" MinWidth="95" FontFamily="Consolas" />
             <DataGridTextColumn Header="Last seen [s]" Binding="{Binding LastSeenText}" SortMemberPath="Story.LastSeenNanoseconds" Width="105" MinWidth="95" FontFamily="Consolas" />
             <DataGridTextColumn Header="Reports" Binding="{Binding Occurrences}" Width="70" MinWidth="60" />
@@ -199,12 +207,12 @@
                           <Grid Margin="0,1,0,1">
                             <Grid.ColumnDefinitions>
                               <ColumnDefinition Width="70" />
-                              <ColumnDefinition Width="210" />
+                              <ColumnDefinition Width="290" />
                               <ColumnDefinition Width="*" />
                               <ColumnDefinition Width="60" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Grid.Column="0" Text="{Binding Did}" FontFamily="Consolas" />
-                            <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
+                            <TextBlock Grid.Column="1" Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" ToolTip="{Binding DisplayName}" />
                             <TextBlock Grid.Column="2" Text="{Binding Value}" FontFamily="Consolas" TextWrapping="Wrap" ToolTip="{Binding Note}" />
                             <TextBlock Grid.Column="3" Text="{Binding ReadCount, StringFormat={}{0}x}" Style="{StaticResource MutedText}" HorizontalAlignment="Right" />
                           </Grid>
@@ -312,6 +320,7 @@
               <DataGridTextColumn Header="Seed at [s]" Binding="{Binding SeedTimeText}" Width="100" MinWidth="90" FontFamily="Consolas" />
               <DataGridTextColumn Header="ECU" Binding="{Binding Ecu}" Width="120" MinWidth="80" />
               <DataGridTextColumn Header="Level" Binding="{Binding LevelText}" Width="60" MinWidth="55" FontFamily="Consolas" />
+              <DataGridTextColumn Header="Level name" Binding="{Binding LevelName}" Width="180" MinWidth="80" />
               <DataGridTextColumn Header="Seed" Binding="{Binding SeedLengthText}" Width="120" MinWidth="80" />
               <DataGridTextColumn Header="Key" Binding="{Binding KeyLengthText}" Width="110" MinWidth="80" />
               <DataGridTextColumn Header="Outcome" Binding="{Binding OutcomeText}" Width="150" MinWidth="100" />
@@ -349,7 +358,7 @@
             <DataGrid.Columns>
               <DataGridTextColumn Header="ECU" Binding="{Binding Ecu}" Width="130" MinWidth="80" />
               <DataGridTextColumn Header="Lane" Binding="{Binding Lane}" Width="110" MinWidth="80" />
-              <DataGridTextColumn Header="State" Binding="{Binding State}" Width="*" MinWidth="180" />
+              <DataGridTextColumn Header="State" Binding="{Binding StateDisplay}" Width="*" MinWidth="180" />
               <DataGridTextColumn Header="From [s]" Binding="{Binding StartText}" Width="100" MinWidth="90" FontFamily="Consolas" />
               <DataGridTextColumn Header="To [s]" Binding="{Binding EndText}" Width="110" MinWidth="90" FontFamily="Consolas" />
               <DataGridTextColumn Header="Duration" Binding="{Binding DurationText}" Width="90" MinWidth="70" />

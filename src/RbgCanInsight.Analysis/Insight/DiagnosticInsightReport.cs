@@ -22,6 +22,9 @@ public sealed record DiagnosticInsightReport(
     public static DiagnosticInsightReport Empty { get; } = new([], [], [], new UdsTransferReport([], []),
         new SecurityAccessReport([], [], []), [], [], [], 0);
 
+    /// <summary>The loaded CDD/ODX files as seen by the views (names with source tags); empty without catalogs.</summary>
+    public InsightCatalogContext Catalog { get; init; } = InsightCatalogContext.Empty;
+
     /// <summary>Findings that do not depend on a loaded specification: UDS rules and ISO-TP rules.</summary>
     public int StructuralFindingCount => StructuralConformance.Count;
 }
@@ -38,7 +41,8 @@ public static class DiagnosticInsightBuilder
         VehicleEventServices? services,
         CancellationToken cancellationToken = default,
         IReadOnlyList<ObdTransaction>? obdTransactions = null,
-        IReadOnlyList<EcuIdentity>? identities = null)
+        IReadOnlyList<EcuIdentity>? identities = null,
+        IReadOnlyList<DidCatalog>? catalogs = null)
     {
         ArgumentNullException.ThrowIfNull(frames);
         ArgumentNullException.ThrowIfNull(conversations);
@@ -67,13 +71,17 @@ public static class DiagnosticInsightBuilder
         var isoTp = IsoTpConformanceAnalyzer.Analyze(frames, new IsoTpConformanceOptions(), cancellationToken);
         conformance.AddRange(ConformanceRows.FromIsoTp(isoTp.Findings));
 
-        return new DiagnosticInsightReport(events, stories, identities, transfers, security, lanes, conformance, transactions, traceEnd);
+        var catalog = catalogs is { Count: > 0 } ? new InsightCatalogContext(catalogs, conversations) : InsightCatalogContext.Empty;
+        return new DiagnosticInsightReport(events, stories, identities, transfers, security, lanes,
+            ConformanceRows.WithCatalog(conformance, catalog), transactions, traceEnd) { Catalog = catalog };
     }
 
     /// <summary>The specification findings of the loaded catalogs (all of them or one chosen), as grid rows.</summary>
     public static IReadOnlyList<ConformanceRow> SpecRows(
-        IReadOnlyList<DiagnosticTransaction> transactions, IReadOnlyList<DidCatalog> catalogs, CancellationToken cancellationToken = default) =>
+        IReadOnlyList<DiagnosticTransaction> transactions, IReadOnlyList<DidCatalog> catalogs, CancellationToken cancellationToken = default,
+        InsightCatalogContext? catalog = null) =>
         catalogs.Count == 0 || transactions.Count == 0
             ? []
-            : ConformanceRows.FromSpec(SpecConformanceChecker.Check(transactions, catalogs, cancellationToken));
+            : ConformanceRows.WithCatalog(
+                ConformanceRows.FromSpec(SpecConformanceChecker.Check(transactions, catalogs, cancellationToken)), catalog);
 }

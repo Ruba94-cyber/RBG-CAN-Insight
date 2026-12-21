@@ -2619,7 +2619,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         finally { IsBusy = false; }
     }
 
-    /// <summary>Opens the synthetic demo capture and its DBC that ship next to the application.</summary>
+    /// <summary>Opens the synthetic demo capture, its DBC and its CDD that ship next to the application.</summary>
     public AsyncCommand OpenDemoCommand => _openDemoCommand ??= new AsyncCommand(OpenDemoAsync);
 
     public async Task OpenDemoAsync()
@@ -2635,6 +2635,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         await LoadTraceAsync(demo.TracePath);
         if (_loadedFrames is null || !string.Equals(_tracePath, demo.TracePath, StringComparison.OrdinalIgnoreCase)) return;
         await LoadDbcAsync([demo.DbcPath]);
+        // The synthetic CDD names the DIDs, routine, DTC and sessions the demo's UDS conversations use.
+        if (demo.CddPath is not null)
+            await Mapping.LoadCatalogsAsync([demo.CddPath]);
         SelectedNavIndex = NavigationProfile.TraceIndex;
     }
 
@@ -5587,8 +5590,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                     builtInsight = DiagnosticInsightBuilder.Build(frames, builtConversations, builtUdsTransactions,
                         RbgCanInsight.Analysis.Events.VehicleEventServicesComposer.Compose(
                             vehicleEventSettings, databases, diagnosticCatalogs, builtTimelines),
-                        token);
-                    builtSpec = DiagnosticInsightBuilder.SpecRows(builtUdsTransactions, diagnosticCatalogs, token);
+                        token, catalogs: diagnosticCatalogs);
+                    builtSpec = DiagnosticInsightBuilder.SpecRows(builtUdsTransactions, diagnosticCatalogs, token, builtInsight.Catalog);
                     builtPlotEvents = PlotEventBuilder.ToPlotEvents(builtInsight.Events);
                 }
                 var builtUdsCorrelations = BuildUdsCanCorrelations(
@@ -5780,8 +5783,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 refreshedInsight = DiagnosticInsightBuilder.Build(frames, refreshedConversations, transactions,
                     RbgCanInsight.Analysis.Events.VehicleEventServicesComposer.Compose(
                         refreshSettings, refreshDatabases, catalogs, refreshTimelines),
-                    token);
-                refreshedSpec = DiagnosticInsightBuilder.SpecRows(transactions, catalogs, token);
+                    token, catalogs: catalogs);
+                refreshedSpec = DiagnosticInsightBuilder.SpecRows(transactions, catalogs, token, refreshedInsight.Catalog);
                 refreshedPlotEvents = PlotEventBuilder.ToPlotEvents(refreshedInsight.Events);
                 var offline = OfflineAnalysisAnalyzer.Analyze(
                     _reports, TraceStatistics.FindTimingIncidents(frames, _statistics), insight, catalogs,

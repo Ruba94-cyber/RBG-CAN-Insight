@@ -20,9 +20,14 @@ public sealed record VehicleEventRow(int Index, VehicleEvent Event)
     public string FrameText => Event.PrimaryFrameIndex >= 0
         ? (Event.PrimaryFrameIndex + 1).ToString("N0", CultureInfo.InvariantCulture) : "";
 
+    /// <summary>Catalog-sourced reading (names, decoded values, NRC meaning) of the UDS conversation behind the
+    /// event, with "[source: ...]" tags; empty without a loaded CDD/ODX or for events without such a conversation.</summary>
+    public string CatalogText { get; init; } = "";
+
     public string DetailText =>
         $"{TimeText} s \u00B7 {CategoryText} \u00B7 {SeverityText} \u00B7 {ConfidenceText}" +
         (Source.Length > 0 ? " \u00B7 " + Source : "") + "\n" + Description +
+        (CatalogText.Length > 0 ? "\nCatalog: " + CatalogText : "") +
         (Event.FrameIndices.Count > 0 ? "\nFrames: " + InsightText.FrameNumbers(Event.FrameIndices) : "");
 }
 
@@ -66,9 +71,12 @@ public sealed class VehicleEventList
         _ => category.ToString()
     };
 
-    public void SetEvents(IReadOnlyList<VehicleEvent> events)
+    public void SetEvents(IReadOnlyList<VehicleEvent> events, InsightCatalogContext? catalog = null)
     {
-        _all = events.Select((e, i) => new VehicleEventRow(i, e)).ToArray();
+        _all = events.Select((e, i) => new VehicleEventRow(i, e)
+        {
+            CatalogText = catalog is { IsEmpty: false } ? catalog.ForFrames(e.FrameIndices) : ""
+        }).ToArray();
         Refresh();
     }
 
@@ -99,7 +107,7 @@ public sealed class VehicleEventList
         var terms = (search ?? "").Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
         if (terms.Length > 0)
             query = query.Where(r => terms.All(t =>
-                r.Description.Contains(t, StringComparison.OrdinalIgnoreCase) || r.Source.Contains(t, StringComparison.OrdinalIgnoreCase) ||
+                r.Description.Contains(t, StringComparison.OrdinalIgnoreCase) || r.CatalogText.Contains(t, StringComparison.OrdinalIgnoreCase) || r.Source.Contains(t, StringComparison.OrdinalIgnoreCase) ||
                 r.CategoryText.Contains(t, StringComparison.OrdinalIgnoreCase) || r.DetectorText.Contains(t, StringComparison.OrdinalIgnoreCase) ||
                 r.Event.KindId.Contains(t, StringComparison.OrdinalIgnoreCase)));
         return query.ToArray();

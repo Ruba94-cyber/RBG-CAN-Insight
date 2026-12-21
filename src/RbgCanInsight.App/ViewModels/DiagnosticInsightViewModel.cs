@@ -138,12 +138,12 @@ public sealed class DiagnosticInsightViewModel : ObservableObject
         _specRows = specRows;
         Interlocked.Increment(ref _specVersion);
 
-        _eventList.SetEvents(report.Events);
+        _eventList.SetEvents(report.Events, report.Catalog);
         _eventList.SetFilter(_eventCategoryIndex, _eventSeverityIndex, _eventSearchText);
         _selectedEvent = null;
         RaiseEvents();
 
-        _dtcStories = DtcStoryRow.Build(report.DtcStories);
+        _dtcStories = DtcStoryRow.Build(report.DtcStories, null, report.Catalog);
         _selectedDtcStory = _dtcStories.FirstOrDefault();
         OnPropertyChanged(nameof(DtcStories));
         OnPropertyChanged(nameof(SelectedDtcStory));
@@ -155,9 +155,9 @@ public sealed class DiagnosticInsightViewModel : ObservableObject
         _transfers = TransferSessionRow.Build(report.Transfers);
         _selectedTransfer = _transfers.FirstOrDefault();
         _transferFindings = InsightFindingRow.FromTransfer(report.Transfers);
-        _securityAttempts = SecurityAttemptRow.Build(report.Security);
+        _securityAttempts = SecurityAttemptRow.Build(report.Security, report.Catalog);
         _securityFindings = InsightFindingRow.FromSecurity(report.Security);
-        _stateLanes = StateLaneRow.Build(report.StateSegments, report.TraceEndNanoseconds);
+        _stateLanes = StateLaneRow.Build(report.StateSegments, report.TraceEndNanoseconds, report.Catalog);
         foreach (var name in new[]
                  {
                      nameof(TransferSessions), nameof(SelectedTransfer), nameof(TransferFindings), nameof(SecurityAttempts),
@@ -299,7 +299,7 @@ public sealed class DiagnosticInsightViewModel : ObservableObject
 
     private void RebuildIdentity()
     {
-        _identityCards = EcuIdentityCard.Build(_report.Identities, _maskIdentity);
+        _identityCards = EcuIdentityCard.Build(_report.Identities, _maskIdentity, _report.Catalog);
         OnPropertyChanged(nameof(IdentityCards));
         OnPropertyChanged(nameof(HasNoIdentity));
         OnPropertyChanged(nameof(IdentitySummaryText));
@@ -427,7 +427,8 @@ public sealed class DiagnosticInsightViewModel : ObservableObject
         IReadOnlyList<ConformanceRow> rows;
         try
         {
-            rows = await Task.Run(() => DiagnosticInsightBuilder.SpecRows(transactions, selected));
+            var context = _report.Catalog;
+            rows = await Task.Run(() => DiagnosticInsightBuilder.SpecRows(transactions, selected, default, context));
         }
         catch (Exception exception) when (exception is not OutOfMemoryException)
         {
