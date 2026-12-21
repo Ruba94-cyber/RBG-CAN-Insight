@@ -144,7 +144,7 @@ public sealed class IsoTpConformanceTests
         b.Frame(Ecu, Cf(2, Bytes(7))).Advance(1);
         var r = Run(b);
         AssertRule(r, IsoTpRules.ConsecutiveFrameWithoutFlowControl);
-        Assert.Empty(r.Findings.Where(f => f.RuleId == IsoTpRules.SequenceNumber));
+        Assert.DoesNotContain(r.Findings, f => f.RuleId == IsoTpRules.SequenceNumber);
     }
 
     [Fact]
@@ -160,7 +160,7 @@ public sealed class IsoTpConformanceTests
         b.Frame(Ecu, Cf(5, Bytes(1))).Advance(1);
         var r = Run(b);
         AssertRule(r, IsoTpRules.BlockSizeExceeded);
-        Assert.Equal(1, r.Findings.Count);
+        Assert.Single(r.Findings);
     }
 
     [Fact]

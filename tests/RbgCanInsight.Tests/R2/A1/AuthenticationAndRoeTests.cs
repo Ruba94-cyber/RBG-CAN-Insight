@@ -194,7 +194,7 @@ public sealed class AuthenticationAndRoeTests
         var e = Assert.Single(report.Events);
         Assert.Equal(RoeLinkStatus.Orphan, e.Status);
         Assert.Null(e.SetupId);
-        Assert.Empty(Run(new EcuStateDetector(), t).Where(x => x.KindId == EcuStateDetector.RoeEventKind));
+        Assert.DoesNotContain(Run(new EcuStateDetector(), t), x => x.KindId == EcuStateDetector.RoeEventKind);
     }
 
     [Fact]

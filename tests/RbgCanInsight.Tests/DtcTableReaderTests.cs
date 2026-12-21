@@ -38,8 +38,8 @@ public sealed class DtcTableReaderTests
         {
             var catalogs = DidCatalog.LoadAll(path);
             Assert.Equal(2, catalogs.Count);
-            var ecm = Assert.Single(catalogs.Where(c => c.Ecu == "ECM"));
-            var bcm = Assert.Single(catalogs.Where(c => c.Ecu == "BCM"));
+            var ecm = Assert.Single(catalogs, c => c.Ecu == "ECM");
+            var bcm = Assert.Single(catalogs, c => c.Ecu == "BCM");
             Assert.Equal(Path.GetFullPath(path), ecm.DtcDefinitions[0].SourceFile);
             Assert.Equal(0x123456, ecm.DtcDefinitions[0].Code);
             Assert.Equal("Below threshold; at idle", ecm.DtcDefinitions[0].Description);

@@ -48,8 +48,8 @@ public sealed class SignalRelationshipAnalyzerTests
             ? sources[frameIndex] : -1;
         var timelines = SignalTimelineBuilder.Build(frames, [db], sourceAt: SourceAt,
             sourcePaths: ["first.asc", "independent.asc"]);
-        var focus = Assert.Single(timelines.Where(item =>
-            item.OriginalSourceIndex == 0 && item.Signal.Name == "EngineSpeed"));
+        var focus = Assert.Single(timelines, item =>
+            item.OriginalSourceIndex == 0 && item.Signal.Name == "EngineSpeed");
         return (timelines, focus, SourceAt);
     }
 
@@ -60,7 +60,7 @@ public sealed class SignalRelationshipAnalyzerTests
         var report = SignalRelationshipAnalyzer.Analyze(target, curves, sourceAt,
             0, 32_000_000_000L, toleranceNanoseconds: 20_000_000L,
             maxLagNanoseconds: 100_000_000L);
-        var lead = Assert.Single(report.Results.Where(row => row.SignalText == "LeadData.DriverDemand"));
+        var lead = Assert.Single(report.Results, row => row.SignalText == "LeadData.DriverDemand");
         Assert.Equal(100_000_000L, lead.CandidateLeadNanoseconds);
         Assert.Equal(1d, lead.LevelPearson, 8);
         Assert.Equal(1d, lead.ChangePearson!.Value, 8);
@@ -68,7 +68,7 @@ public sealed class SignalRelationshipAnalyzerTests
         Assert.True(sourceAt(lead.ReferenceFrameIndex) == 0 && sourceAt(lead.CandidateFrameIndex) == 0);
         Assert.Contains("does NOT prove influence", lead.EvidenceText);
 
-        var follow = Assert.Single(report.Results.Where(row => row.SignalText == "FollowData.ExhaustPressure"));
+        var follow = Assert.Single(report.Results, row => row.SignalText == "FollowData.ExhaustPressure");
         Assert.Equal(-100_000_000L, follow.CandidateLeadNanoseconds);
         Assert.Equal(-1d, follow.LevelPearson, 8);
         Assert.Equal(-1d, follow.ChangePearson!.Value, 8);

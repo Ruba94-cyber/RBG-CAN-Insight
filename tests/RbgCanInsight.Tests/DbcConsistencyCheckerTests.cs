@@ -85,7 +85,7 @@ public sealed class DbcConsistencyCheckerTests
         Assert.Contains(report.Findings, f => f.RuleId == "DBC-013" && f.Signal == "Speed"); // 0.1 * 65535 = 6553.5 < 9999
         Assert.Contains(report.Findings, f => f.RuleId == "DBC-012" && f.Signal == "Beyond");
         Assert.Equal(DbcEngineeringSeverity.Error, report.Findings.First(f => f.RuleId == "DBC-001").Severity);
-        Assert.Empty(report.RulesSkipped.Where(r => r.NeedsSourceText));
+        Assert.DoesNotContain(report.RulesSkipped, r => r.NeedsSourceText);
     }
 
     [Fact]

@@ -36,7 +36,7 @@ public sealed class SignalRelationshipSamplingDeclarationTests
         }
         int SourceAt(int frameIndex) => frameIndex >= 0 && frameIndex < frames.Count ? 0 : -1;
         var timelines = SignalTimelineBuilder.Build(frames, [db], sourceAt: SourceAt, sourcePaths: ["first.asc"]);
-        var focus = Assert.Single(timelines.Where(item => item.Signal.Name == "EngineSpeed"));
+        var focus = Assert.Single(timelines, item => item.Signal.Name == "EngineSpeed");
         return (timelines, focus, SourceAt);
     }
 

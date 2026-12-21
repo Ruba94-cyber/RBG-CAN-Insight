@@ -101,7 +101,7 @@ public sealed class BusHealthTests
         Assert.Equal(2, ch0.TopIds.Count);
         Assert.Equal(0x10u, ch0.TopIds[0].Identifier);
         Assert.Equal([2, 0, 1], ch0.TopIds[0].FramesPerBucket);
-        Assert.Equal(1, result.Channels.Single(c => c.Channel == 1).Buckets.Count);
+        Assert.Single(result.Channels.Single(c => c.Channel == 1).Buckets);
     }
 
     [Fact]

@@ -63,7 +63,7 @@ public sealed class MultifileUdsIsolationTests
         var source = new[] { 0, 1, 0 };
         var result = UdsTransactionAnalyzer.Analyze(
             frames, null, null, CancellationToken.None, i => source[i]);
-        var positive = Assert.Single(result.Where(t => t.Outcome == DiagnosticOutcome.Positive));
+        var positive = Assert.Single(result, t => t.Outcome == DiagnosticOutcome.Positive);
         Assert.Equal(new[] { 0, 2 }, positive.FrameIndices);
         Assert.Contains(result, t => t.Outcome == DiagnosticOutcome.OrphanResponse &&
                                      t.FrameIndices.SequenceEqual(new[] { 1 }));

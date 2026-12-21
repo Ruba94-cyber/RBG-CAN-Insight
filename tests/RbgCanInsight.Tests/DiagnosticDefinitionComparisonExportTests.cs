@@ -49,8 +49,8 @@ public sealed class DiagnosticDefinitionComparisonExportTests
             using (var zip = ZipFile.OpenRead(zipFile))
             {
                 Assert.Equal(3, zip.Entries.Count);
-                var details = Assert.Single(zip.Entries.Where(item =>
-                    item.Name == "Diagnostic definitions.csv"));
+                var details = Assert.Single(zip.Entries, item =>
+                    item.Name == "Diagnostic definitions.csv");
                 using var reader = new StreamReader(details.Open());
                 var csv = reader.ReadToEnd();
                 Assert.Contains("Engineering PAR", csv);

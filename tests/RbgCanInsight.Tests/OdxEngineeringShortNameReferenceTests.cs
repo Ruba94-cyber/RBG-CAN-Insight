@@ -12,8 +12,8 @@ public sealed class OdxEngineeringShortNameReferenceTests
         var catalog = OdxCatalogReader.LoadFromDocuments(
             [XDocument.Parse(SourceWithStructures(ambiguous: false))], "unique.odx");
         var did = Assert.Single(Assert.Single(catalog).Parameters);
-        var root = Assert.Single(did.EngineeringParameters.Where(node => node.Name == "EngineeringRoot"));
-        var leaf = Assert.Single(did.EngineeringParameters.Where(node => node.Name == "SubParameter"));
+        var root = Assert.Single(did.EngineeringParameters, node => node.Name == "EngineeringRoot");
+        var leaf = Assert.Single(did.EngineeringParameters, node => node.Name == "SubParameter");
         Assert.Equal(root.Path, leaf.ParentPath);
         Assert.Equal("", root.ReferenceStatus);
         Assert.Equal("STRUCTURE", root.DataType);

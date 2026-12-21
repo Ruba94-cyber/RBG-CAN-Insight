@@ -49,8 +49,7 @@ public sealed class TraceSessionClockSafetyTests
             var mergedHealth = new TraceImportHealth();
             var result = await TraceSession.ImportIntoAsync(
                 [a, b], TraceMergeMode.ByTime, mergedHealth, _ => { });
-            var warning = Assert.Single(mergedHealth.Snapshot().IssueExamples
-                .Where(issue => issue.Code == "SESSION_OVERLAPPING_CHANNELS"));
+            var warning = Assert.Single(mergedHealth.Snapshot().IssueExamples, issue => issue.Code == "SESSION_OVERLAPPING_CHANNELS");
             Assert.Equal(TraceImportIssueSeverity.Warning, warning.Severity);
             Assert.Contains("CAN 1", warning.Explanation);
             Assert.Contains("Separate channels", warning.Explanation);
@@ -76,10 +75,10 @@ public sealed class TraceSessionClockSafetyTests
         health.RecordFrame(F(1, 15, 4));
         health.Complete();
         var channels = health.Snapshot().Channels;
-        var ch1 = Assert.Single(channels.Where(c => c.Channel == 1));
+        var ch1 = Assert.Single(channels, c => c.Channel == 1);
         Assert.Equal(5_000_000L, ch1.FirstTimestampNanoseconds);
         Assert.Equal(20_000_000L, ch1.LastTimestampNanoseconds);
-        var ch0 = Assert.Single(channels.Where(c => c.Channel == 0));
+        var ch0 = Assert.Single(channels, c => c.Channel == 0);
         Assert.Equal(10_000_000L, ch0.FirstTimestampNanoseconds);
         Assert.Equal(10_000_000L, ch0.LastTimestampNanoseconds);
     }

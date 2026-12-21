@@ -35,7 +35,7 @@ public sealed class UdsSourceSummaryTests
         Assert.Equal(2, report.SourceServiceGroups);
         Assert.False(report.Truncated);
 
-        var first = Assert.Single(report.Rows.Where(row => row.SourceIndex == 0));
+        var first = Assert.Single(report.Rows, row => row.SourceIndex == 0);
         Assert.Equal((byte)0x22, first.ServiceId);
         Assert.Equal("first.asc", first.SourceName);
         Assert.Equal(1, first.Positive);
@@ -43,7 +43,7 @@ public sealed class UdsSourceSummaryTests
         Assert.Equal(0, first.NoResponse);
         Assert.Equal(0, first.WitnessFrameIndex);
 
-        var second = Assert.Single(report.Rows.Where(row => row.SourceIndex == 1));
+        var second = Assert.Single(report.Rows, row => row.SourceIndex == 1);
         Assert.Equal((byte)0x22, second.ServiceId);
         Assert.Equal("second.asc", second.SourceName);
         Assert.Equal(1, second.Negative);
@@ -57,8 +57,8 @@ public sealed class UdsSourceSummaryTests
         var (frames, sources) = TwoLoggers();
         var transactions = UdsTransactionAnalyzer.Analyze(
             frames, null, null, CancellationToken.None, i => sources[i]);
-        var first = Assert.Single(transactions.Where(transaction =>
-            transaction.FrameIndices.Contains(0)));
+        var first = Assert.Single(transactions, transaction =>
+            transaction.FrameIndices.Contains(0));
         var corrupted = first with { FrameIndices = new[] { 0, 3 } };
 
         var error = Assert.Throws<InvalidOperationException>(() =>

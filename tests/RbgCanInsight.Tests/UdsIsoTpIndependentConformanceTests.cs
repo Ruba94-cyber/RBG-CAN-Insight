@@ -667,9 +667,8 @@ public sealed class IsoTpIndependentConformanceTests
         var transaction = Assert.Single(UdsTransactionAnalyzer.Analyze(frames));
         Assert.Equal(DiagnosticOutcome.Positive, transaction.Outcome);
         Assert.Equal(27, transaction.Responses[0].Payload.Length);
-        Assert.Empty(DiagnosticTimingAnalyzer.Analyze(
-            UdsTransactionAnalyzer.Analyze(frames), frames).Findings
-            .Where(f => f.RuleId is "TIM-007" or "TIM-008" or "TIM-009"));
+        Assert.DoesNotContain(DiagnosticTimingAnalyzer.Analyze(
+            UdsTransactionAnalyzer.Analyze(frames), frames).Findings, f => f.RuleId is "TIM-007" or "TIM-008" or "TIM-009");
     }
 }
 

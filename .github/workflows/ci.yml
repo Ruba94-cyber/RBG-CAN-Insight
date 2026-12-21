@@ -104,3 +104,44 @@ jobs:
           name: gui-test-results
           path: artifacts/flaui/**
           if-no-files-found: warn
+
+  offline-parity-python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Offline parity tests (stdlib only)
+        run: python3 -m unittest discover -s tools/offline_parity -p "test_*.py" -v
+
+  cli-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build CLI (Release)
+        run: dotnet build tools/RbgCanInsight.Cli/RbgCanInsight.Cli.csproj -c Release
+
+      - name: CLI smoke on the bundled demo capture
+        shell: bash
+        run: |
+          set -euo pipefail
+          CLI="tools/RbgCanInsight.Cli/bin/Release/net10.0/rbgcan.dll"
+          DEMO="src/RbgCanInsight.TraceIO/Demo"
+          OUT="$RUNNER_TEMP/cli-smoke"
+          mkdir -p "$OUT"
+          dotnet "$CLI" --version
+          dotnet "$CLI" info "$DEMO/demo.asc" --dbc "$DEMO/demo.dbc"
+          dotnet "$CLI" conversations "$DEMO/demo.asc" "$OUT/conversations.csv" --dbc "$DEMO/demo.dbc"
+          test -s "$OUT/conversations.csv"
+          dotnet "$CLI" check-dbc "$DEMO/demo.dbc" --out "$OUT/check-dbc.csv"
+          test -s "$OUT/check-dbc.csv"

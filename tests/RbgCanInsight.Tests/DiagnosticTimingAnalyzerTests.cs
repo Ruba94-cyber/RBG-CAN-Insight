@@ -60,7 +60,7 @@ public sealed class DiagnosticTimingAnalyzerTests
             long.MinValue, long.MaxValue, null, [0, 1], "");
 
         var finding = Assert.Single(DiagnosticTimingAnalyzer.Analyze([transaction])
-            .Findings.Where(item => item.RuleId == "TIM-001"));
+            .Findings, item => item.RuleId == "TIM-001");
 
         Assert.True(finding.MeasuredMilliseconds > 1_000_000_000_000d);
         Assert.Equal(DiagnosticTimingSeverity.Error, finding.Severity);
