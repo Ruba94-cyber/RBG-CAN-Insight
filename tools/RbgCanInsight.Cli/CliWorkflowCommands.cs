@@ -129,20 +129,39 @@ public static partial class CliCommands
 
     internal static ReportTable ConversationsTable(DiagnosticReportData data)
     {
-        var table = new ReportTable("Seq", "Time [s]", "Protocol", "ECU", "Service", "Subject", "Request", "Response", "NRC", "Timing", "Outcome", "Certainty", "Frame");
+        // The catalog column exists only when a CDD/ODX is loaded, so output without catalogs keeps its shape.
+        var catalog = data.Catalogs.Count > 0;
+        var table = catalog
+            ? new ReportTable("Seq", "Time [s]", "Protocol", "ECU", "Service", "Subject", "Request", "Response", "NRC", "Timing", "Outcome", "Certainty", "Frame", "Catalog reading")
+            : new ReportTable("Seq", "Time [s]", "Protocol", "ECU", "Service", "Subject", "Request", "Response", "NRC", "Timing", "Outcome", "Certainty", "Frame");
         foreach (var r in DiagnosticConversationRows.Build(data.Conversations))
-            table.Add(r.Sequence, r.TimeText, r.ProtocolText, r.Ecu, r.Service, r.Subject, r.RequestText, r.ResponseText, r.NrcText, r.TimingText,
-                r.OutcomeText, r.Confidence, FrameNo(r.FirstFrameIndex));
+        {
+            if (catalog)
+                table.Add(r.Sequence, r.TimeText, r.ProtocolText, r.Ecu, r.Service, r.Subject, r.RequestText, r.ResponseText, r.NrcText, r.TimingText,
+                    r.OutcomeText, r.Confidence, FrameNo(r.FirstFrameIndex), DiagnosticConversationRows.CatalogLine(r));
+            else
+                table.Add(r.Sequence, r.TimeText, r.ProtocolText, r.Ecu, r.Service, r.Subject, r.RequestText, r.ResponseText, r.NrcText, r.TimingText,
+                    r.OutcomeText, r.Confidence, FrameNo(r.FirstFrameIndex));
+        }
         return table;
     }
 
     internal static ReportTable EventsTable(DiagnosticReportData data)
     {
-        var table = new ReportTable("Time [s]", "Severity", "Category", "Detector", "Event", "Source", "Confidence", "Description", "Frame");
+        var catalog = !data.Insight.Catalog.IsEmpty;
+        var table = catalog
+            ? new ReportTable("Time [s]", "Severity", "Category", "Detector", "Event", "Source", "Confidence", "Description", "Frame", "Catalog reading")
+            : new ReportTable("Time [s]", "Severity", "Category", "Detector", "Event", "Source", "Confidence", "Description", "Frame");
         foreach (var e in data.Insight.Events.OrderBy(e => e.TimestampNanoseconds).ThenBy(e => e.KindId, StringComparer.Ordinal)
                      .ThenBy(e => e.Source, StringComparer.Ordinal).ThenBy(e => e.Description, StringComparer.Ordinal).ThenBy(e => e.PrimaryFrameIndex))
-            table.Add(T(e.TimestampNanoseconds), e.Severity, e.Category, string.IsNullOrEmpty(e.DetectorId) ? "core" : e.DetectorId, e.KindId, e.Source,
-                e.Confidence, e.Description, FrameNo(e.PrimaryFrameIndex));
+        {
+            if (catalog)
+                table.Add(T(e.TimestampNanoseconds), e.Severity, e.Category, string.IsNullOrEmpty(e.DetectorId) ? "core" : e.DetectorId, e.KindId, e.Source,
+                    e.Confidence, e.Description, FrameNo(e.PrimaryFrameIndex), data.Insight.Catalog.ForFrames(e.FrameIndices));
+            else
+                table.Add(T(e.TimestampNanoseconds), e.Severity, e.Category, string.IsNullOrEmpty(e.DetectorId) ? "core" : e.DetectorId, e.KindId, e.Source,
+                    e.Confidence, e.Description, FrameNo(e.PrimaryFrameIndex));
+        }
         return table;
     }
 
@@ -159,19 +178,37 @@ public static partial class CliCommands
                         st.Text, FrameNo(st.FrameIndices.Count > 0 ? st.FrameIndices[0] : -1));
             return t;
         }
-        var table = new ReportTable("ECU", "DTC", "Protocol", "First seen [s]", "Last seen [s]", "Steps", "Clears", "Reappeared", "Last status", "Summary");
+        var catalog = !data.Insight.Catalog.IsEmpty;
+        var table = catalog
+            ? new ReportTable("ECU", "DTC", "Protocol", "First seen [s]", "Last seen [s]", "Steps", "Clears", "Reappeared", "Last status", "Summary", "Catalog description")
+            : new ReportTable("ECU", "DTC", "Protocol", "First seen [s]", "Last seen [s]", "Steps", "Clears", "Reappeared", "Last status", "Summary");
         foreach (var s in stories)
-            table.Add(s.Ecu, s.CodeText, s.Protocol, T(s.FirstSeenNanoseconds), T(s.LastSeenNanoseconds), s.Steps.Count, s.ClearCount, s.ReappearCount,
-                s.LastStatus is { } b ? "0x" + b.ToString("X2", Inv) : "", s.Summary);
+        {
+            var status = s.LastStatus is { } b ? "0x" + b.ToString("X2", Inv) : "";
+            if (catalog)
+                table.Add(s.Ecu, s.CodeText, s.Protocol, T(s.FirstSeenNanoseconds), T(s.LastSeenNanoseconds), s.Steps.Count, s.ClearCount, s.ReappearCount,
+                    status, s.Summary, s.Protocol == DtcProtocol.Uds ? data.Insight.Catalog.DtcText(s.Code) : "");
+            else
+                table.Add(s.Ecu, s.CodeText, s.Protocol, T(s.FirstSeenNanoseconds), T(s.LastSeenNanoseconds), s.Steps.Count, s.ClearCount, s.ReappearCount,
+                    status, s.Summary);
+        }
         return table;
     }
 
     internal static ReportTable ConformanceTable(DiagnosticReportData data)
     {
-        var table = new ReportTable("Source", "Rule", "Title", "Severity", "ECU", "Time [s]", "Count", "Frames", "Message");
+        var catalog = !data.Insight.Catalog.IsEmpty;
+        var table = catalog
+            ? new ReportTable("Source", "Rule", "Title", "Severity", "ECU", "Time [s]", "Count", "Frames", "Message", "Catalog reading")
+            : new ReportTable("Source", "Rule", "Title", "Severity", "ECU", "Time [s]", "Count", "Frames", "Message");
         foreach (var c in data.Insight.StructuralConformance.Concat(data.SpecFindings)
                      .OrderBy(c => c.Source).ThenBy(c => c.RuleId, StringComparer.Ordinal).ThenBy(c => c.TimestampNanoseconds).ThenBy(c => c.Ecu, StringComparer.Ordinal))
-            table.Add(c.SourceText, c.RuleId, c.RuleTitle, c.SeverityText, c.Ecu, c.TimeText, c.Count, c.FirstFramesText, c.Message);
+        {
+            if (catalog)
+                table.Add(c.SourceText, c.RuleId, c.RuleTitle, c.SeverityText, c.Ecu, c.TimeText, c.Count, c.FirstFramesText, c.Message, c.CatalogText);
+            else
+                table.Add(c.SourceText, c.RuleId, c.RuleTitle, c.SeverityText, c.Ecu, c.TimeText, c.Count, c.FirstFramesText, c.Message);
+        }
         return table;
     }
 
@@ -181,7 +218,8 @@ public static partial class CliCommands
         var table = new ReportTable("ECU", "DID", "Name", "Value", "Reads", "Changed");
         foreach (var ecu in data.Insight.Identities.OrderBy(e => e.Channel).ThenBy(e => e.ResponseIdentifier).ThenBy(e => e.IsExtended))
             foreach (var entry in ecu.Entries.Values.OrderBy(e => e.Did))
-                table.Add(ecu.Label, "0x" + entry.Did.ToString("X4", Inv), entry.Name,
+                table.Add(ecu.Label, "0x" + entry.Did.ToString("X4", Inv),
+                    data.Insight.Catalog.DidText(entry.Did) is { Length: > 0 } catalogName ? catalogName : entry.Name,
                     string.Join("; ", entry.Values.Select(v => r.RedactIdentifier(v.Did, v.Name, v.Text ?? "", v.IsSensitive))), entry.ReadCount, entry.Changed ? "yes" : "no");
         return table;
     }

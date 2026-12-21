@@ -36,6 +36,9 @@ public sealed record FaultMemoryTableRow(
     string DefinitionSourceFile = "")
 {
     public string Description { get; init; } = string.Empty;
+    /// <summary>DTC text of the single catalog definition of this code with its "[source: CDD|ODX|DTC table]" tag. It is
+    /// an unattributed reading when <see cref="DefinitionEcuMatched"/> is false (the trace does not name the ECU).</summary>
+    public string CatalogText { get; init; } = string.Empty;
     public bool DefinitionEcuMatched { get; init; }
     public IReadOnlyList<string> DefinitionSourceFiles { get; init; } = [];
     public string DefinitionSourceSheet { get; init; } = string.Empty;
@@ -100,6 +103,8 @@ public static class FaultMemoryTable
         this FaultMemoryTableRow row, FaultMemoryEntry entry, IReadOnlyList<DidCatalog>? catalogs)
     {
         if (catalogs is null) return row;
+        if (catalogs.Count > 0 && new CatalogUdsInterpreter(catalogs).DtcText(entry.Code, entry.DefinitionEcuMatched ? entry.Ecu : null) is { IsCatalog: true } text)
+            row = row with { CatalogText = text.Tagged };
         var definitions = catalogs
             .Where(c => string.IsNullOrEmpty(entry.Ecu) || string.Equals(c.Ecu, entry.Ecu, StringComparison.OrdinalIgnoreCase))
             .SelectMany(c => c.DtcDefinitions).Where(d => d.Code == entry.Code).ToArray();
@@ -125,7 +130,7 @@ public static class FaultMemoryTable
     {
         var sb = new StringBuilder("ECU,DTC,Name,Status,Status text");
         foreach (var name in DtcStatusBits.Names) sb.Append(',').Append(name);
-        sb.Append(",First seen (s),Last seen (s),Occurrences,Cleared,Snapshot,Extended data,Source frames,Original logger,CAN bus,CDD/ODX definition,DTC description,ECU definition verified,All definition files,Excel worksheet,OEM DTC-table reference fields,Competing DTC definitions (reference only),Declared severity,Status bits outside declared availability mask,Declared record layouts\r\n");
+        sb.Append(",First seen (s),Last seen (s),Occurrences,Cleared,Snapshot,Extended data,Source frames,Original logger,CAN bus,CDD/ODX definition,DTC description,ECU definition verified,All definition files,Excel worksheet,OEM DTC-table reference fields,Competing DTC definitions (reference only),Declared severity,Status bits outside declared availability mask,Declared record layouts,Catalog DTC text\r\n");
         foreach (var row in rows)
         {
             var cells = new List<string>
@@ -154,6 +159,7 @@ public static class FaultMemoryTable
             cells.Add(row.DefinitionSeverity);
             cells.Add(string.Join("; ", row.UnsupportedStatusBits));
             cells.Add(row.DefinitionRecordLayouts);
+            cells.Add(row.CatalogText);
             sb.Append(string.Join(',', cells.Select(Csv))).Append("\r\n");
         }
         return sb.ToString();

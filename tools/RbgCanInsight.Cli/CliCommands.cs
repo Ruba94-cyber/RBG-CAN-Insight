@@ -45,7 +45,7 @@ public static partial class CliCommands
           export-odx <cdd|odx|pdx> <out.odx> [--ecu <name>]   write the catalog as ODX 2.2 and structurally validate it; exit 1 on problems
           import-vector <in> [--out project.rbgproj] [--report summary.json]   non-destructively import Vector snapshot/XVP/sysvar/CFG folder metadata
           report timing <trace> <out.csv> [--p2-ms <n>] [--p2star-ms <n>] [--s3-ms <n>] [--nbs-ms <n>] [--ncr-ms <n>]   UDS/ISO-TP timing findings (P2, P2*, NRC 0x78, S3, N_Bs, N_Cr, STmin); exit 1 on errors
-          report faults <trace> <out.csv>             per-ECU fault memory table with status bits and decoded snapshot / extended data
+          report faults <trace> <out.csv> [--catalog <cdd|odx>]...  per-ECU fault memory table with status bits and decoded snapshot / extended data (DTC text and layouts from the catalogs)
           report html|pdf <trace> <out> [--dbc a.dbc ...] [--catalog c.odx ...] [--project p.rbgproj] [--redact] [--stamp <text>] [--max-rows <n>] [--title <text>]
                                                      self-contained diagnostic report (summary, ECU identity, conversations, DTC stories, events, conformance, transfers, security, annotations); --redact masks VIN, serial numbers, paths and authors; no timestamp unless --stamp is given, so repeated runs are byte-identical
           conversations|events|dtc-story|conformance|identity <trace> <out|-> [--dbc a.dbc ...] [--catalog c.odx ...] [--project p.rbgproj] [--assert "<expr>" ...]

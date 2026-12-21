@@ -171,11 +171,12 @@ public static partial class CliCommands
 
     private static async Task<int> FaultsReportAsync(string[] rest, TextWriter o, CancellationToken ct)
     {
-        var (pos, _) = Parse(rest, 2, 2, []);
+        var (pos, opts) = Parse(rest, 2, 2, ["--catalog"], multi: ["--catalog"]);
+        var catalogs = (opts.TryGetValue("--catalog", out var catalogPaths) ? catalogPaths.SelectMany(LoadCatalogs).ToArray() : []);
         var frames = await LoadAsync(pos[0], ct);
-        var transactions = UdsTransactionAnalyzer.Analyze(frames, [], null, ct);
-        var insight = DiagnosticInsightAnalyzer.Analyze(transactions, []);
-        var rows = FaultMemoryTable.Build(insight.Faults);
+        var transactions = UdsTransactionAnalyzer.Analyze(frames, catalogs, null, ct);
+        var insight = DiagnosticInsightAnalyzer.Analyze(transactions, catalogs);
+        var rows = FaultMemoryTable.Build(insight.Faults, catalogs);
         await File.WriteAllTextAsync(pos[1], FaultMemoryTable.ToCsv(rows), new UTF8Encoding(true), ct);
         await o.WriteLineAsync($"faults: {rows.Count} DTC(s) on {rows.Select(r => r.Ecu).Distinct().Count()} ECU(s) from {frames.Count} frames written to {Path.GetFileName(pos[1])}.");
         return 0;
