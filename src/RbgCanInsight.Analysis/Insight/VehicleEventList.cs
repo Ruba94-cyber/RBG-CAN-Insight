@@ -68,6 +68,10 @@ public sealed class VehicleEventList
         VehicleEventCategory.DiagnosticState => "ECU state",
         VehicleEventCategory.Transfer => "Flash transfer",
         VehicleEventCategory.Conformance => "Conformance",
+        VehicleEventCategory.Timing => "Timing",
+        VehicleEventCategory.Gateway => "Gateway",
+        VehicleEventCategory.E2E => "E2E",
+        VehicleEventCategory.Plausibility => "Plausibility",
         _ => category.ToString()
     };
 

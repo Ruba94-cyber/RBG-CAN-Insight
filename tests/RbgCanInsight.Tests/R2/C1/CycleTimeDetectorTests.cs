@@ -54,7 +54,7 @@ public sealed class CycleTimeDetectorTests
         var frames = new TraceBuilder().At(0).Periodic(0x100, Payload, 5, 10).Advance(15).Periodic(0x100, Payload, 5, 10).ToFrames();
         var e = Assert.Single(Run(Detector, frames, Dbc(10)));
         Assert.Equal(CycleTimeDetector.LateKind, e.KindId);
-        Assert.Equal(VehicleEventCategory.BusState, e.Category);
+        Assert.Equal(VehicleEventCategory.Timing, e.Category);
         Assert.Equal(VehicleEventSeverity.Warning, e.Severity);
         Assert.Equal(VehicleEventConfidence.Observed, e.Confidence);
         Assert.Equal(5, e.PrimaryFrameIndex);

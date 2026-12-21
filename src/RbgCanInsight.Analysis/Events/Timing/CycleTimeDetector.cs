@@ -107,7 +107,7 @@ public sealed class CycleTimeDetector : IVehicleEventDetector
             state.Timeouts++;
             state.LongestOutage = Math.Max(state.LongestOutage, silence);
             Emit(state, events, new VehicleEvent(state.PreviousTime + state.TimeoutNs, TimeoutKind,
-                VehicleEventCategory.BusState, VehicleEventSeverity.Error,
+                VehicleEventCategory.Timing, VehicleEventSeverity.Error,
                 $"Message {Label(key, state)} timed out: no frame for {Ms(silence)} until the end of the channel's data " +
                 $"(timeout {Ms(state.TimeoutNs)}, cycle {Ms(state.CycleNs)}{LearnedNote(state)}); it never reappeared in this trace",
                 [state.PreviousIndex], Source(key), Confidence(state)), settings);
@@ -190,11 +190,11 @@ public sealed class CycleTimeDetector : IVehicleEventDetector
             s.Timeouts++;
             s.LongestOutage = Math.Max(s.LongestOutage, interval);
             s.EarlyRun = 0; s.EarlyReported = false;
-            Emit(s, events, new VehicleEvent(time - interval + s.TimeoutNs, TimeoutKind, VehicleEventCategory.BusState,
+            Emit(s, events, new VehicleEvent(time - interval + s.TimeoutNs, TimeoutKind, VehicleEventCategory.Timing,
                 VehicleEventSeverity.Error,
                 $"Message {Label(key, s)} timed out: no frame for {Ms(s.TimeoutNs)} (cycle {Ms(s.CycleNs)}{LearnedNote(s)})",
                 [prevIndex], Source(key), Confidence(s)), settings);
-            Emit(s, events, new VehicleEvent(time, ReappearKind, VehicleEventCategory.BusState, VehicleEventSeverity.Info,
+            Emit(s, events, new VehicleEvent(time, ReappearKind, VehicleEventCategory.Timing, VehicleEventSeverity.Info,
                 $"Message {Label(key, s)} reappeared after {Ms(interval)} without a frame (cycle {Ms(s.CycleNs)}{LearnedNote(s)})",
                 [index, prevIndex], Source(key), Confidence(s)), settings);
             return;
@@ -206,7 +206,7 @@ public sealed class CycleTimeDetector : IVehicleEventDetector
         {
             s.Late++;
             s.EarlyRun = 0; s.EarlyReported = false;
-            Emit(s, events, new VehicleEvent(time, LateKind, VehicleEventCategory.BusState, VehicleEventSeverity.Warning,
+            Emit(s, events, new VehicleEvent(time, LateKind, VehicleEventCategory.Timing, VehicleEventSeverity.Warning,
                 $"Message {Label(key, s)} late: {Ms(interval)} since the previous frame, cycle {Ms(s.CycleNs)}{LearnedNote(s)} " +
                 $"({interval / (double)s.CycleNs:F2} x cycle)",
                 [index, prevIndex], Source(key), Confidence(s)), settings);
@@ -219,7 +219,7 @@ public sealed class CycleTimeDetector : IVehicleEventDetector
             {
                 s.EarlyReported = true;
                 s.EarlyBursts++;
-                Emit(s, events, new VehicleEvent(time, EarlyKind, VehicleEventCategory.BusState, VehicleEventSeverity.Info,
+                Emit(s, events, new VehicleEvent(time, EarlyKind, VehicleEventCategory.Timing, VehicleEventSeverity.Info,
                     $"Message {Label(key, s)} sent early: {s.EarlyRun} consecutive intervals shorter than {Ms((long)early)} " +
                     $"(cycle {Ms(s.CycleNs)}{LearnedNote(s)}); may be legitimate event-triggered traffic",
                     [index, s.EarlyRunStart], Source(key), Confidence(s)), settings);

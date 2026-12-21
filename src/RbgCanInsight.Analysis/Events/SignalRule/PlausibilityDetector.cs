@@ -133,7 +133,7 @@ public sealed partial class PlausibilityDetector : IVehicleEventDetector
             cancellationToken.ThrowIfCancellationRequested();
             FlushRange(s, settings, Add);
             if (settings.CheckStaticCounters && s.Included && s.IsCounter && s.Frames >= settings.StaticCounterMinFrames && !s.EverChanged)
-                Add(s, new VehicleEvent(s.PreviousTime, StaticCounterKind, VehicleEventCategory.SignalRule, VehicleEventSeverity.Warning,
+                Add(s, new VehicleEvent(s.PreviousTime, StaticCounterKind, VehicleEventCategory.Plausibility, VehicleEventSeverity.Warning,
                     $"Counter-like signal {s.Message}.{s.Signal.Name} never changed in {s.Frames} frames (always {Num(s.Previous)}); the counter may be stuck or not running",
                     [s.PreviousFrame], s.Source));
         }
@@ -160,7 +160,7 @@ public sealed partial class PlausibilityDetector : IVehicleEventDetector
         {
             var raw = (long)Math.Round(v.RawValue);
             if (!table.ContainsKey(raw) && (s.TableMisses ??= []).Add(raw))
-                add(s, new VehicleEvent(t, NotInTableKind, VehicleEventCategory.SignalRule, VehicleEventSeverity.Info,
+                add(s, new VehicleEvent(t, NotInTableKind, VehicleEventCategory.Plausibility, VehicleEventSeverity.Info,
                     string.Create(CultureInfo.InvariantCulture,
                         $"{s.Message}.{s.Signal.Name} has raw value {raw}, which is not in its DBC value table"),
                     [index], s.Source));
@@ -190,7 +190,7 @@ public sealed partial class PlausibilityDetector : IVehicleEventDetector
                 if (sibling >= settings.StuckMinSiblingChanges)
                 {
                     s.StuckReported = true;
-                    add(s, new VehicleEvent(t, StuckKind, VehicleEventCategory.SignalRule, VehicleEventSeverity.Warning,
+                    add(s, new VehicleEvent(t, StuckKind, VehicleEventCategory.Plausibility, VehicleEventSeverity.Warning,
                         string.Create(CultureInfo.InvariantCulture,
                             $"{s.Message}.{s.Signal.Name} frozen at {Num(value)} for {(t - s.LastChangeTime) / 1e9:0.#} s while other signals of the message changed {sibling} times"),
                         index == s.LastChangeFrame ? [index] : [index, s.LastChangeFrame], s.Source));
@@ -236,7 +236,7 @@ public sealed partial class PlausibilityDetector : IVehicleEventDetector
     {
         if (!s.OutActive) return;
         s.OutActive = false;
-        add(s, new VehicleEvent(s.OutStartTime, OutOfRangeKind, VehicleEventCategory.SignalRule, VehicleEventSeverity.Warning,
+        add(s, new VehicleEvent(s.OutStartTime, OutOfRangeKind, VehicleEventCategory.Plausibility, VehicleEventSeverity.Warning,
             string.Create(CultureInfo.InvariantCulture,
                 $"{s.Message}.{s.Signal.Name} outside the DBC range [{Num(s.Signal.Minimum)}, {Num(s.Signal.Maximum)}] {s.Signal.Unit}: {s.OutCount} sample(s), furthest {Num(s.OutWorst)}"),
             s.OutLastFrame == s.OutStartFrame ? [s.OutStartFrame] : [s.OutStartFrame, s.OutLastFrame], s.Source));
@@ -256,10 +256,10 @@ public sealed partial class PlausibilityDetector : IVehicleEventDetector
         var previous = s.J1939;
         s.J1939 = state;
         if (state == J1939State.Error && previous != J1939State.Error)
-            add(s, new VehicleEvent(t, J1939ErrorKind, VehicleEventCategory.SignalRule, VehicleEventSeverity.Warning,
+            add(s, new VehicleEvent(t, J1939ErrorKind, VehicleEventCategory.Plausibility, VehicleEventSeverity.Warning,
                 $"{s.Message}.{s.Signal.Name} reports the J1939 error indicator (raw 0x{(uint)v.RawValue:X})", [index], s.Source));
         else if (state == J1939State.NotAvailable && previous == J1939State.Valid)
-            add(s, new VehicleEvent(t, J1939NotAvailableKind, VehicleEventCategory.SignalRule, VehicleEventSeverity.Info,
+            add(s, new VehicleEvent(t, J1939NotAvailableKind, VehicleEventCategory.Plausibility, VehicleEventSeverity.Info,
                 $"{s.Message}.{s.Signal.Name} became not available (J1939 raw 0x{(uint)v.RawValue:X}) after valid values", [index], s.Source));
     }
 
@@ -282,7 +282,7 @@ public sealed partial class PlausibilityDetector : IVehicleEventDetector
         else if (!s.Signal.IsSigned && v.RawValue == maxRaw && s.PreviousRaw != maxRaw && s.Signal.BitLength > 1) target = "all ones";
         if (target is null) return false;
         if (Math.Abs(v.PhysicalValue - s.Previous) < settings.DropoutMinFraction * range) return false;
-        return add(s, new VehicleEvent(t, DropoutKind, VehicleEventCategory.SignalRule, VehicleEventSeverity.Warning,
+        return add(s, new VehicleEvent(t, DropoutKind, VehicleEventCategory.Plausibility, VehicleEventSeverity.Warning,
             $"{s.Message}.{s.Signal.Name} dropped from {Num(s.Previous)} to {target} ({Num(v.PhysicalValue)}) in one step",
             [index, s.PreviousFrame], s.Source));
     }
@@ -299,7 +299,7 @@ public sealed partial class PlausibilityDetector : IVehicleEventDetector
                  rate > s.RateMedian + settings.RateMadFactor * s.RateScale && rate >= 5 * s.RateMedian && step >= settings.RateMinStepFraction * RangeOf(s))
         {
             s.Refractory = 3;
-            add(s, new VehicleEvent(t, RateKind, VehicleEventCategory.SignalRule, VehicleEventSeverity.Warning,
+            add(s, new VehicleEvent(t, RateKind, VehicleEventCategory.Plausibility, VehicleEventSeverity.Warning,
                 string.Create(CultureInfo.InvariantCulture,
                     $"{s.Message}.{s.Signal.Name} jumped from {Num(s.Previous)} to {Num(value)} {s.Signal.Unit} in {dtNs / 1e6:0.###} ms, far above its usual rate of change"),
                 [index, s.PreviousFrame], s.Source));

@@ -27,7 +27,16 @@ public enum VehicleEventCategory
     /// <summary>Download / flash sequence steps (request download, transfer data, exit, routines).</summary>
     Transfer,
     /// <summary>Protocol or specification conformance findings.</summary>
-    Conformance
+    Conformance,
+    // Members below were added in roadmap 3 (R3-19). Append only: persisted values and the order of the filters stay stable.
+    /// <summary>Cycle-time deviations, message timeouts and message loss (late, early, timed out, reappeared).</summary>
+    Timing,
+    /// <summary>Gateway routing: latency, loss, payload mismatch and duplicates between two buses.</summary>
+    Gateway,
+    /// <summary>E2E protection failures: CRC, counter, data ID and E2E timeout.</summary>
+    E2E,
+    /// <summary>Signal plausibility: stuck, frozen, out of range, implausible rate of change, J1939 error/not-available.</summary>
+    Plausibility
 }
 
 public enum VehicleEventSeverity

@@ -53,7 +53,7 @@ public sealed class GatewayEventDetector : IVehicleEventDetector
 
             foreach (var m in result.Matches.Where(m => m.LatencyNanoseconds > limit))
                 Add(new VehicleEvent(frames[m.DestinationFrameIndex].TimestampNanoseconds, LatencyKind,
-                    VehicleEventCategory.BusState, VehicleEventSeverity.Warning,
+                    VehicleEventCategory.Gateway, VehicleEventSeverity.Warning,
                     string.Create(CultureInfo.InvariantCulture,
                         $"Gateway latency {m.LatencyNanoseconds / 1e6:0.###} ms exceeds {settings.MaxLatencyMilliseconds:0.###} ms on {label}"),
                     [m.DestinationFrameIndex, m.SourceFrameIndex], source, confidence));
@@ -66,7 +66,7 @@ public sealed class GatewayEventDetector : IVehicleEventDetector
                 var j = i;
                 while (j + 1 < lost.Count && !SourceBetween(frames, matchedSources, lost[j].SourceFrameIndex, lost[j + 1].SourceFrameIndex, route)) j++;
                 var count = j - i + 1;
-                Add(new VehicleEvent(lost[i].TimestampNanoseconds, LostKind, VehicleEventCategory.BusState, VehicleEventSeverity.Error,
+                Add(new VehicleEvent(lost[i].TimestampNanoseconds, LostKind, VehicleEventCategory.Gateway, VehicleEventSeverity.Error,
                     $"Gateway lost {(count == 1 ? "a frame" : count + " consecutive frames")} on {label}: no matching frame on the destination within {settings.MatchWindowMilliseconds:0.###} ms",
                     lost[i].SourceFrameIndex == lost[j].SourceFrameIndex
                         ? [lost[i].SourceFrameIndex] : [lost[i].SourceFrameIndex, lost[j].SourceFrameIndex], source, confidence));
@@ -74,10 +74,10 @@ public sealed class GatewayEventDetector : IVehicleEventDetector
             }
 
             foreach (var f in result.Findings.Where(f => f.Kind == GatewayFindingKind.PayloadMismatch))
-                Add(new VehicleEvent(f.TimestampNanoseconds, MismatchKind, VehicleEventCategory.BusState, VehicleEventSeverity.Warning,
+                Add(new VehicleEvent(f.TimestampNanoseconds, MismatchKind, VehicleEventCategory.Gateway, VehicleEventSeverity.Warning,
                     $"Gateway changed the payload (or its length) on {label}", [f.DestinationFrameIndex, f.SourceFrameIndex], source, confidence));
             foreach (var f in result.Findings.Where(f => f.Kind == GatewayFindingKind.Duplicate))
-                Add(new VehicleEvent(f.TimestampNanoseconds, DuplicateKind, VehicleEventCategory.BusState, VehicleEventSeverity.Info,
+                Add(new VehicleEvent(f.TimestampNanoseconds, DuplicateKind, VehicleEventCategory.Gateway, VehicleEventSeverity.Info,
                     $"Gateway forwarded a frame twice on {label}", [f.DestinationFrameIndex, f.SourceFrameIndex], source, confidence));
         }
         return events;

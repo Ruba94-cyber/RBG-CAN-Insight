@@ -192,7 +192,7 @@ public sealed partial class E2eEventDetector : IVehicleEventDetector
             var r = results[k];
             if (r.TimeoutBefore)
                 Add(new VehicleEvent(frames[original[r.FrameIndex]].TimestampNanoseconds, TimeoutKind,
-                    VehicleEventCategory.Conformance, VehicleEventSeverity.Error,
+                    VehicleEventCategory.E2E, VehicleEventSeverity.Error,
                     string.Create(CultureInfo.InvariantCulture,
                         $"E2E timeout on {label} ({config.Profile}): {(r.GapSeconds ?? 0) * 1000:0.###} ms since the previous frame, limit {config.CycleTimeSeconds!.Value * config.TimeoutFactor * 1000:0.###} ms"),
                     [original[r.FrameIndex]], Source(config)));
@@ -210,7 +210,7 @@ public sealed partial class E2eEventDetector : IVehicleEventDetector
             var last = original[results[end].FrameIndex];
             var previous = k > 0 ? results[k - 1] : null;
             var (kind, severity, text) = Describe(config, r, previous, count);
-            Add(new VehicleEvent(frames[first].TimestampNanoseconds, kind, VehicleEventCategory.Conformance, severity,
+            Add(new VehicleEvent(frames[first].TimestampNanoseconds, kind, VehicleEventCategory.E2E, severity,
                 $"E2E {text} on {label} ({config.Profile})" + (count > 1 ? $"; {count} consecutive frames" : ""),
                 first == last ? [first] : [first, last], Source(config)));
             k = end + 1;

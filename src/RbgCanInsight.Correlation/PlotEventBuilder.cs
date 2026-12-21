@@ -81,6 +81,10 @@ public static class PlotEventBuilder
         VehicleEventCategory.DiagnosticState => PlotEventKind.DiagnosticState,
         VehicleEventCategory.Transfer => PlotEventKind.Transfer,
         VehicleEventCategory.Conformance => PlotEventKind.Conformance,
+        VehicleEventCategory.Timing => PlotEventKind.Timing,
+        VehicleEventCategory.Gateway => PlotEventKind.Gateway,
+        VehicleEventCategory.E2E => PlotEventKind.E2E,
+        VehicleEventCategory.Plausibility => PlotEventKind.Plausibility,
         _ => throw new ArgumentOutOfRangeException(nameof(category), category, "Category has no strip kind.")
     };
 

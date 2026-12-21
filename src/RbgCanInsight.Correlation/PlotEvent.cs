@@ -18,7 +18,16 @@ public enum PlotEventKind
     SignalRule,
     DiagnosticState,
     Transfer,
-    Conformance
+    Conformance,
+    // Added in roadmap 3 (R3-19); append only.
+    /// <summary>Cycle-time deviation, timeout or message loss.</summary>
+    Timing,
+    /// <summary>Gateway routing latency, loss, mismatch or duplicate.</summary>
+    Gateway,
+    /// <summary>E2E protection failure.</summary>
+    E2E,
+    /// <summary>Signal plausibility finding.</summary>
+    Plausibility
 }
 
 /// <summary>One mark on the event strip. <see cref="FrameIndex"/> is the trace frame to open when the
@@ -47,6 +56,10 @@ public static class PlotEventStyle
         PlotEventKind.DiagnosticState => "\u25A3",
         PlotEventKind.Transfer => "\u21E9",
         PlotEventKind.Conformance => "\u2260",
+        PlotEventKind.Timing => "\u23F1",
+        PlotEventKind.Gateway => "\u21C6",
+        PlotEventKind.E2E => "\u2713",
+        PlotEventKind.Plausibility => "\u223F",
         _ => "?"
     };
 
@@ -66,6 +79,10 @@ public static class PlotEventStyle
         PlotEventKind.DiagnosticState => "ECU state",
         PlotEventKind.Transfer => "Download / flash step",
         PlotEventKind.Conformance => "Conformance finding",
+        PlotEventKind.Timing => "Timing (cycle, timeout, loss)",
+        PlotEventKind.Gateway => "Gateway routing",
+        PlotEventKind.E2E => "E2E protection",
+        PlotEventKind.Plausibility => "Signal plausibility",
         _ => kind.ToString()
     };
 
@@ -86,6 +103,10 @@ public static class PlotEventStyle
         PlotEventKind.DiagnosticState => "1B7C83",
         PlotEventKind.Transfer => "6639BA",
         PlotEventKind.Conformance => "953800",
+        PlotEventKind.Timing => "C4510B",
+        PlotEventKind.Gateway => "0A7F8F",
+        PlotEventKind.E2E => "8E1B5B",
+        PlotEventKind.Plausibility => "A8419B",
         _ => "6E7781"
     };
 
@@ -98,6 +119,10 @@ public static class PlotEventStyle
         PlotEventKind.Dtc => 4,
         PlotEventKind.SignalRule => 4,
         PlotEventKind.Conformance => 4,
+        PlotEventKind.E2E => 4,
+        PlotEventKind.Timing => 4,
+        PlotEventKind.Gateway => 3,
+        PlotEventKind.Plausibility => 3,
         PlotEventKind.NetworkManagement => 3,
         PlotEventKind.PowerState => 3,
         PlotEventKind.DiagnosticState => 3,
