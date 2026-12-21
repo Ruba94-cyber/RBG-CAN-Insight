@@ -31,7 +31,7 @@ public sealed record AiDiagnosticsInput(
         if (frames.Count == 0) return new AiDiagnosticsInput([], [], [], [], catalogs);
         var services = seed?.Services ?? VehicleEventServices.Empty;
         var transactions = UdsTransactionAnalyzer.Analyze(frames, catalogs, null, cancellationToken);
-        var conversations = DiagnosticConversationBuilder.Build(frames, transactions, null, cancellationToken);
+        var conversations = DiagnosticConversationBuilder.Build(frames, transactions, null, cancellationToken, null, catalogs);
         var events = VehicleEventPipeline.Default.Run(new VehicleEventContext(
             frames, conversations, null, VehicleEventContext.DefaultGapThresholdNanoseconds, services), cancellationToken);
         var observations = new List<DtcObservation>(DtcObservationSources.FromUds(transactions));

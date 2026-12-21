@@ -5580,7 +5580,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 var builtUdsInsight = DiagnosticInsightAnalyzer.Analyze(builtUdsTransactions, diagnosticCatalogs, frames,
                         sourceAt: physicalSourceAt);
                 builtConversations = frames.Count > 0
-                    ? DiagnosticConversationBuilder.Build(frames, builtUdsTransactions, physicalSourceAt, token)
+                    ? DiagnosticConversationBuilder.Build(frames, builtUdsTransactions, physicalSourceAt, token, null, diagnosticCatalogs)
                     : [];
                 if (frames.Count > 0)
                 {
@@ -5776,7 +5776,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 var insight = DiagnosticInsightAnalyzer.Analyze(transactions, catalogs, frames,
                     sourceAt: physicalSourceAt);
                 refreshedConversations = DiagnosticConversationBuilder.Build(
-                    frames, transactions, physicalSourceAt, token);
+                    frames, transactions, physicalSourceAt, token, null, catalogs);
                 refreshedInsight = DiagnosticInsightBuilder.Build(frames, refreshedConversations, transactions,
                     RbgCanInsight.Analysis.Events.VehicleEventServicesComposer.Compose(
                         refreshSettings, refreshDatabases, catalogs, refreshTimelines),

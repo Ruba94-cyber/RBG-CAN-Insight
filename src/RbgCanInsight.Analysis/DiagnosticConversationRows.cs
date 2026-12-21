@@ -22,6 +22,10 @@ public sealed record DiagnosticConversationRow(
     string SourceText,
     int FirstFrameIndex)
 {
+    /// <summary>Catalog-sourced interpretation with source tags (see <see cref="CatalogConversationAnnotator"/>).</summary>
+    public string CatalogText => Conversation.CatalogText;
+    /// <summary>"Possible ECU job: ..." text, empty when no loaded ODX job matches.</summary>
+    public string JobsText => DiagnosticConversationRows.JobsText(Conversation);
     public int Sequence => Conversation.Sequence;
     public long TimestampNanoseconds => Conversation.TimestampNanoseconds;
     public RecognitionProtocol Protocol => Conversation.Protocol;
@@ -71,6 +75,19 @@ public static class DiagnosticConversationRows
         RecognitionConfidence.Probable => "\u25D0 Probable",
         _ => "? Hypothetical"
     };
+
+    public static string JobsText(DiagnosticConversation c) => c.PossibleJobs.Count == 0
+        ? string.Empty
+        : "possible ECU job: " + string.Join(", ", c.PossibleJobs) + " (observed evidence only) [source: ODX]";
+
+    /// <summary>The "Catalog:" line of the detail strip: catalog-sourced names/values and possible jobs.</summary>
+    public static string CatalogLine(DiagnosticConversationRow row)
+    {
+        var parts = new List<string>();
+        if (row.CatalogText.Length > 0) parts.Add(row.CatalogText);
+        if (row.JobsText.Length > 0) parts.Add(row.JobsText);
+        return string.Join(" \u00B7 ", parts);
+    }
 
     public static string NrcText(DiagnosticConversation c)
     {
@@ -145,7 +162,7 @@ public static class DiagnosticConversationRows
             var needle = query.SearchText.Trim();
             string[] fields =
                 [row.ProtocolText, row.Ecu, row.Service, row.Subject, row.RequestText, row.ResponseText,
-                 row.OutcomeText, row.NrcText, row.SourceText];
+                 row.OutcomeText, row.NrcText, row.SourceText, row.CatalogText];
             if (!fields.Any(f => f.Contains(needle, StringComparison.OrdinalIgnoreCase))) return false;
         }
         return true;

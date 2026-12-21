@@ -30,7 +30,17 @@ public sealed record DiagnosticConversation(
     byte? NegativeResponseCode = null,
     string? NegativeResponseName = null,
     bool HasDtc = false,
-    int DtcCount = 0);
+    int DtcCount = 0)
+{
+    /// <summary>Catalog-sourced interpretation (names, decoded values, NRC meaning, session / security level) with
+    /// "[source: CDD|ODX|DTC table|ISO]" tags; empty until <see cref="CatalogConversationAnnotator"/> ran.</summary>
+    public string CatalogText { get; init; } = string.Empty;
+    /// <summary>Distinct source tags of <see cref="CatalogText"/>, for example "CDD, ISO".</summary>
+    public string CatalogSources { get; init; } = string.Empty;
+    /// <summary>ECU jobs of a loaded ODX whose declared service sequence equals this conversation's neighbourhood
+    /// (observed evidence only, not proof that a tester ran the job).</summary>
+    public IReadOnlyList<string> PossibleJobs { get; init; } = [];
+}
 
 public static class DiagnosticConversationBuilder
 {
@@ -41,7 +51,8 @@ public static class DiagnosticConversationBuilder
         IReadOnlyList<DiagnosticTransaction> udsTransactions,
         Func<int, int>? sourceAt = null,
         CancellationToken cancellationToken = default,
-        IReadOnlyList<ObdTransaction>? obdTransactions = null)
+        IReadOnlyList<ObdTransaction>? obdTransactions = null,
+        IReadOnlyList<RbgCanInsight.DiagData.DidCatalog>? catalogs = null)
     {
         ArgumentNullException.ThrowIfNull(frames);
         ArgumentNullException.ThrowIfNull(udsTransactions);
@@ -70,11 +81,13 @@ public static class DiagnosticConversationBuilder
 
         list.AddRange(BuildJ1939(frames, sourceAt, cancellationToken));
 
-        return list
+        var ordered = list
             .OrderBy(c => c.TimestampNanoseconds)
             .ThenBy(c => c.FrameIndices.Count > 0 ? c.FrameIndices[0] : int.MaxValue)
             .Select((c, i) => c with { Sequence = i + 1 })
             .ToArray();
+        // Loaded CDD/ODX files add catalog-sourced names, values, NRC meaning and possible ECU jobs.
+        return CatalogConversationAnnotator.Annotate(ordered, catalogs);
     }
 
     // ------------------------------------------------------------------ UDS

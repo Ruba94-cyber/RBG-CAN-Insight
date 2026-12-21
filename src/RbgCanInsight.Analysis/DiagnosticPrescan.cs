@@ -52,7 +52,7 @@ public sealed class DiagnosticPrescan
 
     public IReadOnlyList<DiagnosticConversation> Conversations(CancellationToken cancellationToken = default) =>
         Get(ref _conversations, "conversations", () => DiagnosticConversationBuilder.Build(
-            Frames, UdsTransactions(cancellationToken), null, cancellationToken, ObdTransactions(cancellationToken)), cancellationToken);
+            Frames, UdsTransactions(cancellationToken), null, cancellationToken, ObdTransactions(cancellationToken), Catalogs), cancellationToken);
 
     public IReadOnlyList<EcuIdentity> Identities(CancellationToken cancellationToken = default) =>
         Get(ref _identities, "identities", () => EcuIdentityBuilder.Build(IsoTpReassembler.Reassemble(Frames, cancellationToken)), cancellationToken);

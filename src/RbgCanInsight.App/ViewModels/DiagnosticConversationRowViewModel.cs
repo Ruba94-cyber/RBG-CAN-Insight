@@ -23,6 +23,7 @@ public sealed class DiagnosticConversationRowViewModel
     public string BadgeText => Row.BadgeText;
     public string ReasonText => Row.ReasonText;
     public string SourceText => Row.SourceText;
+    public string CatalogText => Row.CatalogText;
     public int FirstFrameIndex => Row.FirstFrameIndex;
     public bool IsProblem => Row.IsProblem;
 
@@ -39,6 +40,8 @@ public sealed class DiagnosticConversationRowViewModel
             parts.Add("Response: " + (string.IsNullOrWhiteSpace(Row.ResponseText) ? "none" : Row.ResponseText));
             if (Row.NrcText.Length > 0) parts.Add("Negative response code: " + Row.NrcText);
             if (Row.TimingText != "\u2014") parts.Add("Response time: " + Row.TimingText);
+            var catalog = DiagnosticConversationRows.CatalogLine(Row);
+            if (catalog.Length > 0) parts.Add("Catalog: " + catalog);
             parts.Add("Source: " + Row.SourceText);
             return string.Join("  \u00B7  ", parts);
         }
