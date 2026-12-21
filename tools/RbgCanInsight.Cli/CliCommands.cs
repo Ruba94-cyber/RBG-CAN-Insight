@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Reflection;
 using System.Text;
 using RbgCanInsight.Analysis.Analytics;
 using RbgCanInsight.Analysis.Buses;
@@ -79,6 +80,11 @@ public static partial class CliCommands
                 await stdout.WriteLineAsync(UsageText);
                 return 0;
             }
+            if (args[0] is "--version" or "-V" or "version")
+            {
+                await stdout.WriteLineAsync(VersionText());
+                return 0;
+            }
             var rest = args[1..];
             var code = 0;
             switch (args[0])
@@ -126,6 +132,16 @@ public static partial class CliCommands
             await stderr.WriteLineAsync("Error: " + ex.Message);
             return 1;
         }
+    }
+
+    /// <summary>The product version (without any build metadata after '+'), e.g. "rbgcan 5.4.0".</summary>
+    public static string VersionText()
+    {
+        var info = typeof(CliCommands).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+                   ?? typeof(CliCommands).Assembly.GetName().Version?.ToString(3)
+                   ?? "0.0.0";
+        var plus = info.IndexOf('+');
+        return "rbgcan " + (plus >= 0 ? info[..plus] : info);
     }
 
     // ---- commands ----
