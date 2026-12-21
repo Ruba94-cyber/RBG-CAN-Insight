@@ -246,6 +246,9 @@
           <Button Content="ECU state lanes" Style="{StaticResource ToolButton}" Margin="0,0,6,0"
                   Command="{Binding Insight.SelectFlashSubCommand}" CommandParameter="2"
                   AutomationProperties.Name="ECU state lanes" AutomationProperties.AutomationId="flash.sub.state" />
+          <Button Content="Authentication / ROE" Style="{StaticResource ToolButton}" Margin="0,0,6,0"
+                  Command="{Binding Insight.SelectFlashSubCommand}" CommandParameter="3"
+                  AutomationProperties.Name="Authentication and ResponseOnEvent" AutomationProperties.AutomationId="flash.sub.auth" />
         </WrapPanel>
 
         <Grid Grid.Row="1" Visibility="{Binding Insight.FlashSubIndex, Converter={StaticResource SectionVisibility}, ConverterParameter=0}">
@@ -276,7 +279,8 @@
               <DataGridTextColumn Header="Bytes" Binding="{Binding BytesText}" Width="90" MinWidth="70" />
               <DataGridTextColumn Header="Duration" Binding="{Binding DurationText}" Width="90" MinWidth="70" />
               <DataGridTextColumn Header="Throughput" Binding="{Binding ThroughputText}" Width="100" MinWidth="80" />
-              <DataGridTextColumn Header="Outcome" Binding="{Binding OutcomeText}" Width="*" MinWidth="90" />
+              <DataGridTextColumn Header="Outcome" Binding="{Binding OutcomeText}" Width="120" MinWidth="90" />
+              <DataGridTextColumn Header="File (0x38)" Binding="{Binding FileText}" Width="*" MinWidth="120" />
             </DataGrid.Columns>
           </DataGrid>
           <TextBlock Grid.Row="1" Style="{StaticResource InsightEmptyText}" AutomationProperties.AutomationId="flash.empty"
@@ -297,6 +301,59 @@
               <DataGridTextColumn Header="ECU" Binding="{Binding Ecu}" Width="120" MinWidth="80" />
               <DataGridTextColumn Header="Time [s]" Binding="{Binding TimeText}" Width="95" MinWidth="90" FontFamily="Consolas" />
               <DataGridTextColumn Header="Finding" Binding="{Binding Message}" Width="*" MinWidth="200" />
+            </DataGrid.Columns>
+          </DataGrid>
+        </Grid>
+
+        <Grid Grid.Row="1" Visibility="{Binding Insight.FlashSubIndex, Converter={StaticResource SectionVisibility}, ConverterParameter=3}">
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="100" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="100" />
+          </Grid.RowDefinitions>
+          <TextBlock Text="{Binding Insight.AuthSummaryText}" Style="{StaticResource MutedText}" Margin="0,0,0,6"
+                     AutomationProperties.AutomationId="auth.summary" />
+          <DataGrid Grid.Row="1" AutomationProperties.AutomationId="auth.grid" AutomationProperties.Name="Authentication exchanges"
+                    ItemsSource="{Binding Insight.AuthenticationRows}" RowStyle="{StaticResource InsightProblemRow}"
+                    AutoGenerateColumns="False" IsReadOnly="True" CanUserSortColumns="True" SelectionMode="Single" FontSize="12.5" RowHeight="28">
+            <DataGrid.Columns>
+              <DataGridTextColumn Header="Time [s]" Binding="{Binding TimeText}" Width="95" MinWidth="90" FontFamily="Consolas" />
+              <DataGridTextColumn Header="ECU" Binding="{Binding Ecu}" Width="120" MinWidth="80" />
+              <DataGridTextColumn Header="Sub-function" Binding="{Binding SubFunctionText}" Width="220" MinWidth="120" />
+              <DataGridTextColumn Header="Outcome" Binding="{Binding OutcomeText}" Width="220" MinWidth="100" />
+              <DataGridTextColumn Header="State after" Binding="{Binding StateText}" Width="200" MinWidth="100" />
+              <DataGridTextColumn Header="Failures in a row" Binding="{Binding Failures}" Width="*" MinWidth="90" />
+            </DataGrid.Columns>
+          </DataGrid>
+          <TextBlock Grid.Row="1" Style="{StaticResource InsightEmptyText}" AutomationProperties.AutomationId="auth.empty"
+                     Text="No Authentication (0x29) exchange was found in this trace."
+                     Visibility="{Binding Insight.HasNoAuthentication, Converter={StaticResource VisibleWhenTrue}}" />
+          <DataGrid Grid.Row="2" Margin="0,8,0,0" AutomationProperties.AutomationId="auth.findingsGrid" AutomationProperties.Name="Authentication findings"
+                    ItemsSource="{Binding Insight.AuthenticationFindings}" RowStyle="{StaticResource InsightErrorRow}"
+                    AutoGenerateColumns="False" IsReadOnly="True" CanUserSortColumns="True" SelectionMode="Single" FontSize="12" RowHeight="26">
+            <DataGrid.Columns>
+              <DataGridTextColumn Header="Rule" Binding="{Binding RuleId}" Width="75" MinWidth="65" />
+              <DataGridTextColumn Header="Severity" Binding="{Binding SeverityText}" Width="75" MinWidth="65" />
+              <DataGridTextColumn Header="ECU" Binding="{Binding Ecu}" Width="120" MinWidth="80" />
+              <DataGridTextColumn Header="Time [s]" Binding="{Binding TimeText}" Width="95" MinWidth="90" FontFamily="Consolas" />
+              <DataGridTextColumn Header="Finding" Binding="{Binding Message}" Width="*" MinWidth="200" />
+            </DataGrid.Columns>
+          </DataGrid>
+          <TextBlock Grid.Row="3" Text="{Binding Insight.RoeSummaryText}" Style="{StaticResource MutedText}" Margin="0,8,0,6"
+                     AutomationProperties.AutomationId="roe.summary" />
+          <DataGrid Grid.Row="4" AutomationProperties.AutomationId="roe.grid" AutomationProperties.Name="ResponseOnEvent setups"
+                    ItemsSource="{Binding Insight.RoeSetups}"
+                    AutoGenerateColumns="False" IsReadOnly="True" CanUserSortColumns="True" SelectionMode="Single" FontSize="12" RowHeight="26">
+            <DataGrid.Columns>
+              <DataGridTextColumn Header="Setup at [s]" Binding="{Binding TimeText}" Width="100" MinWidth="90" FontFamily="Consolas" />
+              <DataGridTextColumn Header="ECU" Binding="{Binding Ecu}" Width="120" MinWidth="80" />
+              <DataGridTextColumn Header="Event" Binding="{Binding EventText}" Width="200" MinWidth="100" />
+              <DataGridTextColumn Header="Service" Binding="{Binding ServiceText}" Width="80" MinWidth="60" FontFamily="Consolas" />
+              <DataGridTextColumn Header="Window" Binding="{Binding WindowText}" Width="80" MinWidth="60" FontFamily="Consolas" />
+              <DataGridTextColumn Header="State" Binding="{Binding StateText}" Width="100" MinWidth="70" />
+              <DataGridTextColumn Header="Responses" Binding="{Binding LinkedEvents}" Width="*" MinWidth="80" />
             </DataGrid.Columns>
           </DataGrid>
         </Grid>

@@ -110,11 +110,11 @@ public sealed class DiagnosticInsightViewModel : ObservableObject
 
     public string ActiveSectionName => SectionNames[_sectionIndex];
 
-    /// <summary>0 = flash transfers, 1 = SecurityAccess, 2 = ECU state lanes.</summary>
+    /// <summary>0 = flash transfers, 1 = SecurityAccess, 2 = ECU state lanes, 3 = Authentication and ResponseOnEvent.</summary>
     public int FlashSubIndex
     {
         get => _flashSubIndex;
-        set => SetProperty(ref _flashSubIndex, Math.Clamp(value, 0, 2));
+        set => SetProperty(ref _flashSubIndex, Math.Clamp(value, 0, 3));
     }
 
     public RelayCommand<string> SelectFlashSubCommand => _selectFlashSubCommand ??= new RelayCommand<string>(parameter =>
@@ -158,8 +158,13 @@ public sealed class DiagnosticInsightViewModel : ObservableObject
         _securityAttempts = SecurityAttemptRow.Build(report.Security, report.Catalog);
         _securityFindings = InsightFindingRow.FromSecurity(report.Security);
         _stateLanes = StateLaneRow.Build(report.StateSegments, report.TraceEndNanoseconds, report.Catalog);
+        _authRows = AuthenticationRowView.Build(report.Authentication);
+        _authFindings = AuthenticationRowView.Findings(report.Authentication);
+        _roeSetups = RoeSetupRow.Build(report.ResponseOnEvent);
         foreach (var name in new[]
                  {
+                     nameof(AuthenticationRows), nameof(AuthenticationFindings), nameof(RoeSetups), nameof(AuthSummaryText),
+                     nameof(RoeSummaryText), nameof(FileOperationsText), nameof(HasFileOperations), nameof(HasNoAuthentication),
                      nameof(TransferSessions), nameof(SelectedTransfer), nameof(TransferFindings), nameof(SecurityAttempts),
                      nameof(SecurityFindings), nameof(StateLanes), nameof(TransferSummaryText), nameof(SecuritySummaryText),
                      nameof(StateSummaryText), nameof(HasNoTransfers), nameof(HasNoSecurityAttempts), nameof(HasNoStateLanes)
@@ -310,11 +315,24 @@ public sealed class DiagnosticInsightViewModel : ObservableObject
     public IReadOnlyList<TransferSessionRow> TransferSessions => _transfers;
     public IReadOnlyList<InsightFindingRow> TransferFindings => _transferFindings;
     public bool HasNoTransfers => _transfers.Count == 0;
-    public string TransferSummaryText => TransferSessionRow.SummaryText(_transfers);
+    public string TransferSummaryText => TransferSessionRow.SummaryText(_transfers) + (HasFileOperations ? " \u00B7 " + FileOperationsText : "");
     public IReadOnlyList<SecurityAttemptRow> SecurityAttempts => _securityAttempts;
     public IReadOnlyList<InsightFindingRow> SecurityFindings => _securityFindings;
     public bool HasNoSecurityAttempts => _securityAttempts.Count == 0;
     public string SecuritySummaryText => SecurityAttemptRow.SummaryText(_report.Security);
+    private IReadOnlyList<AuthenticationRowView> _authRows = [];
+    private IReadOnlyList<InsightFindingRow> _authFindings = [];
+    private IReadOnlyList<RoeSetupRow> _roeSetups = [];
+    public IReadOnlyList<AuthenticationRowView> AuthenticationRows => _authRows;
+    public IReadOnlyList<InsightFindingRow> AuthenticationFindings => _authFindings;
+    public IReadOnlyList<RoeSetupRow> RoeSetups => _roeSetups;
+    public bool HasNoAuthentication => _authRows.Count == 0;
+    public string AuthSummaryText => AuthenticationRowView.SummaryText(_report.Authentication);
+    public string RoeSummaryText => RoeSetupRow.SummaryText(_report.ResponseOnEvent);
+    public bool HasFileOperations => TransferSessionRow.FileOperationLines(_report.Transfers).Count > 0;
+    public string FileOperationsText => HasFileOperations
+        ? "File operations (0x38): " + string.Join(" | ", TransferSessionRow.FileOperationLines(_report.Transfers))
+        : "";
     public IReadOnlyList<StateLaneRow> StateLanes => _stateLanes;
     public bool HasNoStateLanes => _stateLanes.Count == 0;
     public string StateSummaryText => StateLaneRow.SummaryText(_stateLanes);

@@ -25,6 +25,12 @@ public sealed record DiagnosticInsightReport(
     /// <summary>The loaded CDD/ODX files as seen by the views (names with source tags); empty without catalogs.</summary>
     public InsightCatalogContext Catalog { get; init; } = InsightCatalogContext.Empty;
 
+    /// <summary>0x29 Authentication exchanges and findings (AUTH-001..005); null when none were analysed.</summary>
+    public AuthenticationReport? Authentication { get; init; }
+
+    /// <summary>0x86 ResponseOnEvent setups and event-triggered responses; null when none were analysed.</summary>
+    public RoeReport? ResponseOnEvent { get; init; }
+
     /// <summary>Findings that do not depend on a loaded specification: UDS rules and ISO-TP rules.</summary>
     public int StructuralFindingCount => StructuralConformance.Count;
 }
@@ -73,7 +79,12 @@ public static class DiagnosticInsightBuilder
 
         var catalog = catalogs is { Count: > 0 } ? new InsightCatalogContext(catalogs, conversations) : InsightCatalogContext.Empty;
         return new DiagnosticInsightReport(events, stories, identities, transfers, security, lanes,
-            ConformanceRows.WithCatalog(conformance, catalog), transactions, traceEnd) { Catalog = catalog };
+            ConformanceRows.WithCatalog(conformance, catalog), transactions, traceEnd)
+        {
+            Catalog = catalog,
+            Authentication = AuthenticationAnalyzer.Analyze(transactions, cancellationToken),
+            ResponseOnEvent = ResponseOnEventTracker.Analyze(transactions, cancellationToken)
+        };
     }
 
     /// <summary>The specification findings of the loaded catalogs (all of them or one chosen), as grid rows.</summary>

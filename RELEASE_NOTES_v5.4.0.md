@@ -55,3 +55,9 @@ Retain the licensing terms of the previous releases: the GitHub build is free fo
 - Dynamic DID tracking pairs requests and responses per ECU address pair, so concurrent requests to different ECUs on the same channel are no longer mixed up.
 - NRC 0x26 (failurePreventsExecutionOfRequestedAction) is accepted for every service, which removes false conformance findings.
 - ClearDiagnosticInformation (0x14) understands functional and high-byte DTC groups. Where group membership cannot be proven from a trace, the DTC story says the clear "possibly" covers it instead of counting a confirmed clear.
+
+## Flash / Security / State: file transfers, Authentication and ResponseOnEvent
+
+- The flash session grid has a "File (0x38)" column (mode, path shown as `[path]/name`, declared size, resume position); refused or accepted DeleteFile operations are listed in the summary line.
+- New sub-view "Authentication / ROE": 0x29 exchanges with the state the ECU reported, rules AUTH-001..005, and ResponseOnEvent (0x86) setups with the number of linked event-triggered responses. Certificates and proofs are counted, never judged.
+- ECU state lanes now label the Authentication and ResponseOnEvent lanes correctly.

@@ -1317,3 +1317,8 @@ Windows PC with preferences intact. If the folder is not writable (e.g. under Pr
 Files), the app falls back to `%LOCALAPPDATA%\RbgCanInsight`.
 
 Build it with `pwsh tools/make-portable.ps1`.
+
+
+### Authentication and ResponseOnEvent (Flash / Security / State)
+
+The sub-view "Authentication / ROE" lists UDS 0x29 Authentication exchanges (sub-function, outcome, the state the ECU reported, failures in a row) with the AUTH-001..005 findings, and the ResponseOnEvent (0x86) setups with the number of event-triggered responses attributed to each. Certificates and proofs are only counted. The flash session grid shows 0x38 file transfers in the "File (0x38)" column; paths are always displayed redacted as `[path]/name`.

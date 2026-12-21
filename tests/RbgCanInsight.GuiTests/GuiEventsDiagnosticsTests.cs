@@ -99,6 +99,10 @@ public sealed class GuiEventsDiagnosticsTests
         Assert.Contains("never shown", note.Name);
         ui.Click("flash.sub.state");
         Assert.NotNull(ui.Until(() => ui.Find("state.summary") is { IsOffscreen: false } e ? e : null, "state summary"));
+        ui.Click("flash.sub.auth");
+        var auth = ui.Until(() => ui.Find("auth.summary") is { IsOffscreen: false } e ? e : null, "authentication summary");
+        Assert.Contains("Authentication", auth.Name);
+        Assert.NotNull(ui.Until(() => ui.Find("roe.summary") is { IsOffscreen: false } e ? e : null, "ResponseOnEvent summary"));
     }
 
     [Fact]

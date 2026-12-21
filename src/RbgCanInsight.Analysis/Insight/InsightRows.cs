@@ -163,6 +163,8 @@ public sealed record TransferSessionRow(UdsTransferSession Session)
         ? (t / 1024d).ToString("F1", CultureInfo.InvariantCulture) + " KiB/s" : "n/a";
 
     public string OutcomeText => Session.Outcome.ToString();
+    /// <summary>The 0x38 file this session moved (mode, redacted path, declared size, resume position); empty for 0x34/0x35.</summary>
+    public string FileText => TransferFileText.Describe(Session.File);
     public string ReasonText => Session.OutcomeReason;
     public bool IsProblem => Session.Outcome != UdsTransferOutcome.Completed;
     public int FirstFrameIndex => Session.FrameIndices.Where(i => i >= 0).DefaultIfEmpty(-1).Min();
@@ -174,12 +176,17 @@ public sealed record TransferSessionRow(UdsTransferSession Session)
             var sb = new StringBuilder($"{Direction} on {Ecu} \u00B7 {OutcomeText}");
             if (ReasonText.Length > 0) sb.Append(" \u00B7 ").Append(ReasonText);
             sb.Append('\n');
+            if (FileText.Length > 0) sb.Append("File: ").Append(FileText).Append('\n');
             foreach (var step in Session.Steps)
                 sb.Append(InsightText.Seconds(step.TimestampNanoseconds)).Append(" s \u00B7 ").Append(step.Kind).Append(" \u00B7 ")
                     .Append(step.Description).Append(step.Positive ? "" : " (not confirmed)").Append('\n');
             return sb.ToString().TrimEnd();
         }
     }
+
+    /// <summary>One line per 0x38 operation that moved no data (DeleteFile), with a redacted path.</summary>
+    public static IReadOnlyList<string> FileOperationLines(UdsTransferReport report) =>
+        report.FileOperations is { } ops ? ops.OrderBy(o => o.TimestampNanoseconds).Select(TransferFileText.Describe).ToArray() : [];
 
     public static IReadOnlyList<TransferSessionRow> Build(UdsTransferReport report) =>
         report.Sessions.Select(s => new TransferSessionRow(s)).OrderBy(r => r.Session.StartTimestampNanoseconds).ToArray();
@@ -257,7 +264,10 @@ public sealed record StateLaneRow(EcuStateSegment Segment, long TraceEndNanoseco
         EcuStateLaneKind.Session => "Session",
         EcuStateLaneKind.Security => "Security",
         EcuStateLaneKind.Communication => "Communication",
-        _ => "DTC setting"
+        EcuStateLaneKind.DtcSetting => "DTC setting",
+        EcuStateLaneKind.Authentication => "Authentication",
+        EcuStateLaneKind.ResponseOnEvent => "ResponseOnEvent",
+        _ => Segment.Lane.ToString()
     };
 
     public string State => Segment.State;
