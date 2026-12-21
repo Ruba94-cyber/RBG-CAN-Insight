@@ -31,7 +31,9 @@ public enum J1939DmEventKind
     /// <summary>A multi-packet DM message was aborted or never completed.</summary>
     TransportFailed,
     /// <summary>A DM13 stop/start broadcast frame.</summary>
-    StopStartBroadcast
+    StopStartBroadcast,
+    /// <summary>A DM4 freeze frame was reported for an SPN/FMI (appended last: values are persisted).</summary>
+    FreezeFrameStored
 }
 
 public sealed record J1939DmEvent(
@@ -61,7 +63,8 @@ public sealed record J1939DtcLifecycle(
     int Activations,
     int MaxOccurrence,
     bool ActiveAtEnd,
-    IReadOnlyList<J1939DmEvent> History);
+    IReadOnlyList<J1939DmEvent> History,
+    string DmLabel = "DM1");
 
 public sealed record J1939DmLifecycleResult(
     IReadOnlyList<J1939DmEvent> Events,
@@ -95,6 +98,7 @@ public static class J1939DmLifecycle
         public J1939LampStatus? Lamps;
         public long LastClearAckTime = long.MinValue;
         public string LastClearAckLabel = "";
+        public HashSet<string> FreezeFrames = [];
     }
 
     private sealed record PendingRequest(
@@ -145,7 +149,8 @@ public static class J1939DmLifecycle
             var ps = (byte)((f.Identifier >> 8) & 0xFF);
             switch (pgn)
             {
-                case J1939DiagnosticDecoder.Dm1Pgn or J1939DiagnosticDecoder.Dm2Pgn or J1939DiagnosticDecoder.Dm23Pgn:
+                case J1939DiagnosticDecoder.Dm1Pgn or J1939DiagnosticDecoder.Dm2Pgn or J1939DiagnosticDecoder.Dm23Pgn
+                    or J1939DiagnosticDecoder.Dm12Pgn or J1939DiagnosticDecoder.Dm4Pgn:
                     messages.Add(new Message(f.TimestampNanoseconds, i, f.Channel, sa, pgn, f.GetPayload(), [i]));
                     break;
                 case J1939DiagnosticDecoder.RequestPgn:
@@ -172,9 +177,9 @@ public static class J1939DmLifecycle
 
         // Messages in time order; same-instant frames keep trace order.
         var ordered = messages.OrderBy(m => m.Time).ThenBy(m => m.FirstFrame).ToArray();
-        var states = new Dictionary<(int Channel, byte Sa), SourceState>();
-        var lifecycles = new Dictionary<(int Channel, byte Sa, int Spn, int Fmi), List<J1939DmEvent>>();
-        var firstLast = new Dictionary<(int Channel, byte Sa, int Spn, int Fmi), (long First, long Last, int Activations, int MaxOcc)>();
+        var states = new Dictionary<(int Channel, byte Sa, string Dm), SourceState>();
+        var lifecycles = new Dictionary<(int Channel, byte Sa, int Spn, int Fmi, string Dm), List<J1939DmEvent>>();
+        var firstLast = new Dictionary<(int Channel, byte Sa, int Spn, int Fmi, string Dm), (long First, long Last, int Activations, int MaxOcc)>();
         var observations = new List<DtcObservation>();
         var clearAckTimes = events.Where(e => e.Kind == J1939DmEventKind.ClearAcknowledged)
             .Select(e => (e.Channel, e.SourceAddress, e.TimestampNanoseconds, e.DmLabel)).ToList();
@@ -182,14 +187,25 @@ public static class J1939DmLifecycle
         foreach (var message in ordered)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            var stateLabel = message.Pgn == J1939DiagnosticDecoder.Dm12Pgn ? "DM12" : "DM1";
+            if (message.Pgn == J1939DiagnosticDecoder.Dm4Pgn)
+            {
+                if (!states.TryGetValue((message.Channel, message.Sa, "DM1"), out var freezeState))
+                {
+                    freezeState = new SourceState();
+                    states[(message.Channel, message.Sa, "DM1")] = freezeState;
+                }
+                ApplyDm4(message, freezeState, events, lifecycles, observations);
+                continue;
+            }
             if (!J1939DiagnosticDecoder.TryDecode(message.Pgn, message.Payload, out var decoded) || decoded is null) continue;
-            if (!states.TryGetValue((message.Channel, message.Sa), out var state))
+            if (!states.TryGetValue((message.Channel, message.Sa, stateLabel), out var state))
             {
                 state = new SourceState();
-                states[(message.Channel, message.Sa)] = state;
+                states[(message.Channel, message.Sa, stateLabel)] = state;
             }
-            if (message.Pgn == J1939DiagnosticDecoder.Dm1Pgn)
-                ApplyDm1(message, decoded, state, events, lifecycles, firstLast, observations, clearAckTimes);
+            if (message.Pgn is J1939DiagnosticDecoder.Dm1Pgn or J1939DiagnosticDecoder.Dm12Pgn)
+                ApplyDm1(message, decoded, state, events, lifecycles, firstLast, observations, clearAckTimes, stateLabel);
             else if (message.Pgn == J1939DiagnosticDecoder.Dm23Pgn)
                 ApplyStored(message, decoded, state.StoredEmission, "DM23", "previously active (emission related)", events, observations);
             else
@@ -224,12 +240,12 @@ public static class J1939DmLifecycle
             .Select(pair =>
             {
                 var (first, last, activations, maxOcc) = firstLast[pair.Key];
-                var state = states[(pair.Key.Channel, pair.Key.Sa)];
+                var state = states[(pair.Key.Channel, pair.Key.Sa, pair.Key.Dm)];
                 return new J1939DtcLifecycle(pair.Key.Channel, pair.Key.Sa, pair.Key.Spn, pair.Key.Fmi, first, last,
-                    activations, maxOcc, state.Active.ContainsKey((pair.Key.Spn, pair.Key.Fmi)), pair.Value);
+                    activations, maxOcc, state.Active.ContainsKey((pair.Key.Spn, pair.Key.Fmi)), pair.Value, pair.Key.Dm);
             })
             .OrderBy(d => d.FirstSeenNanoseconds).ThenBy(d => d.Channel).ThenBy(d => d.SourceAddress)
-            .ThenBy(d => d.Spn).ThenBy(d => d.Fmi).ToArray();
+            .ThenBy(d => d.Spn).ThenBy(d => d.Fmi).ThenBy(d => d.DmLabel, StringComparer.Ordinal).ToArray();
         return new J1939DmLifecycleResult(events, dtcs, observations);
     }
 
@@ -246,16 +262,16 @@ public static class J1939DmLifecycle
 
     private static void ApplyDm1(Message m, J1939DiagnosticMessage decoded, SourceState state,
         List<J1939DmEvent> events,
-        Dictionary<(int, byte, int, int), List<J1939DmEvent>> lifecycles,
-        Dictionary<(int, byte, int, int), (long, long, int, int)> firstLast,
+        Dictionary<(int, byte, int, int, string), List<J1939DmEvent>> lifecycles,
+        Dictionary<(int, byte, int, int, string), (long, long, int, int)> firstLast,
         List<DtcObservation> observations,
-        List<(int Channel, byte Sa, long Time, string Label)> clearAcks)
+        List<(int Channel, byte Sa, long Time, string Label)> clearAcks, string dm)
     {
         var current = decoded.Dtcs.GroupBy(d => (d.Spn, d.Fmi)).ToDictionary(g => g.Key, g => g.Last().OccurrenceCount);
 
         foreach (var (key, occurrence) in current)
         {
-            var lifeKey = (m.Channel, m.Sa, key.Spn, key.Fmi);
+            var lifeKey = (m.Channel, m.Sa, key.Spn, key.Fmi, dm);
             if (!lifecycles.TryGetValue(lifeKey, out var history))
             {
                 history = [];
@@ -269,23 +285,23 @@ public static class J1939DmLifecycle
                 var kind = state.EverActive.Contains(key) ? J1939DmEventKind.Reactivated : J1939DmEventKind.Activated;
                 var verb = kind == J1939DmEventKind.Reactivated ? "became active again" : "became active";
                 created = new J1939DmEvent(kind, m.Time, m.Channel, m.Sa, key.Spn, key.Fmi, occurrence,
-                    $"DM1 {DtcText(key.Spn, key.Fmi)} {verb} on SA 0x{m.Sa:X2} (occurrence count {occurrence}){LampSuffix(decoded)}",
-                    m.Frames, null, "DM1");
+                    $"{dm} {DtcText(key.Spn, key.Fmi)} {verb} on SA 0x{m.Sa:X2} (occurrence count {occurrence}){LampSuffix(decoded)}",
+                    m.Frames, null, dm);
                 activations++;
                 state.EverActive.Add(key);
                 observations.Add(new DtcObservation(m.Time, DtcProtocol.J1939, EcuLabel(m.Sa), DtcObservationKind.Active,
                     (key.Spn << 5) | key.Fmi, DtcText(key.Spn, key.Fmi), null,
-                    $"DM1 active, occurrence count {occurrence}", m.Frames) { Memory = "DM1" });
+                    $"{dm} active, occurrence count {occurrence}", m.Frames) { Memory = dm });
             }
             else if (occurrence > previousOccurrence)
             {
                 created = new J1939DmEvent(J1939DmEventKind.OccurrenceIncreased, m.Time, m.Channel, m.Sa, key.Spn, key.Fmi,
                     occurrence,
-                    $"DM1 {DtcText(key.Spn, key.Fmi)} occurrence count rose {previousOccurrence} -> {occurrence} on SA 0x{m.Sa:X2}",
-                    m.Frames, null, "DM1");
+                    $"{dm} {DtcText(key.Spn, key.Fmi)} occurrence count rose {previousOccurrence} -> {occurrence} on SA 0x{m.Sa:X2}",
+                    m.Frames, null, dm);
                 observations.Add(new DtcObservation(m.Time, DtcProtocol.J1939, EcuLabel(m.Sa), DtcObservationKind.Active,
                     (key.Spn << 5) | key.Fmi, DtcText(key.Spn, key.Fmi), null,
-                    $"DM1 occurrence count {previousOccurrence} -> {occurrence}", m.Frames) { Memory = "DM1" });
+                    $"{dm} occurrence count {previousOccurrence} -> {occurrence}", m.Frames) { Memory = dm });
             }
             state.Active[key] = occurrence;
             if (created is not null)
@@ -298,25 +314,47 @@ public static class J1939DmLifecycle
 
         foreach (var key in state.Active.Keys.Where(k => !current.ContainsKey(k)).OrderBy(k => k.Spn).ThenBy(k => k.Fmi).ToArray())
         {
-            var lifeKey = (m.Channel, m.Sa, key.Spn, key.Fmi);
+            var lifeKey = (m.Channel, m.Sa, key.Spn, key.Fmi, dm);
             var cause = clearAcks.Any(a => a.Channel == m.Channel && a.Sa == m.Sa && a.Time <= m.Time &&
                                           m.Time - a.Time <= 5_000_000_000L)
                 ? " after a clear acknowledgment from this ECU"
                 : string.Empty;
             var ev = new J1939DmEvent(J1939DmEventKind.Deactivated, m.Time, m.Channel, m.Sa, key.Spn, key.Fmi,
                 state.Active[key],
-                $"DM1 {DtcText(key.Spn, key.Fmi)} is no longer listed by SA 0x{m.Sa:X2}{cause}", m.Frames, null, "DM1");
+                $"{dm} {DtcText(key.Spn, key.Fmi)} is no longer listed by SA 0x{m.Sa:X2}{cause}", m.Frames, null, dm);
             events.Add(ev);
             lifecycles[lifeKey].Add(ev);
             var (first, _, activations, maxOcc) = firstLast[lifeKey];
             firstLast[lifeKey] = (first, m.Time, activations, maxOcc);
             observations.Add(new DtcObservation(m.Time, DtcProtocol.J1939, EcuLabel(m.Sa), DtcObservationKind.Inactive,
-                (key.Spn << 5) | key.Fmi, DtcText(key.Spn, key.Fmi), null, "DM1 no longer lists the DTC", m.Frames)
-            { Memory = "DM1" });
+                (key.Spn << 5) | key.Fmi, DtcText(key.Spn, key.Fmi), null, $"{dm} no longer lists the DTC", m.Frames)
+            { Memory = dm });
             state.Active.Remove(key);
         }
 
-        AddLampEvents(m, decoded, state, events);
+        AddLampEvents(m, decoded, state, events, dm);
+    }
+
+    /// <summary>DM4 freeze frame: reported once per distinct SPN/FMI + data per source. It joins the history of the
+    /// DM1 lifecycle of the same SPN/FMI when that exists; otherwise the event says there was no DM1 evidence.</summary>
+    private static void ApplyDm4(Message m, SourceState state, List<J1939DmEvent> events,
+        Dictionary<(int, byte, int, int, string), List<J1939DmEvent>> lifecycles, List<DtcObservation> observations)
+    {
+        if (!J1939DmDecoders.TryDecodeDm4(m.Payload, out var frame) || frame is null) return;
+        var dtc = frame.Dtc;
+        if (dtc.Spn == 0 && dtc.Fmi == 0 && dtc.OccurrenceCount == 0) return; // "no freeze frame" answer
+        if (!state.FreezeFrames.Add(string.Create(CultureInfo.InvariantCulture,
+                $"{dtc.Spn}/{dtc.Fmi}/{Convert.ToHexString(frame.Data)}"))) return;
+        var linked = lifecycles.TryGetValue((m.Channel, m.Sa, dtc.Spn, dtc.Fmi, "DM1"), out var history);
+        var ev = new J1939DmEvent(J1939DmEventKind.FreezeFrameStored, m.Time, m.Channel, m.Sa, dtc.Spn, dtc.Fmi,
+            dtc.OccurrenceCount,
+            $"DM4 freeze frame stored for {DtcText(dtc.Spn, dtc.Fmi)} on SA 0x{m.Sa:X2} ({frame.Data.Length} data byte(s), not interpreted)" +
+            (linked ? " - linked to the DM1 lifecycle of this DTC" : " - no matching DM1 lifecycle observed"),
+            m.Frames, null, "DM4");
+        events.Add(ev);
+        if (linked) history!.Add(ev);
+        observations.Add(new DtcObservation(m.Time, DtcProtocol.J1939, EcuLabel(m.Sa), DtcObservationKind.Reported,
+            (dtc.Spn << 5) | dtc.Fmi, DtcText(dtc.Spn, dtc.Fmi), null, "DM4 freeze frame", m.Frames) { Memory = "DM4" });
     }
 
     private static string LampSuffix(J1939DiagnosticMessage d)
@@ -329,7 +367,7 @@ public static class J1939DmLifecycle
         return lamps.Count == 0 ? string.Empty : " · " + string.Join(", ", lamps);
     }
 
-    private static void AddLampEvents(Message m, J1939DiagnosticMessage decoded, SourceState state, List<J1939DmEvent> events)
+    private static void AddLampEvents(Message m, J1939DiagnosticMessage decoded, SourceState state, List<J1939DmEvent> events, string dm)
     {
         var now = decoded.Lamps;
         if (state.Lamps is { } was)
@@ -338,7 +376,7 @@ public static class J1939DmLifecycle
             {
                 if (before == after) return;
                 events.Add(new J1939DmEvent(J1939DmEventKind.LampChanged, m.Time, m.Channel, m.Sa, null, null, 0,
-                    $"DM1 {name} lamp of SA 0x{m.Sa:X2}: {before} -> {after}", m.Frames, null, "DM1"));
+                    $"{dm} {name} lamp of SA 0x{m.Sa:X2}: {before} -> {after}", m.Frames, null, dm));
             }
             Check("malfunction indicator", was.MalfunctionIndicator, now.MalfunctionIndicator);
             Check("red stop", was.RedStop, now.RedStop);

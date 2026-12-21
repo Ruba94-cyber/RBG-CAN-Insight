@@ -135,7 +135,7 @@ public static class WwhObdDecoder
     public static string DescribeEntry(DtcReport report, DtcReportEntry entry)
     {
         var format = report.Format;
-        var code = DtcFormats.Render(entry.Code, format is null or DtcFormat.Unknown ? DtcFormat.Unknown : format);
+        var code = DtcFormats.Render(entry.Code, format is null or DtcFormat.Unknown ? DtcFormat.Unknown : format, entry.Extra);
         var parts = new List<string> { code };
         if (entry.Severity is { } sev)
         {
@@ -145,6 +145,34 @@ public static class WwhObdDecoder
         if (entry.Status is { } status)
             parts.Add($"status {DtcStatusMask.Describe(status)}");
         return string.Join(" · ", parts);
+    }
+
+    /// <summary>One-line description of the report header for display and export: sub-function name, functional
+    /// group, DTC format and availability mask. Safe for any parsed report (unknown parts are named, not hidden).</summary>
+    public static string DescribeReport(DtcReport report)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+        var parts = new List<string> { report.Name };
+        if (report.FunctionalGroup is { } group)
+            parts.Add($"{FunctionalGroupName(group)} (0x{group:X2})");
+        if (report.FormatIdentifier is { } id) parts.Add($"DTC format {DtcFormats.Name(id)}");
+        if (report.AvailabilityMask is { } mask) parts.Add($"availability mask {DtcStatusMask.Describe(mask)}");
+        return string.Join(" · ", parts);
+    }
+
+    /// <summary>Descriptions of every entry of a report (see <see cref="DescribeEntry"/>), in report order.</summary>
+    public static IReadOnlyList<string> DescribeEntries(DtcReport report)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+        return report.Entries.Select(entry => DescribeEntry(report, entry)).ToArray();
+    }
+
+    /// <summary>Label plus decoded value of a WWH-OBD DID ("OBD PID 0x0C: Engine speed = 800 rpm"), or null when
+    /// the DID is outside the WWH-OBD ranges or the value cannot be decoded (callers then keep the raw bytes).</summary>
+    public static string? DescribeDid(int did, ReadOnlySpan<byte> data)
+    {
+        if (DecodeDid(did, data) is not { } result) return null;
+        return result.Text.Length == 0 ? result.Name : $"{result.Name} = {result.Text}";
     }
 
     /// <summary>Checks a parsed WWH-OBD report against the functional group the tester asked for.</summary>
