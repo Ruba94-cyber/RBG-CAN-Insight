@@ -86,7 +86,18 @@ public enum DtcLayoutKind { Snapshot, Extended }
 /// <summary>One snapshot or extended-data record layout of a DTC, keyed by its record number. When the source
 /// does not state a number, <see cref="NumberDeclared"/> is false and the number is the 1-based ordinal.</summary>
 public sealed record DiagnosticDtcRecord(
-    DtcLayoutKind Kind, int RecordNumber, bool NumberDeclared, IReadOnlyList<DiagnosticFieldDefinition> Fields);
+    DtcLayoutKind Kind, int RecordNumber, bool NumberDeclared, IReadOnlyList<DiagnosticFieldDefinition> Fields)
+{
+    /// <summary>Display text: a declared number is a record number, an ordinal is only a position in the source.</summary>
+    public string Label => NumberDeclared
+        ? $"record 0x{RecordNumber:X2}"
+        : $"record #{RecordNumber} (position, not declared)";
+
+    /// <summary>Compact key for tables: "S01" / "E10" for declared numbers, "S#1 (position)" for ordinals.</summary>
+    public string Key => (Kind == DtcLayoutKind.Snapshot ? "S" : "E") + (NumberDeclared
+        ? RecordNumber.ToString("X2", System.Globalization.CultureInfo.InvariantCulture)
+        : "#" + RecordNumber.ToString(System.Globalization.CultureInfo.InvariantCulture) + " (position)");
+}
 
 /// <summary>One OEM DTC definition recovered from CDD/ODX.</summary>
 public sealed record DiagnosticTroubleCode(
@@ -110,9 +121,14 @@ public sealed record DiagnosticTroubleCode(
     public IReadOnlyList<DiagnosticDtcRecord> Records { get; init; } = [];
     /// <summary>Reasons a record layout (or part of one) of this DTC stayed raw-only.</summary>
     public IReadOnlyList<string> RecordIssues { get; init; } = [];
-    /// <summary>The layout declared for a record number of the given kind, or null.</summary>
+    /// <summary>The layout declared for a record number of the given kind, or null. Only layouts whose number is
+    /// declared by the source match: an ordinal (<see cref="DiagnosticDtcRecord.NumberDeclared"/> false) is a position,
+    /// never a record number seen in a trace.</summary>
     public DiagnosticDtcRecord? FindRecord(DtcLayoutKind kind, int recordNumber) =>
-        Records.FirstOrDefault(r => r.Kind == kind && r.RecordNumber == recordNumber);
+        Records.FirstOrDefault(r => r.Kind == kind && r.NumberDeclared && r.RecordNumber == recordNumber);
+
+    /// <summary>True when at least one layout of the kind has a declared record number.</summary>
+    public bool HasDeclaredNumbers(DtcLayoutKind kind) => Records.Any(r => r.Kind == kind && r.NumberDeclared);
     /// <summary>Severity text declared for the DTC by the description file (empty when absent).</summary>
     public string Severity { get; init; } = string.Empty;
     /// <summary>Status-availability mask declared by the description file, when stated.</summary>

@@ -331,14 +331,17 @@ public sealed class CddConversionTests
     }
 
     [Fact]
-    public void Dtc_UnnumberedRecords_UseOrdinals()
+    public void Dtc_UnnumberedRecords_KeepOrdinalsAsPositionsNotRecordNumbers()
     {
         var catalog = Catalog(b => b.DtcWithRecordSets(0x123457, "DTC",
             snapshots: Recs((null, [new CddField { Name = "A", Bits = 8 }]), (null, [new CddField { Name = "B", Bits = 8 }]))));
         var dtc = Assert.Single(catalog.DtcDefinitions);
         Assert.All(dtc.Records, r => Assert.False(r.NumberDeclared));
-        Assert.Equal(["A"], dtc.FindRecord(DtcLayoutKind.Snapshot, 1)!.Fields.Select(f => f.Name));
-        Assert.Equal(["B"], dtc.FindRecord(DtcLayoutKind.Snapshot, 2)!.Fields.Select(f => f.Name));
+        // R3-10: an ordinal is a position; it is never matched against a trace record number.
+        Assert.Null(dtc.FindRecord(DtcLayoutKind.Snapshot, 1));
+        Assert.Null(dtc.FindRecord(DtcLayoutKind.Snapshot, 2));
+        Assert.Equal(["A"], dtc.Records[0].Fields.Select(f => f.Name));
+        Assert.Equal(["B"], dtc.Records[1].Fields.Select(f => f.Name));
     }
 
     [Fact]

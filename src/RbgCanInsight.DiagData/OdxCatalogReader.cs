@@ -708,6 +708,11 @@ public static class OdxCatalogReader
                 records.Add(new DiagnosticDtcRecord(DtcLayoutKind.Snapshot, i + 1, false, snapshotBlocks[i].Fields));
             for (var i = 0; i < extendedBlocks.Count; i++)
                 records.Add(new DiagnosticDtcRecord(DtcLayoutKind.Extended, i + 1, false, extendedBlocks[i].Fields));
+            var positionOnly = new List<string>();
+            if (snapshotBlocks.Count > 1)
+                positionOnly.Add($"{snapshotBlocks.Count} snapshot layouts are numbered by position only (record numbers are not declared); they are never matched to trace record numbers.");
+            if (extendedBlocks.Count > 1)
+                positionOnly.Add($"{extendedBlocks.Count} extended-data layouts are numbered by position only (record numbers are not declared); they are never matched to trace record numbers.");
             result.TryAdd((int)value, new DiagnosticTroubleCode(
                 (int)value,
                 name,
@@ -718,6 +723,7 @@ public static class OdxCatalogReader
                 snapshotBlocks.Count > 0 ? snapshotBlocks[0].Fields : null,
                 extendedBlocks.Count > 0 ? extendedBlocks[0].Fields : null)
             {
+                RecordIssues = positionOnly,
                 Records = records,
                 Severity = ChildValue(dtc, "LEVEL") is { Length: > 0 } level ? "Level " + level : string.Empty
             });

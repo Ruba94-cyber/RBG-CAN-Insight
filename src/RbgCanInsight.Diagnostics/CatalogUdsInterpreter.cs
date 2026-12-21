@@ -160,9 +160,13 @@ public sealed class CatalogUdsInterpreter(IReadOnlyList<DidCatalog> catalogs)
     {
         var dtc = UdsServiceDecoder.FindUniqueDtc(code, For(ecu).ToArray(), ecu);
         if (dtc is null) return [];
+        // Only a declared record number matches a trace record number. Without any declared number a single layout
+        // applies to every record; several undeclared layouts are positions, so none is chosen (stays raw).
         var layout = dtc.FindRecord(kind, recordNumber);
-        var fields = layout?.Fields ?? (dtc.Records.Count == 0
-            ? (kind == DtcLayoutKind.Snapshot ? dtc.SnapshotFields : dtc.ExtendedDataFields) : []);
+        var ofKind = dtc.Records.Where(r => r.Kind == kind).ToArray();
+        var fields = layout?.Fields ?? (ofKind.Length == 0
+            ? (kind == DtcLayoutKind.Snapshot ? dtc.SnapshotFields : dtc.ExtendedDataFields)
+            : ofKind.Length == 1 && !ofKind[0].NumberDeclared ? ofKind[0].Fields : []);
         var source = CatalogSources.Of(dtc.SourceFile);
         var values = new List<CatalogDecodedValue>();
         foreach (var field in fields)
