@@ -207,6 +207,23 @@ public sealed class AuthenticationAndRoeTests
     }
 
     [Fact]
+    public void StoredEventSetupKeepsItsEventType()
+    {
+        // storageState (bit 6) is not part of the eventType: 0x41 is onDTCStatusChange stored, 0x45 is startResponseOnEvent stored.
+        var t = T();
+        Ex(t, "86 41 02 08 19 02 08", "C6 41 01 02 08 19 02 08");
+        Ex(t, "86 45 02", "C6 45 00 02");
+        t.IsoTp(Resp, Req, H("59 02 FF 12 34 56 29")).Advance(50);
+        var report = ResponseOnEventTracker.Analyze(Transactions(t));
+        var setup = Assert.Single(report.Setups);
+        Assert.Equal((byte)0x01, setup.EventType);
+        Assert.Equal(RoeSetupState.Active, setup.State);
+        Assert.Equal(RoeLinkStatus.Linked, Assert.Single(report.Events).Status);
+        Assert.Contains("onDTCStatusChange", UdsServiceParameters.DescribeRequest(0x86, H("86 41 02 08 19 02 08"), out _));
+        Assert.Contains("startResponseOnEvent", UdsServiceParameters.DescribeRequest(0x86, H("86 45 02"), out _));
+    }
+
+    [Fact]
     public void SetupWithoutStartIsLinkedWithANote()
     {
         var t = T();

@@ -74,7 +74,7 @@ public static class DoipFrameReader
             var frac = U32(d, pos + 4, le);
             var cap = (int)U32(d, pos + 8, le);
             pos += 16;
-            if (cap < 0 || pos + cap > d.Length) { Issue(issues, "Truncated pcap packet record."); return; }
+            if (cap < 0 || (long)pos + cap > d.Length) { Issue(issues, "Truncated pcap packet record."); return; }
             var ts = (long)sec * 1_000_000_000L + (nano ? frac : (long)frac * 1000L);
             list.Add(new Packet(ts, link, d.Slice(pos, cap).ToArray(), index++));
             pos += cap;
@@ -101,7 +101,7 @@ public static class DoipFrameReader
                 ifaces.Clear();
             }
             var len = (int)U32(d, pos + 4, le);
-            if (len < 12 || len % 4 != 0 || pos + len > d.Length)
+            if (len < 12 || len % 4 != 0 || (long)pos + len > d.Length)
             {
                 Issue(issues, "Truncated or inconsistent pcapng block.");
                 return;
@@ -134,7 +134,7 @@ public static class DoipFrameReader
                 var hi = U32(body, 4, le);
                 var lo = U32(body, 8, le);
                 var cap = (int)U32(body, 12, le);
-                if (ifId >= ifaces.Count || cap < 0 || 20 + cap > body.Length)
+                if (ifId < 0 || ifId >= ifaces.Count || cap < 0 || 20L + cap > body.Length)
                     Issue(issues, "pcapng packet block references an unknown interface or overruns its block.");
                 else
                 {

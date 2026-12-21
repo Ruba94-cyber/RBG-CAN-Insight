@@ -37,8 +37,11 @@ public sealed class DefaultRedactor(int vinVisibleCharacters = 4) : IRedactor
         "(?<![A-Za-z0-9])(?=[A-HJ-NPR-Z0-9]*[0-9])(?=[A-HJ-NPR-Z0-9]*[A-Z])[A-HJ-NPR-Z0-9]{17}(?![A-Za-z0-9])",
         RegexOptions.CultureInvariant | RegexOptions.Compiled, TimeSpan.FromSeconds(5));
 
+    // Directory names of drive-letter and UNC paths may contain spaces ("C:\Users\Jane Doe\..."), so they are matched
+    // up to the next separator; the file name may too when it ends in an extension ("my trace.blf").
     private static readonly Regex PathPattern = new(
-        @"(?:[A-Za-z]:[\\/]|\\\\[^\\/\s]+[\\/]|/(?:home|Users|tmp|var|mnt|media|opt|root|srv|data)/)(?:[^\\/:*?""<>|\r\n\s]+[\\/])*(?<name>[^\\/:*?""<>|\r\n\s]*)",
+        @"(?:(?:[A-Za-z]:[\\/]|\\\\[^\\/\s]+[\\/])(?:[^\\/:*?""<>|\r\n]+[\\/])*(?<name>[^\\/:*?""<>|\r\n]*?\.[A-Za-z0-9]{1,8}(?![A-Za-z0-9])|[^\\/:*?""<>|\r\n\s]*)" +
+        @"|/(?:home|Users|tmp|var|mnt|media|opt|root|srv|data)/(?:[^\\/:*?""<>|\r\n\s]+[\\/])*(?<name>[^\\/:*?""<>|\r\n\s]*))",
         RegexOptions.CultureInvariant | RegexOptions.Compiled, TimeSpan.FromSeconds(5));
 
     private int Keep => Math.Clamp(vinVisibleCharacters, 0, 17);

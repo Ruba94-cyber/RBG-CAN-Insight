@@ -75,6 +75,8 @@ public sealed class DiagnosticQuery
         return false;
     }
 
+    private const int MaxTokens = 2000;
+
     public static DiagnosticQueryParseResult Parse(string? text, DiagnosticQueryOptions? options = null)
     {
         options ??= new DiagnosticQueryOptions();
@@ -82,6 +84,12 @@ public sealed class DiagnosticQuery
         var errors = new List<DiagnosticQueryError>();
         var tokens = Tokenize(text, out var tokenizeErrors);
         errors.AddRange(tokenizeErrors);
+        // The condition tree is evaluated recursively; an absurdly long query would overflow the stack.
+        if (tokens.Count > MaxTokens)
+        {
+            errors.Add(new DiagnosticQueryError(0, Math.Min(text.Length, 1), $"The query has more than {MaxTokens} terms.", []));
+            return new DiagnosticQueryParseResult(null, errors);
+        }
         var parser = new Parser(tokens, text, new Names(options), options, errors);
         var root = parser.ParseAll();
         if (errors.Count > 0) return new DiagnosticQueryParseResult(null, errors);

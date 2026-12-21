@@ -61,7 +61,7 @@ public static class ResponseOnEventTracker
             }
             if (t.Outcome != DiagnosticOutcome.Positive || t.Request is not { Payload: { Length: >= 2 } req } || req[0] != 0x86)
                 continue;
-            var type = (byte)(req[1] & 0x7F);
+            var type = (byte)(req[1] & 0x3F); // bit 6 is storageState, not part of the eventType
             var time = t.EndTimestampNanoseconds;
             switch (type)
             {

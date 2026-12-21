@@ -43,6 +43,19 @@ public sealed class DoipFrameReaderTests
     }
 
     [Fact]
+    public void HugeCapturedLengthDoesNotOverflowAndIsReportedAsTruncated()
+    {
+        var file = new byte[24 + 16];
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(file, 0xA1B2C3D4);
+        file[20] = 1; // Ethernet
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(file.AsSpan(24 + 8), 0x7FFFFFF0u);
+        var result = DoipFrameReader.Read(file);
+        Assert.Empty(result.Messages);
+        Assert.Contains(result.Issues, i => i.Contains("Truncated", StringComparison.Ordinal));
+
+    }
+
+    [Fact]
     public void FragmentedTcpSegmentIsReassembled()
     {
         var msg = PcapBuilder.DiagnosticMessage(0x0E80, 0x1010, 0x22, 0xF1, 0x90, 0xAA, 0xBB, 0xCC);

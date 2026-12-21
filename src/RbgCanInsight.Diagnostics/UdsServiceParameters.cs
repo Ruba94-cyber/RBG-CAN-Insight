@@ -236,16 +236,17 @@ public static class UdsServiceParameters
     {
         objectText = string.Empty;
         if (data.Length < 2) return "Truncated ResponseOnEvent request";
-        var type = (byte)(data[1] & 0x7F);
-        objectText = Name(EventTypes, type);
+        // ISO 14229-1: bit 6 is storageState, bits 5-0 are the eventType (bit 7 is suppressPosRspMsgIndicationBit).
+        var type = (byte)(data[1] & 0x3F);
+        objectText = Name(EventTypes, type) + ((data[1] & 0x40) != 0 ? " (storeEvent)" : string.Empty);
         return RoeBody(objectText, type, data.AsSpan(2), hasEventCount: false);
     }
 
     private static string DescribeRoeResponse(byte[] data)
     {
         if (data.Length < 2) return "Truncated ResponseOnEvent response";
-        var type = (byte)(data[1] & 0x7F);
-        var name = Name(EventTypes, type);
+        var type = (byte)(data[1] & 0x3F);
+        var name = Name(EventTypes, type) + ((data[1] & 0x40) != 0 ? " (storeEvent)" : string.Empty);
         if (data.Length < 3) return name;
         return RoeBody(name, type, data.AsSpan(2), hasEventCount: true);
     }

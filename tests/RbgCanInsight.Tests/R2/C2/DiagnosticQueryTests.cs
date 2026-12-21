@@ -103,6 +103,16 @@ public sealed class DiagnosticQueryTests
     }
 
     [Fact]
+    public void AbsurdlyLongQueryIsRejectedInsteadOfOverflowingTheStack()
+    {
+        var q = string.Join(" ", Enumerable.Repeat("svc=22", 200_000));
+        var r = DiagnosticQuery.Parse(q);
+        Assert.False(r.IsValid);
+        Assert.NotEmpty(r.Errors);
+        Assert.True(DiagnosticQuery.Parse(string.Join(" ", Enumerable.Repeat("svc=22", 100))).IsValid);
+    }
+
+    [Fact]
     public void EmptyQueryMatchesEverything()
     {
         Assert.Equal(10, Run("").Count);

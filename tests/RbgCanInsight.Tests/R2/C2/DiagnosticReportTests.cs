@@ -98,6 +98,11 @@ public sealed class DiagnosticReportTests
         Assert.EndsWith("1234", r.RedactIdentifier(0xF190, "VIN", C2Fixtures.Vin, true));
         Assert.Equal("SW-1.2.3", r.RedactIdentifier(0xF189, "Software version", "SW-1.2.3", false));
         Assert.Equal("a.blf", r.Redact("/home/user/x/a.blf"));
+        var spaced = r.Redact(@"log at C:\Users\Jane Doe\My Documents\run 1.blf for review");
+        Assert.DoesNotContain("Jane", spaced);
+        Assert.DoesNotContain("Documents", spaced);
+        Assert.Contains("run 1.blf", spaced);
+        Assert.Contains("for review", spaced);
         Assert.Equal("", r.RedactPerson("  "));
         Assert.Equal("v", NullRedactor.Instance.Redact("v"));
     }
