@@ -62,6 +62,25 @@ public static class DtcFormats
         return (low | (mid << 8) | ((last >> 5) << 16), last & 0x1F);
     }
 
+    /// <summary>Number of bytes after the 3-byte DTC that belong to the DTC itself: 1 for the J1939 form (the fourth
+    /// byte: conversion method bit and occurrence count, as in a J1939 DM1 DTC), otherwise 0.
+    /// The 0x19 byte placement for format 0x02 follows public descriptions of ISO 14229-1 / SAE J1939-73 and is not
+    /// verified against the standards; it is only applied when the caller states the format.</summary>
+    public static int ExtraBytes(DtcFormat? format) => format == DtcFormat.J1939 ? 1 : 0;
+
+    /// <summary>J1939 fourth DTC byte: bit 7 conversion method (SPN conversion version), bits 0-6 occurrence count.</summary>
+    public static (bool ConversionMethod, int Occurrence) J1939Extra(byte fourth) => ((fourth & 0x80) != 0, fourth & 0x7F);
+
+    /// <summary>Rendering with the optional fourth byte: "SPN 110 FMI 3 OC 5" (plus " CM 1" when the conversion
+    /// method bit is set; occurrence 127 means "not available" is NOT assumed: the number is shown as is).</summary>
+    public static string Render(int code24, DtcFormat? format, byte? extra)
+    {
+        if (format != DtcFormat.J1939 || extra is not { } fourth) return Render(code24, format);
+        var (spn, fmi) = J1939Parts(code24 & 0xFFFFFF);
+        var (cm, oc) = J1939Extra(fourth);
+        return string.Create(CultureInfo.InvariantCulture, $"SPN {spn} FMI {fmi} OC {oc}{(cm ? " CM 1" : string.Empty)}");
+    }
+
     public static string Render(int code24, DtcFormat? format)
     {
         code24 &= 0xFFFFFF;
@@ -186,7 +205,8 @@ public sealed record DtcReportEntry(
     byte? Severity = null,
     byte? FunctionalUnit = null,
     byte? Counter = null,
-    byte? RecordNumber = null);
+    byte? RecordNumber = null,
+    byte? Extra = null);
 
 /// <summary>Structured result of <see cref="DtcReportParser.Parse"/>.</summary>
 public sealed record DtcReport(
@@ -210,7 +230,10 @@ public sealed record DtcReport(
 /// here (see <see cref="DtcRecordDecoder"/>).</summary>
 public static class DtcReportParser
 {
-    public static DtcReport? Parse(ReadOnlySpan<byte> response)
+    /// <param name="learnedFormat">DTCFormatIdentifier the tester learned earlier (list responses do not carry it).
+    /// <see cref="DtcFormat.J1939"/> makes every DTC four bytes wide (see <see cref="DtcFormats.ExtraBytes"/>);
+    /// without it, or when the response itself carries a different format id, the 3-byte layout is used.</param>
+    public static DtcReport? Parse(ReadOnlySpan<byte> response, DtcFormat? learnedFormat = null)
     {
         if (response.Length < 2 || response[0] != 0x59) return null;
         var sub = (byte)(response[1] & 0x7F);
@@ -243,16 +266,18 @@ public static class DtcReportParser
                 break;
 
             case DtcResponseKind.StatusList:
-                ParseStatusList(data, layout, entries, issues, out availability, out format);
+                ParseStatusList(data, layout, learnedFormat, entries, issues, out availability, out format);
                 break;
 
             case DtcResponseKind.SnapshotIdentification:
             {
                 var offset = 2;
-                while (offset + 4 <= data.Length)
+                var xs = DtcFormats.ExtraBytes(learnedFormat);
+                while (offset + 4 + xs <= data.Length)
                 {
-                    entries.Add(new DtcReportEntry(Dtc3(data, offset), null, RecordNumber: data[offset + 3]));
-                    offset += 4;
+                    entries.Add(new DtcReportEntry(Dtc3(data, offset), null, RecordNumber: data[offset + 3 + xs],
+                        Extra: xs == 1 ? data[offset + 3] : null));
+                    offset += 4 + xs;
                 }
                 if (offset != data.Length) issues.Add($"{data.Length - offset} trailing byte(s) do not form a whole record.");
                 break;
@@ -261,17 +286,19 @@ public static class DtcReportParser
             case DtcResponseKind.FaultCounters:
             {
                 var offset = 2;
-                while (offset + 4 <= data.Length)
+                var xf = DtcFormats.ExtraBytes(learnedFormat);
+                while (offset + 4 + xf <= data.Length)
                 {
-                    entries.Add(new DtcReportEntry(Dtc3(data, offset), null, Counter: data[offset + 3]));
-                    offset += 4;
+                    entries.Add(new DtcReportEntry(Dtc3(data, offset), null, Counter: data[offset + 3 + xf],
+                        Extra: xf == 1 ? data[offset + 3] : null));
+                    offset += 4 + xf;
                 }
                 if (offset != data.Length) issues.Add($"{data.Length - offset} trailing byte(s) do not form a whole record.");
                 break;
             }
 
             case DtcResponseKind.RecordData:
-                ParseRecordHeader(data, layout, entries, issues);
+                ParseRecordHeader(data, layout, learnedFormat, entries, issues);
                 break;
         }
 
@@ -280,7 +307,7 @@ public static class DtcReportParser
         return new DtcReport(sub, layout.Name, layout.Response, availability, format, count, entries, issues, group);
     }
 
-    private static void ParseStatusList(ReadOnlySpan<byte> data, DtcReportLayout layout,
+    private static void ParseStatusList(ReadOnlySpan<byte> data, DtcReportLayout layout, DtcFormat? learnedFormat,
         List<DtcReportEntry> entries, List<string> issues, out byte? availability, out byte? format)
     {
         availability = null;
@@ -297,23 +324,28 @@ public static class DtcReportParser
         if (layout.HasAvailabilityMask && maskIndex < prefixEnd) availability = data[maskIndex];
         if (layout.FormatOffset >= 0 && 2 + layout.FormatOffset < data.Length) format = data[2 + layout.FormatOffset];
 
-        var recordLength = layout.Leading + 4;
+        // A format id inside the response wins over the one learned earlier.
+        var effective = format is { } id ? DtcFormats.FromIdentifier(id) : learnedFormat;
+        var extra = DtcFormats.ExtraBytes(effective);
+        var recordLength = layout.Leading + 4 + extra;
         var offset = prefixEnd;
         while (offset + recordLength <= data.Length)
         {
             var at = offset + layout.Leading;
-            entries.Add(new DtcReportEntry(Dtc3(data, at), data[at + 3],
+            entries.Add(new DtcReportEntry(Dtc3(data, at), data[at + 3 + extra],
                 Severity: layout.Leading >= 1 ? data[offset] : null,
-                FunctionalUnit: layout.Leading >= 2 ? data[offset + 1] : null));
+                FunctionalUnit: layout.Leading >= 2 ? data[offset + 1] : null,
+                Extra: extra == 1 ? data[at + 3] : null));
             offset += recordLength;
         }
         if (offset != data.Length)
             issues.Add($"{data.Length - offset} trailing byte(s) do not form a whole {recordLength}-byte record.");
     }
 
-    private static void ParseRecordHeader(ReadOnlySpan<byte> data, DtcReportLayout layout,
+    private static void ParseRecordHeader(ReadOnlySpan<byte> data, DtcReportLayout layout, DtcFormat? learnedFormat,
         List<DtcReportEntry> entries, List<string> issues)
     {
+        var x = DtcFormats.ExtraBytes(learnedFormat);
         // Only the leading DTC and status are structural; the record bytes that follow depend on the catalog.
         var offset = layout.SubFunction switch
         {
@@ -323,23 +355,23 @@ public static class DtcReportParser
         };
         if (layout.SubFunction == 0x05)
         {
-            if (data.Length < 7) { issues.Add("Stored-data record shorter than 5 bytes."); return; }
-            entries.Add(new DtcReportEntry(Dtc3(data, 3), data[6], RecordNumber: data[2]));
+            if (data.Length < 7 + x) { issues.Add($"Stored-data record shorter than {5 + x} bytes."); return; }
+            entries.Add(new DtcReportEntry(Dtc3(data, 3), data[6 + x], RecordNumber: data[2], Extra: x == 1 ? data[6] : null));
             return;
         }
         if (layout.SubFunction == 0x16)
         {
             if (data.Length < 3) { issues.Add("Missing record number."); return; }
-            if (data.Length >= 7) entries.Add(new DtcReportEntry(Dtc3(data, 3), data[6], RecordNumber: data[2]));
+            if (data.Length >= 7 + x) entries.Add(new DtcReportEntry(Dtc3(data, 3), data[6 + x], RecordNumber: data[2], Extra: x == 1 ? data[6] : null));
             else if (data.Length > 3) issues.Add("Truncated DTC and status record.");
             return;
         }
-        if (data.Length < offset + 4)
+        if (data.Length < offset + 4 + x)
         {
             if (data.Length > 2) issues.Add("Truncated DTC and status record.");
             return;
         }
-        entries.Add(new DtcReportEntry(Dtc3(data, offset), data[offset + 3]));
+        entries.Add(new DtcReportEntry(Dtc3(data, offset), data[offset + 3 + x], Extra: x == 1 ? data[offset + 3] : null));
     }
 
     private static int Dtc3(ReadOnlySpan<byte> data, int offset) =>
