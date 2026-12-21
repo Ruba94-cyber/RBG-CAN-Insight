@@ -521,10 +521,13 @@ public static class OdxCatalogReader
             var engineering = sidValue == 0x22
                 ? DiagnosticParameterHierarchyReader.FromOdx(service, elementsById, shortNameIndex)
                 : DiagnosticParameterHierarchyReader.FromOdxRequest(request, elementsById, shortNameIndex);
+            var dynamicLayout = sidValue == 0x22
+                ? CompileDynamicLayout(service, elementsById, shortNameIndex) : null;
             DiagnosticDidDefinitionMerger.AddOrMerge(parameters, new DidParameter(
                 key, TrimServiceName(name), longName, description, unit,
                 minimum, maximum, factor, offset, dataType, bitLength, ecuName,
-                Path.GetFullPath(path), fields, engineering),
+                Path.GetFullPath(path), fields, engineering)
+                { DynamicLayout = dynamicLayout },
                 $"ODX SID 0x{sidValue:X2}: {shortName}");
         }
 
@@ -658,6 +661,13 @@ public static class OdxCatalogReader
 
             var description = dtc.Descendants()
                 .FirstOrDefault(element => element.Name.LocalName == "DESC")?.Value.Trim() ?? string.Empty;
+            var snapshotBlocks = Pick(env.Snapshot, env.AllSnapshot, (int)value);
+            var extendedBlocks = Pick(env.Extended, env.AllExtended, (int)value);
+            var records = new List<DiagnosticDtcRecord>();
+            for (var i = 0; i < snapshotBlocks.Count; i++)
+                records.Add(new DiagnosticDtcRecord(DtcLayoutKind.Snapshot, i + 1, false, snapshotBlocks[i].Fields));
+            for (var i = 0; i < extendedBlocks.Count; i++)
+                records.Add(new DiagnosticDtcRecord(DtcLayoutKind.Extended, i + 1, false, extendedBlocks[i].Fields));
             result.TryAdd((int)value, new DiagnosticTroubleCode(
                 (int)value,
                 name,
@@ -665,20 +675,23 @@ public static class OdxCatalogReader
                 description,
                 ecuName,
                 Path.GetFullPath(path),
-                Pick(env.Snapshot, env.AllSnapshot, (int)value),
-                Pick(env.Extended, env.AllExtended, (int)value)));
+                snapshotBlocks.Count > 0 ? snapshotBlocks[0].Fields : null,
+                extendedBlocks.Count > 0 ? extendedBlocks[0].Fields : null)
+            {
+                Records = records,
+                Severity = ChildValue(dtc, "LEVEL") is { Length: > 0 } level ? "Level " + level : string.Empty
+            });
         }
 
         return result.Values.OrderBy(dtc => dtc.Code).ToArray();
 
-        static IReadOnlyList<DiagnosticFieldDefinition>? Pick(
-            Dictionary<int, List<DiagnosticFieldDefinition>> specific,
-            List<DiagnosticFieldDefinition> all, int code)
+        static IReadOnlyList<EnvBlock> Pick(
+            Dictionary<int, List<EnvBlock>> specific, List<EnvBlock> all, int code)
         {
-            // A block naming this DTC wins over an ALL-VALUE block; they are not concatenated
-            // because both would claim the same byte positions.
+            // Blocks naming this DTC win over ALL-VALUE blocks; they are never concatenated because
+            // several environments would claim the same byte positions.
             if (specific.TryGetValue(code, out var own) && own.Count > 0) return own;
-            return all.Count > 0 ? all : null;
+            return all;
         }
     }
 
@@ -789,6 +802,30 @@ public static class OdxCatalogReader
         return (string.Empty, null, null, null, null, string.Empty, null, "Not declared", false);
     }
 
+    /// <summary>Compiles the first positive response that uses structured constructs (see
+    /// <see cref="OdxStructuredCompiler"/>); null when every response is a plain list of scalars.</summary>
+    private static OdxDynamicLayout? CompileDynamicLayout(
+        XElement service,
+        IReadOnlyDictionary<string, XElement> elementsById,
+        IReadOnlyDictionary<string, XElement?> shortNameIndex)
+    {
+        foreach (var responseRef in service.Descendants().Where(e => e.Name.LocalName == "POS-RESPONSE-REF"))
+        {
+            var responseId = (string?)responseRef.Attribute("ID-REF");
+            if (responseId is null || !elementsById.TryGetValue(responseId, out var response)) continue;
+            var responseParams = response.Descendants().Where(e => e.Name.LocalName == "PARAM").ToArray();
+            var dataParams = responseParams.Where(IsResponseDataParameter).ToArray();
+            var positions = dataParams.Select(p => TryParseInt(ChildValue(p, "BYTE-POSITION")))
+                .Where(p => p is >= 0).Select(p => p!.Value).ToArray();
+            var sidInResponse = responseParams.Any(p =>
+                ((string?)p.Attribute("SEMANTIC"))?.Contains("SERVICE-ID", StringComparison.OrdinalIgnoreCase) == true);
+            var origin = sidInResponse || positions.Length > 0 && positions.Min() >= 3 ? 3 : 0;
+            var layout = OdxStructuredCompiler.Compile(response, elementsById, shortNameIndex, origin);
+            if (layout is not null) return layout;
+        }
+        return null;
+    }
+
     private static IReadOnlyList<DiagnosticFieldDefinition> ResolveResponseFields(
         XElement service,
         IReadOnlyDictionary<string, XElement> elementsById,
@@ -885,18 +922,26 @@ public static class OdxCatalogReader
     /// environment record, which is where the 0x19 decoder starts reading after the record number.
     /// ODX has no separate extended-data element: a block is extended only when its own
     /// SEMANTIC or name says so (EXT...); everything else is a snapshot.</summary>
-    private static (Dictionary<int, List<DiagnosticFieldDefinition>> Snapshot,
-        Dictionary<int, List<DiagnosticFieldDefinition>> Extended,
-        List<DiagnosticFieldDefinition> AllSnapshot, List<DiagnosticFieldDefinition> AllExtended)
-        ReadEnvironmentData(
-            XDocument document,
-            IReadOnlyDictionary<string, XElement> elementsById,
-            IReadOnlyDictionary<string, XElement?> shortNameIndex)
+    private sealed record EnvBlock(string Name, IReadOnlyList<DiagnosticFieldDefinition> Fields);
+
+    private sealed record EnvData(
+        Dictionary<int, List<EnvBlock>> Snapshot, Dictionary<int, List<EnvBlock>> Extended,
+        List<EnvBlock> AllSnapshot, List<EnvBlock> AllExtended);
+
+    /// <summary>ISO 22901 ENV-DATA blocks, grouped by the DTC codes they name (DTC-VALUES) or, for
+    /// ALL-VALUE, applied to every DTC of the ECU. Each block stays a separate record (several environments per DTC
+    /// are normal); positions are relative to the start of the environment record. ODX has no separate
+    /// extended-data element: a block is extended only when its own SEMANTIC or name says so (EXT...);
+    /// everything else is a snapshot.</summary>
+    private static EnvData ReadEnvironmentData(
+        XDocument document,
+        IReadOnlyDictionary<string, XElement> elementsById,
+        IReadOnlyDictionary<string, XElement?> shortNameIndex)
     {
-        var snapshot = new Dictionary<int, List<DiagnosticFieldDefinition>>();
-        var extended = new Dictionary<int, List<DiagnosticFieldDefinition>>();
-        var allSnapshot = new List<DiagnosticFieldDefinition>();
-        var allExtended = new List<DiagnosticFieldDefinition>();
+        var snapshot = new Dictionary<int, List<EnvBlock>>();
+        var extended = new Dictionary<int, List<EnvBlock>>();
+        var allSnapshot = new List<EnvBlock>();
+        var allExtended = new List<EnvBlock>();
         foreach (var env in document.Descendants().Where(e => e.Name.LocalName == "ENV-DATA"))
         {
             var label = string.Join(' ', (string?)env.Attribute("SEMANTIC"), ChildValue(env, "SHORT-NAME"),
@@ -911,18 +956,18 @@ public static class OdxCatalogReader
                 if (field is not null) fields.Add(field);
             }
             if (fields.Count == 0) continue;
-            fields = fields.OrderBy(f => f.BitOffset).ToList();
+            var block = new EnvBlock(ChildValue(env, "SHORT-NAME"), fields.OrderBy(f => f.BitOffset).ToArray());
             if (env.Elements().Any(e => e.Name.LocalName == "ALL-VALUE"))
-                (isExtended ? allExtended : allSnapshot).AddRange(fields);
+                (isExtended ? allExtended : allSnapshot).Add(block);
             var target = isExtended ? extended : snapshot;
             foreach (var value in env.Descendants().Where(e => e.Name.LocalName == "DTC-VALUE"))
             {
                 if (TryParseUnsigned(value.Value) is not { } code || code > 0xFFFFFF) continue;
                 if (!target.TryGetValue((int)code, out var list)) target[(int)code] = list = [];
-                list.AddRange(fields);
+                list.Add(block);
             }
         }
-        return (snapshot, extended, allSnapshot, allExtended);
+        return new EnvData(snapshot, extended, allSnapshot, allExtended);
     }
 
     /// <summary>Read only transformations that can be represented by one

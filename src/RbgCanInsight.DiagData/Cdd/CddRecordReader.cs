@@ -22,7 +22,9 @@ internal sealed record CddRecordLayout(
 /// <see cref="CddTemplateResolver"/> converts it using the response header width.</item>
 /// <item>A datatype that is missing, ambiguous or without a coded length makes every following position
 /// unknown until an explicit resolvable BITOFFSET restores it; such fields are raw-only (offset -1).</item>
-/// <item>Piecewise, float, BCD and unknown encodings keep their offsets but are never physically converted.</item>
+/// <item>Float (32/64 bit), packed BCD (4/8 bit), piecewise chains with declared ranges, interpolation tables and
+/// text ranges are converted through <see cref="CddConversion"/>; fixed-size arrays expand to one field per element.
+/// Anything not fully understood keeps its offset but is raw only, with the reason in the issue list.</item>
 /// <item>Unknown elements are ignored.</item>
 /// </list>
 /// </summary>
@@ -30,6 +32,7 @@ internal static class CddRecordReader
 {
     private const int MaximumDepth = 24;
     private const int MaximumFields = 20000;
+    private const int MaximumArray = 256;
 
     public static CddRecordLayout Read(
         IEnumerable<XElement> containers, IReadOnlyDictionary<string, XElement> byId, int? headerBits)
@@ -58,8 +61,27 @@ internal static class CddRecordReader
                 case "STRUCT":
                     ApplyExplicitPosition(element, Label(element, prefix));
                     var structPrefix = Label(element, prefix);
-                    foreach (var child in element.Elements())
-                        Process(child, structPrefix, depth + 1);
+                    var repeat = StructCount(element);
+                    if (repeat > 1 && element.Descendants().Any(d => d.Attributes().Any(a =>
+                            a.Name.LocalName.Equals("bitoffset", StringComparison.OrdinalIgnoreCase)) ||
+                            d.Name.LocalName == "BITOFFSET"))
+                    {
+                        Issues.Add($"Array '{structPrefix}' has members with explicit positions; only its first element is laid out, the rest is raw only.");
+                        repeat = 1;
+                        foreach (var child in element.Elements())
+                            Process(child, structPrefix + "[0]", depth + 1);
+                        _cursor = null;
+                        break;
+                    }
+                    if (repeat <= 1)
+                    {
+                        foreach (var child in element.Elements())
+                            Process(child, structPrefix, depth + 1);
+                        break;
+                    }
+                    for (var i = 0; i < repeat; i++)
+                        foreach (var child in element.Elements())
+                            Process(child, $"{structPrefix}[{i}]", depth + 1);
                     break;
                 case "GAPDATAOBJ":
                     ApplyExplicitPosition(element, "gap");
@@ -99,11 +121,25 @@ internal static class CddRecordReader
             }
 
             var encoding = ((string?)coded!.Attribute("enc"))?.Trim().ToLowerInvariant() ?? string.Empty;
+            var count = ElementCount(coded, encoding);
+            if (count > 1)
+            {
+                // A fixed-size array of numeric elements becomes one field per element.
+                var each = bits.Value / count;
+                for (var i = 0; i < count && Fields.Count < MaximumFields; i++)
+                    AddField(element, type, coded, $"{name}[{i}]", each, encoding);
+                return;
+            }
+            AddField(element, type, coded, name, bits.Value, encoding);
+        }
+
+        private void AddField(XElement element, XElement type, XElement coded, string name, int bits, string encoding)
+        {
             var signed = (string?)coded.Attribute("sig") == "1";
             var byteOrder = ByteOrderOf(coded, element);
             var offset = _cursor is { } c && c <= int.MaxValue ? (int)c : -1;
             var aligned = offset >= 0 && offset % 8 == 0 && bits % 8 == 0;
-            if (byteOrder.Length == 0 && aligned && encoding is "uns" or "asc" && offset >= 0 && offset % 8 == 0 && bits % 8 == 0)
+            if (byteOrder.Length == 0 && aligned && encoding is "uns" or "asc" or "bcd" or "flt" or "dbl" or "ieee")
                 byteOrder = "BIG_ENDIAN"; // ISO 14229 data records are big-endian unless a field says otherwise.
 
             var dataType = encoding switch
@@ -111,7 +147,7 @@ internal static class CddRecordReader
                 "uns" => signed ? "A_INT32" : "A_UINT32",
                 "asc" => "A_ASCIISTRING",
                 "bcd" => "A_BCD",
-                "flt" or "dbl" or "ieee" => "A_FLOAT",
+                "flt" or "dbl" or "ieee" => bits == 64 ? "A_FLOAT64" : "A_FLOAT32",
                 "" => "A_BYTEFIELD",
                 _ => "A_" + encoding.ToUpperInvariant()
             };
@@ -119,6 +155,7 @@ internal static class CddRecordReader
             double? factor = null, shift = null;
             var piecewise = false;
             var values = (IReadOnlyList<DiagnosticEnumValue>)[];
+            var meanings = (IReadOnlyList<DiagnosticDeclaredValueMeaning>)[];
             switch (type.Name.LocalName)
             {
                 case "LINCOMP":
@@ -135,19 +172,46 @@ internal static class CddRecordReader
                     }
                     break;
                 case "TEXTTBL":
-                    values = OdxDeclaredValueReader.ExactIntegerValues(CddDeclaredValueReader.Read(type));
+                    meanings = CddDeclaredValueReader.Read(type);
+                    values = OdxDeclaredValueReader.ExactIntegerValues(meanings);
                     break;
             }
 
             var integer = encoding is "uns" && bits <= 64;
             var text = encoding is "asc";
-            var convertible = offset >= 0 && !piecewise && (integer || text) && (byteOrder.Length > 0 || bits == 8 && offset % 8 == 0);
+            var isFloat = encoding is "flt" or "dbl" or "ieee";
+            var isBcd = encoding is "bcd";
+            OdxFieldCoding? coding = null;
+            string? conversionIssue = null;
+            if (offset >= 0 && aligned && !text)
+            {
+                if (isFloat) coding = CddConversion.ForFloat(type, name, bits, out conversionIssue);
+                else if (isBcd) coding = CddConversion.ForBcd(type, name, bits, out conversionIssue);
+                else if (integer) coding = CddConversion.ForInteger(type, name, signed, meanings, out conversionIssue);
+            }
+            else if (offset >= 0 && integer)
+            {
+                coding = CddConversion.ForInteger(type, name, signed, meanings, out conversionIssue);
+            }
+            if (coding is not null)
+            {
+                piecewise = false;
+                factor = shift = null;
+                if (isBcd) dataType = "A_UINT32";
+            }
+            if (conversionIssue is not null) Issues.Add(conversionIssue);
+
+            var convertible = coding is not null
+                ? byteOrder.Length > 0 || bits == 8 && offset % 8 == 0
+                : offset >= 0 && !piecewise && (integer || text) && (byteOrder.Length > 0 || bits == 8 && offset % 8 == 0);
             var description = ChildText(element, "DESC");
             if (offset < 0)
                 description = Join(description, "Position unknown: raw only.");
+            else if (conversionIssue is not null)
+                description = Join(description, "Conversion not applied: raw coded value only.");
             else if (piecewise)
                 description = Join(description, "Piecewise conversion is not applied: raw coded value only.");
-            else if (!integer && !text)
+            else if (coding is null && !integer && !text)
                 description = Join(description, $"Encoding '{(encoding.Length == 0 ? "unspecified" : encoding)}' is not converted: raw only.");
             else if (byteOrder.Length == 0 && !convertible)
                 description = Join(description, "Byte order is not declared for this unaligned field: raw only.");
@@ -158,7 +222,7 @@ internal static class CddRecordReader
                 longName,
                 description,
                 offset,
-                bits.Value,
+                bits,
                 dataType,
                 CddDataTypeReader.PhysicalUnit(type),
                 DirectDouble(element, "MINVALUE", "MIN"),
@@ -168,8 +232,9 @@ internal static class CddRecordReader
                 IsSigned: signed && integer,
                 ByteOrder: byteOrder,
                 Values: values,
-                SupportsPhysicalConversion: convertible));
-            if (_cursor is not null) _cursor += bits.Value;
+                SupportsPhysicalConversion: convertible,
+                Odx: convertible ? coding : null));
+            if (_cursor is not null) _cursor += bits;
         }
 
         /// <summary>An explicit BITOFFSET (attribute or child) re-anchors the cursor from the PDU start.</summary>
@@ -198,6 +263,21 @@ internal static class CddRecordReader
             _cursor = relative;
         }
     }
+
+    /// <summary>Number of elements of a fixed-size numeric array (qty="field", equal min and max); 1 otherwise.
+    /// Text and untyped byte fields stay a single field.</summary>
+    private static int ElementCount(XElement coded, string encoding)
+    {
+        if ((string?)coded.Attribute("qty") != "field" || encoding is not ("uns" or "bcd" or "flt" or "dbl" or "ieee")) return 1;
+        return int.TryParse((string?)coded.Attribute("minsz"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var min) &&
+               int.TryParse((string?)coded.Attribute("maxsz"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var max) &&
+               min == max && min is > 1 and <= MaximumArray ? min : 1;
+    }
+
+    private static int StructCount(XElement element) =>
+        int.TryParse((string?)element.Attribute("minsz"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var min) &&
+        int.TryParse((string?)element.Attribute("maxsz"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var max) &&
+        min == max && min is > 1 and <= MaximumArray ? min : 1;
 
     private static int? CodedBits(XElement? coded)
     {

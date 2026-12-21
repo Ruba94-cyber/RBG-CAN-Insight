@@ -62,6 +62,11 @@ public sealed record DidParameter(
     IReadOnlyList<DiagnosticEngineeringParameter>? EngineeringParameterDefinitions = null,
     IReadOnlyList<string>? DefinitionIssues = null)
 {
+    /// <summary>Compiled structured layout (MUX, TABLE, STATIC/DYNAMIC/END-OF-PDU fields, length-info types) of the
+    /// DID's read response, when it uses constructs a flat <see cref="Fields"/> list cannot express. Decode it with
+    /// <see cref="OdxStructuredDecoder"/>; null for plain fixed layouts and for CDD.</summary>
+    public OdxDynamicLayout? DynamicLayout { get; init; }
+
     /// <summary>Warnings when several service definitions share a DID or have
     /// conflicting physical layouts. Never treat merged engineering metadata as
     /// evidence that those layouts are interchangeable.</summary>
@@ -75,6 +80,13 @@ public sealed record DidParameter(
     public string DisplayName => string.IsNullOrWhiteSpace(LongName) ? Name : LongName;
     public IReadOnlyList<DiagnosticFieldDefinition> Fields => FieldDefinitions ?? [];
 }
+
+public enum DtcLayoutKind { Snapshot, Extended }
+
+/// <summary>One snapshot or extended-data record layout of a DTC, keyed by its record number. When the source
+/// does not state a number, <see cref="NumberDeclared"/> is false and the number is the 1-based ordinal.</summary>
+public sealed record DiagnosticDtcRecord(
+    DtcLayoutKind Kind, int RecordNumber, bool NumberDeclared, IReadOnlyList<DiagnosticFieldDefinition> Fields);
 
 /// <summary>One OEM DTC definition recovered from CDD/ODX.</summary>
 public sealed record DiagnosticTroubleCode(
@@ -93,6 +105,14 @@ public sealed record DiagnosticTroubleCode(
     public IReadOnlyList<string> DefinitionFiles => SourceFilesOverride ?? [SourceFile];
     /// <summary>Original Excel worksheet containing an imported DTC, when available.</summary>
     public string SourceSheet { get; init; } = string.Empty;
+    /// <summary>Every snapshot and extended-data record layout the source declares (record number to layout).
+    /// <see cref="SnapshotDefinitions"/>/<see cref="ExtendedDataDefinitions"/> keep the first record of each kind.</summary>
+    public IReadOnlyList<DiagnosticDtcRecord> Records { get; init; } = [];
+    /// <summary>Reasons a record layout (or part of one) of this DTC stayed raw-only.</summary>
+    public IReadOnlyList<string> RecordIssues { get; init; } = [];
+    /// <summary>The layout declared for a record number of the given kind, or null.</summary>
+    public DiagnosticDtcRecord? FindRecord(DtcLayoutKind kind, int recordNumber) =>
+        Records.FirstOrDefault(r => r.Kind == kind && r.RecordNumber == recordNumber);
     /// <summary>Severity text declared for the DTC by the description file (empty when absent).</summary>
     public string Severity { get; init; } = string.Empty;
     /// <summary>Status-availability mask declared by the description file, when stated.</summary>
@@ -201,6 +221,26 @@ public sealed record DiagnosticServiceCondition(
 /// An empty declaration list never proves that no NRC is allowed.</summary>
 public sealed record DiagnosticNrcDeclaration(byte? ServiceId, byte Nrc, string Name = "");
 
+/// <summary>One INPUT / OUTPUT / NEG-OUTPUT parameter of an ODX ECU job. <see cref="DopResolved"/> is false when the
+/// DOP reference does not resolve (reported by the consistency checker).</summary>
+public sealed record DiagnosticJobParameter(
+    string Name, string LongName, string DopName, string DataType, string Unit, bool DopResolved, string DopReference);
+
+/// <summary>An ODX SINGLE-ECU-JOB or MULTIPLE-ECU-JOB. Program code is metadata only: it is never executed.</summary>
+public sealed record DiagnosticJob(
+    string Name, string LongName, bool IsMultiEcu, string FunctionalClass,
+    IReadOnlyList<DiagnosticJobParameter> InputParameters,
+    IReadOnlyList<DiagnosticJobParameter> OutputParameters,
+    IReadOnlyList<DiagnosticJobParameter> NegativeOutputParameters,
+    IReadOnlyList<string> ProgramCodes,
+    IReadOnlyList<string> DiagCommNames,
+    IReadOnlyList<string> UnresolvedDiagComms,
+    string Ecu, string SourceFile)
+{
+    public string Kind => IsMultiEcu ? "MULTIPLE-ECU-JOB" : "SINGLE-ECU-JOB";
+    public string DisplayName => string.IsNullOrWhiteSpace(LongName) ? Name : LongName;
+}
+
 /// <summary>A set of DID definitions loaded from one diagnostic description file.</summary>
 public sealed record DidCatalog(
     string Name,
@@ -219,6 +259,8 @@ public sealed record DidCatalog(
     public IReadOnlyList<DiagnosticSessionDefinition> SessionDefinitions => Sessions ?? [];
     public IReadOnlyList<DiagnosticSecurityLevelDefinition> SecurityLevelDefinitions => SecurityLevels ?? [];
 
+    /// <summary>ODX ECU jobs of the layer chain (empty for CDD). Metadata only.</summary>
+    public IReadOnlyList<DiagnosticJob> Jobs { get; init; } = [];
     /// <summary>Communication parameters (ODX COMPARAM-REFs) in effect for this ECU layer; empty when none.</summary>
     public IReadOnlyList<DiagnosticCommParam> CommunicationParameters { get; init; } = [];
     /// <summary>P2 / P2* / STmin limits from <see cref="CommunicationParameters"/> when their units are declared.</summary>

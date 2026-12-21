@@ -32,12 +32,22 @@ public sealed class CddField
     /// <summary>Omits the datatype reference so the type cannot be resolved.</summary>
     public bool UnresolvedType { get; init; }
     public bool IsGap { get; init; }
+    /// <summary>Fixed element count: a numeric array (qty="field") or, for a STRUCT, a repeated structure.</summary>
+    public int Count { get; init; } = 1;
+    /// <summary>Piecewise scale chain: inclusive raw range and factor/offset of each segment.</summary>
+    public IReadOnlyList<(double Lo, double Hi, double F, double O)> Segments { get; init; } = [];
+    /// <summary>Interpolation table points (raw x, physical y).</summary>
+    public IReadOnlyList<(double X, double Y)> Points { get; init; } = [];
+    /// <summary>Text table entries covering a raw range.</summary>
+    public IReadOnlyList<(int Lo, int Hi, string Text)> EnumRanges { get; init; } = [];
     public IReadOnlyList<CddField> Children { get; init; } = [];
     public bool IsStruct => Children.Count > 0;
 
     public static CddField Gap(int bits) => new() { IsGap = true, Bits = bits };
     public static CddField Struct(string name, params CddField[] children) =>
         new() { Name = name, Children = children };
+    public static CddField StructArray(string name, int count, params CddField[] children) =>
+        new() { Name = name, Children = children, Count = count };
 }
 
 public sealed class CddBuilder
@@ -60,6 +70,9 @@ public sealed class CddBuilder
     private readonly List<RecordSpec> _records = [];
     private readonly List<ParamRoutineSpec> _paramRoutines = [];
     private readonly List<DtcRecordSpec> _dtcRecords = [];
+    private sealed record DtcSetSpec(int Code, string Name, IReadOnlyList<(int? No, IReadOnlyList<CddField> Fields)> Snapshots,
+        IReadOnlyList<(int? No, IReadOnlyList<CddField> Fields)> Extended);
+    private readonly List<DtcSetSpec> _dtcSets = [];
     private readonly List<string> _extraXml = [];
     private int _typeCounter;
     private string _ecu = "SYNTH_ECU";
@@ -111,6 +124,15 @@ public sealed class CddBuilder
         string severity = "", int? statusMask = null)
     {
         _dtcRecords.Add(new DtcRecordSpec(code, name, text, snapshot ?? [], extended ?? [], severity, statusMask));
+        return this;
+    }
+
+    /// <summary>A DTC with several snapshot and extended-data records, each optionally numbered.</summary>
+    public CddBuilder DtcWithRecordSets(int code, string name,
+        IReadOnlyList<(int? No, IReadOnlyList<CddField> Fields)>? snapshots = null,
+        IReadOnlyList<(int? No, IReadOnlyList<CddField> Fields)>? extended = null)
+    {
+        _dtcSets.Add(new DtcSetSpec(code, name, snapshots ?? [], extended ?? []));
         return this;
     }
 
@@ -187,6 +209,10 @@ public sealed class CddBuilder
             dtcExt.Add(EmitObjects(sb, t.Extended));
         }
 
+        var setBodies = new List<(List<string> Snap, List<string> Ext)>();
+        foreach (var t in _dtcSets)
+            setBodies.Add((t.Snapshots.Select(r => EmitObjects(sb, r.Fields)).ToList(), t.Extended.Select(r => EmitObjects(sb, r.Fields)).ToList()));
+
         sb.Append("    <DIAGCLASS>\n");
         for (var i = 0; i < _records.Count; i++)
         {
@@ -252,6 +278,17 @@ public sealed class CddBuilder
             if (dtcExt[i].Length > 0) sb.Append("<EXTDATA>").Append(dtcExt[i]).Append("</EXTDATA>");
             sb.Append("</DTC>\n");
         }
+        for (var i = 0; i < _dtcSets.Count; i++)
+        {
+            var t = _dtcSets[i];
+            sb.Append("    <DTC v=\"").Append(t.Code.ToString(CultureInfo.InvariantCulture)).Append("\"><SHORTCUTQUAL>").Append(Esc(t.Name))
+              .Append("</SHORTCUTQUAL><NAME>").Append(Esc(t.Name)).Append("</NAME>");
+            for (var r = 0; r < t.Snapshots.Count; r++)
+                sb.Append("<SNAPSHOT").Append(RecAttr(t.Snapshots[r].No)).Append('>').Append(setBodies[i].Snap[r]).Append("</SNAPSHOT>");
+            for (var r = 0; r < t.Extended.Count; r++)
+                sb.Append("<EXTDATA").Append(RecAttr(t.Extended[r].No)).Append('>').Append(setBodies[i].Ext[r]).Append("</EXTDATA>");
+            sb.Append("</DTC>\n");
+        }
         foreach (var fragment in _extraXml) sb.Append("    ").Append(fragment).Append('\n');
         sb.Append("  </ECUDOC>\n</CANDELA>\n");
         return sb.ToString();
@@ -298,19 +335,26 @@ public sealed class CddBuilder
         }
         if (f.IsStruct)
         {
-            body.Append("<STRUCT").Append(position).Append("><QUAL>").Append(Esc(f.Name)).Append("</QUAL>");
+            var repeat = f.Count > 1 ? " qty=\"field\" minsz=\"" + f.Count.ToString(CultureInfo.InvariantCulture) + "\" maxsz=\"" + f.Count.ToString(CultureInfo.InvariantCulture) + "\"" : "";
+            body.Append("<STRUCT").Append(position).Append(repeat).Append("><QUAL>").Append(Esc(f.Name)).Append("</QUAL>");
             foreach (var child in f.Children) EmitObject(typeSink, body, child);
             body.Append("</STRUCT>");
             return;
         }
         var typeId = "_F" + (_typeCounter++).ToString(CultureInfo.InvariantCulture);
-        var kind = f.Enum.Count > 0 ? "TEXTTBL" : f.Piecewise || f.Factor is not null || f.Offset != 0 || f.Unit.Length > 0 ? "LINCOMP" : "IDENTICAL";
+        var kind = f.Enum.Count > 0 || f.EnumRanges.Count > 0 ? "TEXTTBL" : f.Points.Count > 0 ? "COMPTBL" : f.Segments.Count > 0 || f.Piecewise || f.Factor is not null || f.Offset != 0 || f.Unit.Length > 0 ? "LINCOMP" : "IDENTICAL";
         var endian = f.Endian.Length > 0 ? " endian=\"" + Esc(f.Endian) + "\"" : "";
         typeSink.Append("    <").Append(kind).Append(" id=\"").Append(typeId).Append("\"><QUAL>").Append(Esc(f.Name)).Append("Type</QUAL>")
             .Append("<CVALUETYPE bl=\"").Append(f.Bits.ToString(CultureInfo.InvariantCulture)).Append("\" enc=\"").Append(Esc(f.Encoding))
-            .Append("\" sig=\"").Append(f.Signed ? "1" : "0").Append("\" qty=\"atom\"").Append(endian).Append("/>");
+            .Append("\" sig=\"").Append(f.Signed ? "1" : "0").Append("\" ").Append(f.Count > 1 ? "qty=\"field\" minsz=\"" + f.Count.ToString(CultureInfo.InvariantCulture) + "\" maxsz=\"" + f.Count.ToString(CultureInfo.InvariantCulture) + "\"" : "qty=\"atom\"").Append(endian).Append("/>");
         if (f.Unit.Length > 0) typeSink.Append("<PVALUETYPE bl=\"64\" enc=\"dbl\" sig=\"1\" df=\"flt\" qty=\"atom\"><UNIT>").Append(Esc(f.Unit)).Append("</UNIT></PVALUETYPE>");
-        if (kind == "LINCOMP")
+        if (kind == "COMPTBL")
+            foreach (var (x, y) in f.Points)
+                typeSink.Append("<COMP x=\"").Append(Num(x)).Append("\" y=\"").Append(Num(y)).Append("\"/>");
+        else if (kind == "LINCOMP" && f.Segments.Count > 0)
+            foreach (var (lo, hi, fa, of) in f.Segments)
+                typeSink.Append("<COMP lo=\"").Append(Num(lo)).Append("\" hi=\"").Append(Num(hi)).Append("\" f=\"").Append(Num(fa)).Append("\" o=\"").Append(Num(of)).Append("\"/>");
+        else if (kind == "LINCOMP")
         {
             typeSink.Append("<COMP f=\"").Append(Num(f.Factor ?? 1)).Append("\" o=\"").Append(Num(f.Offset)).Append("\"/>");
             if (f.Piecewise) typeSink.Append("<COMP f=\"2\" o=\"0\"/>");
@@ -318,10 +362,16 @@ public sealed class CddBuilder
         foreach (var (value, text) in f.Enum)
             typeSink.Append("<TEXTMAP s=\"").Append(value.ToString(CultureInfo.InvariantCulture)).Append("\" e=\"").Append(value.ToString(CultureInfo.InvariantCulture))
                 .Append("\"><TEXT><TUV xml:lang=\"en\">").Append(Esc(text)).Append("</TUV></TEXT></TEXTMAP>");
+        foreach (var (lo, hi, text) in f.EnumRanges)
+            typeSink.Append("<TEXTMAP s=\"").Append(lo.ToString(CultureInfo.InvariantCulture)).Append("\" e=\"").Append(hi.ToString(CultureInfo.InvariantCulture))
+                .Append("\"><TEXT><TUV xml:lang=\"en\">").Append(Esc(text)).Append("</TUV></TEXT></TEXTMAP>");
         typeSink.Append("</").Append(kind).Append(">\n");
         body.Append("<DATAOBJ").Append(f.UnresolvedType ? "" : " dtref=\"" + typeId + "\"").Append(position)
             .Append("><QUAL>").Append(Esc(f.Name)).Append("</QUAL></DATAOBJ>");
     }
+
+    private static string RecAttr(int? no) =>
+        no is { } n ? " rn=\"" + n.ToString(CultureInfo.InvariantCulture) + "\"" : "";
 
     private static string Num(double value) => value.ToString("R", CultureInfo.InvariantCulture);
 

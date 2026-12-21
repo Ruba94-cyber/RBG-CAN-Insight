@@ -444,6 +444,7 @@ public static class CddCatalogReader
 
             var records = CddModelReader.ReadDtcRecords(element, typeIndex);
             var attributes = CddModelReader.ReadDtcAttributes(element);
+            var all = CddModelReader.ReadAllDtcRecords(element, typeIndex);
             result.TryAdd((int)value.Value, new DiagnosticTroubleCode(
                 (int)value.Value,
                 name,
@@ -453,7 +454,7 @@ public static class CddCatalogReader
                 Path.GetFullPath(path),
                 records.Snapshot.Count > 0 ? records.Snapshot : null,
                 records.Extended.Count > 0 ? records.Extended : null)
-            { Severity = attributes.Severity, StatusMask = attributes.StatusMask });
+            { Severity = attributes.Severity, StatusMask = attributes.StatusMask, Records = all.Records, RecordIssues = all.Issues });
         }
 
         return result.Values.OrderBy(dtc => dtc.Code).ToArray();

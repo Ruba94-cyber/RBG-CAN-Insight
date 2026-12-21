@@ -239,11 +239,11 @@ public sealed class OdxCompletenessTests : IDisposable
     [InlineData("DYNAMIC-LENGTH-FIELD", """<DYNAMIC-LENGTH-FIELD ID="BLOCK_1"><SHORT-NAME>Dyn</SHORT-NAME><BASIC-STRUCTURE-REF ID-REF="S1"/></DYNAMIC-LENGTH-FIELD>""")]
     [InlineData("STATIC-FIELD", """<STATIC-FIELD ID="BLOCK_1"><SHORT-NAME>Stat</SHORT-NAME><BASIC-STRUCTURE-REF ID-REF="S1"/><FIXED-NUMBER-OF-ITEMS>3</FIXED-NUMBER-OF-ITEMS></STATIC-FIELD>""")]
     [InlineData("TABLE", """<TABLE ID="BLOCK_1"><SHORT-NAME>Tbl</SHORT-NAME><TABLE-ROW ID="R1"><SHORT-NAME>Row</SHORT-NAME><KEY>1</KEY></TABLE-ROW></TABLE>""")]
-    public void StructuredConstruct_LoadsAndProducesAVisibleNotDecodedReason(string construct, string element)
+    public void StructuredConstruct_LoadsAndProducesAVisibleReason(string construct, string element)
     {
         var catalog = Load(DidWithStructure(element, """<STRUCTURE ID="S1"><SHORT-NAME>S</SHORT-NAME><PARAMS/></STRUCTURE>"""));
         Assert.Single(catalog.Parameters);
-        Assert.Contains(catalog.CapabilityNotes, n => n.StartsWith("Not decoded: " + construct, StringComparison.Ordinal));
+        Assert.Contains(catalog.CapabilityNotes, n => n.StartsWith("Partly decoded: " + construct, StringComparison.Ordinal));
     }
 
     [Fact]
@@ -268,12 +268,12 @@ public sealed class OdxCompletenessTests : IDisposable
     [Theory]
     [InlineData("LEADING-LENGTH-INFO-TYPE")]
     [InlineData("PARAM-LENGTH-INFO-TYPE")]
-    public void LengthInfoCodedTypes_AreNotDecoded(string kind)
+    public void LengthInfoCodedTypes_ArePartiallyDecoded(string kind)
     {
         var xml = OdxBuilder.RawDocument(
             $"<DATA-OBJECT-PROP ID=\"D\"><DIAG-CODED-TYPE xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:type=\"{kind}\"/></DATA-OBJECT-PROP>");
         var report = OdxCapabilityAudit.Analyze([XDocument.Parse(xml)]);
-        Assert.Equal(OdxSupportLevel.NotDecoded, Find(report, kind)!.Support.Level);
+        Assert.Equal(OdxSupportLevel.Partial, Find(report, kind)!.Support.Level);
     }
 
     [Fact]
