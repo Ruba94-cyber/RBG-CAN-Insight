@@ -475,6 +475,9 @@
           <Button Content="Export CSV…" Margin="0,0,8,6" Command="{Binding Insight.ExportConformanceCsvCommand}"
                   ToolTip="Write every finding, with its frames and caveat, to a CSV file"
                   AutomationProperties.Name="Export conformance report as CSV" AutomationProperties.AutomationId="conformance.exportCsv" />
+          <Button Content="Export XLSX…" Margin="0,0,8,6" Command="{Binding Insight.ExportConformanceXlsxCommand}"
+                  ToolTip="Write the filtered findings to an Excel workbook with Summary, Findings and Rules sheets"
+                  AutomationProperties.Name="Export conformance report as XLSX" AutomationProperties.AutomationId="conformance.exportXlsx" />
         </WrapPanel>
         <StackPanel Grid.Row="1" Margin="0,0,0,6">
           <TextBlock Text="{Binding Insight.ConformanceSummaryText}" Style="{StaticResource MutedText}"

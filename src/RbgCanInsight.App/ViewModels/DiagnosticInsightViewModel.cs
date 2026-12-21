@@ -70,6 +70,7 @@ public sealed class DiagnosticInsightViewModel : ObservableObject
     private RelayCommand? _openTransferFrameCommand;
     private RelayCommand? _openConformanceFrameCommand;
     private RelayCommand? _exportConformanceCsvCommand;
+    private RelayCommand? _exportConformanceXlsxCommand;
     private RelayCommand? _openSettingsCommand;
     private RelayCommand<string>? _selectSectionCommand;
     private RelayCommand<string>? _selectFlashSubCommand;
@@ -488,6 +489,42 @@ public sealed class DiagnosticInsightViewModel : ObservableObject
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
             _status("The conformance report could not be written: " + exception.Message);
+        }
+    }
+
+    /// <summary>Supplies the name of the open trace for the workbook overview (set by the owner of this view model).</summary>
+    public Func<string?>? TraceNameProvider { get; set; }
+
+    public RelayCommand ExportConformanceXlsxCommand => _exportConformanceXlsxCommand ??= new RelayCommand(ExportConformanceXlsx);
+
+    /// <summary>Writes the findings currently shown (after the severity, source and search filters) to an XLSX workbook
+    /// with Summary, Findings and Rules sheets. Identity masking applies to the free text when it is switched on.</summary>
+    public void ExportConformanceXlsx()
+    {
+        var dialog = new SeamSaveFileDialog
+        {
+            Title = "Export conformance workbook",
+            Filter = "Excel workbook (*.xlsx)|*.xlsx",
+            DefaultExt = ".xlsx",
+            AddExtension = true,
+            FileName = "conformance-report.xlsx"
+        };
+        if (dialog.ShowDialog() != true) return;
+        try
+        {
+            var rows = ConformanceRows.Apply(_allConformance, _conformanceSeverityIndex,
+                SourceAt(_conformanceSourceIndex), _conformanceSearchText);
+            var options = new RbgCanInsight.Analysis.Reports.ConformanceWorkbookOptions
+            {
+                Redactor = _maskIdentity ? new RbgCanInsight.Analysis.Reports.DefaultRedactor(6) : null,
+                TraceName = TraceNameProvider?.Invoke()
+            };
+            RbgCanInsight.Analysis.Reports.ConformanceWorkbookExport.Write(dialog.FileName, rows, _catalogs, options);
+            _status($"Conformance workbook written: {Path.GetFileName(dialog.FileName)} ({rows.Count:N0} finding(s)).");
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            _status("The conformance workbook could not be written: " + exception.Message);
         }
     }
 

@@ -708,7 +708,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         Mapping = new MappingViewModel();
         NextSteps = new NextStepsViewModel(RunNextStepAction, Notice, BuildNextStepsContext);
         Uds = new UdsAnalysisViewModel();
-        Insight = new DiagnosticInsightViewModel(text => StatusText = text);
+        Insight = new DiagnosticInsightViewModel(text => StatusText = text)
+        {
+            TraceNameProvider = () => CurrentTracePhysicalPath
+        };
         Insight.FrameRequested += (_, frameIndex) =>
         {
             if (IsDiagnosticSourceCurrent())
