@@ -243,6 +243,10 @@ public static class CatalogDefinitionExport
             ["Source", "ECU", "Kind", "Identifier", "Section", "Field", "Bit offset", "Bit length",
              "Data type", "Byte order", "Unit", "Signed", "Factor", "Offset", "Description"],
             [6, 7, 12, 13]);
+        var ioControls = new Builder("IO Controls",
+            ["Source", "ECU", "DID", "Name", "Declared control parameters", "Control state fields", "Enable mask fields"]);
+        var dtcRecordLayouts = new Builder("DTC Record Layouts",
+            ["Source", "ECU", "DTC", "Layout", "Key", "Kind", "Fields"]);
         var connections = new Builder("Transport",
             ["Source", "ECU", "Profile", "Request CAN ID", "Response CAN ID", "ID format", "Addressing"]);
         var variants = new Builder("Variants", ["Source", "ECU", "Name", "Type", "Description"]);
@@ -375,6 +379,19 @@ public static class CatalogDefinitionExport
                 AddOtherFields(source, catalog.Ecu, "Routine", key, "Input", routine.InputFields, otherFields);
                 AddOtherFields(source, catalog.Ecu, "Routine", key, "Output", routine.OutputFields, otherFields);
             }
+            foreach (var io in catalog.IoControls)
+            {
+                var key = io.DidHex;
+                if (!baseMatch && !Matches(terms, "IO control", key, io.Name)) continue;
+                ioControls.Add(source, catalog.Ecu, key, io.Name,
+                    string.Join(", ", io.DeclaredControlParameters.Select(b => $"0x{b:X2}")),
+                    string.Join(", ", io.ControlStateFields.Select(f => f.Name)),
+                    string.Join(", ", io.EnableMaskFields.Select(f => f.Name)));
+            }
+            foreach (var dtc in catalog.DtcDefinitions)
+                foreach (var record in dtc.Records)
+                    dtcRecordLayouts.Add(source, catalog.Ecu, dtc.Code.ToString("X6", CultureInfo.InvariantCulture),
+                        record.Label, record.Key, record.Kind.ToString(), string.Join(", ", record.Fields.Select(f => f.Name)));
             foreach (var service in catalog.ServiceDefinitions)
             {
                 if (!baseMatch && !Matches(terms, "Service", $"0x{service.ServiceId:X2}",
@@ -421,6 +438,8 @@ public static class CatalogDefinitionExport
             otherFields.Sheet, connections.Sheet, variants.Sheet,
             engineeringValues.Sheet]);
         if (jobs.Sheet.Rows.Count > 0) sheets.Add(jobs.Sheet);
+        if (ioControls.Sheet.Rows.Count > 0) sheets.Add(ioControls.Sheet);
+        if (dtcRecordLayouts.Sheet.Rows.Count > 0) sheets.Add(dtcRecordLayouts.Sheet);
         return sheets;
     }
 

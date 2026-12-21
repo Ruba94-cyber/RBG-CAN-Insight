@@ -37,7 +37,9 @@ public sealed record RoeSetupRow(RoeSetup Setup)
     public string TimeText => InsightText.Seconds(Setup.SetupTimestampNanoseconds);
     public string EventText => Setup.EventTypeName;
     public string ServiceText => Setup.ServiceToRespondTo is { } s ? "0x" + s.ToString("X2", CultureInfo.InvariantCulture) : "any";
-    public string WindowText => Setup.EventWindowTime is { } w ? "0x" + w.ToString("X2", CultureInfo.InvariantCulture) : "n/a";
+    public string WindowText => Setup.EventWindowTime is { } w
+        ? "0x" + w.ToString("X2", CultureInfo.InvariantCulture) + " \u00B7 " + Setup.WindowNote
+        : "n/a";
     public string StateText => Setup.State.ToString();
     public int LinkedEvents => Setup.LinkedEvents;
     public int FirstFrameIndex => Setup.FrameIndices.Where(i => i >= 0).DefaultIfEmpty(-1).Min();
@@ -48,7 +50,7 @@ public sealed record RoeSetupRow(RoeSetup Setup)
     public static string SummaryText(RoeReport? report) => report is null || report.Setups.Count == 0 && report.Events.Count == 0
         ? "No ResponseOnEvent (0x86) setup or event-triggered response was found in this trace."
         : string.Create(CultureInfo.InvariantCulture,
-            $"{report.Setups.Count:N0} ResponseOnEvent setup(s) \u00B7 {report.Events.Count:N0} event-triggered response(s) \u00B7 event windows are shown, not evaluated.");
+            $"{report.Setups.Count:N0} ResponseOnEvent setup(s) \u00B7 {report.Events.Count:N0} event-triggered response(s) \u00B7 a window is judged only where its value is decodable and a cycle boundary was observed.");
 }
 
 /// <summary>One event-triggered (unsolicited) response, listed individually next to the setups.</summary>
@@ -60,8 +62,8 @@ public sealed record RoeEventRow(RoeEvent Event)
     public string SetupText => Event.SetupId is { } id ? "setup " + (id + 1).ToString(CultureInfo.InvariantCulture) : "none";
     public string StatusText => Event.Status switch
     {
-        RoeLinkStatus.Linked => "Linked to a started event",
-        RoeLinkStatus.LinkedStartNotObserved => "Linked, start not observed",
+        RoeLinkStatus.Linked => Event.AfterWindow ? "Linked, after the setup's window had ended" : "Linked to a started event",
+        RoeLinkStatus.LinkedStartNotObserved => Event.AfterWindow ? "Linked, start not observed, after the window had ended" : "Linked, start not observed",
         RoeLinkStatus.OrphanAfterStop => "After the event was stopped",
         _ => "No matching setup"
     };
