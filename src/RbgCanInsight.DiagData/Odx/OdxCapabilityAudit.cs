@@ -68,7 +68,7 @@ public static class OdxCapabilityAudit
         new("PROG-CODE", OdxSupportLevel.NotDecoded, "Job program code is shown as a reference name only and is never executed."),
         // Services
         new("DIAG-SERVICE", OdxSupportLevel.Supported, "Requests, positive responses and inheritance."),
-        new("NEG-RESPONSE", OdxSupportLevel.Partial, "Negative responses are not decoded from NRC-CONST parameters; ISO 14229 NRC names apply."),
+        new("NEG-RESPONSE", OdxSupportLevel.Partial, "Service-specific NRC-CONST codes are imported with their declared text; other negative-response parameters are not decoded."),
         new("STATE-CHART", OdxSupportLevel.Supported, "Session and security pre-conditions of services."),
         // Communication and layers
         new("COMPARAM-SPEC", OdxSupportLevel.Supported, "Communication parameter definitions (P2, P2*, STmin, CAN identifiers)."),

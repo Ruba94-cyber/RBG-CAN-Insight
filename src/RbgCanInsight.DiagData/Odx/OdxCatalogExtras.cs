@@ -33,7 +33,7 @@ internal static class OdxCatalogExtras
             var parameters = OdxCommParamReader.Resolve(references, byId);
             var matches = leaf is null ? [] : ReadMatches(leaf, catalog);
             var jobs = OdxJobReader.Read(chain, byId, catalog);
-            return CopyExtras(catalog, parameters, matches, notes) with { Jobs = jobs };
+            return CopyExtras(catalog, parameters, matches, notes) with { Jobs = jobs, DeclaredNegativeResponses = OdxNrcReader.Read(chain, byId, catalog) };
         }).ToArray();
     }
 

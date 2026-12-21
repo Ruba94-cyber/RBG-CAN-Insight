@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using RbgCanInsight.DiagData;
 
 namespace RbgCanInsight.Diagnostics;
 
@@ -42,6 +43,15 @@ public sealed record FaultMemoryTableRow(
     /// <summary>OEM table declarations, not UDS values observed in the trace.</summary>
     public IReadOnlyDictionary<string, string> DefinitionAttributes { get; init; } =
         new Dictionary<string, string>();
+    /// <summary>Severity text the catalog declares for this DTC (reference text, not observed).</summary>
+    public string DefinitionSeverity { get; init; } = string.Empty;
+    /// <summary>Status-availability mask the catalog declares for this DTC, when stated.</summary>
+    public int? DefinitionStatusMask { get; init; }
+    /// <summary>Status bits that are set in the latest recorded status although the catalog's availability mask
+    /// says the ECU never supports them (a finding about the trace or the description, not a verdict).</summary>
+    public IReadOnlyList<string> UnsupportedStatusBits { get; init; } = [];
+    /// <summary>Record numbers of the snapshot / extended layouts the catalog declares for this DTC, e.g. "S01 S02 E10".</summary>
+    public string DefinitionRecordLayouts { get; init; } = string.Empty;
     public string Logger => OriginalSourceIndex < 0
         ? "Current recording" : $"Logger {OriginalSourceIndex + 1}";
     public string Bus => SourceChannel < 0
@@ -57,6 +67,13 @@ public sealed record FaultMemoryTableRow(
 public static class FaultMemoryTable
 {
     public static IReadOnlyList<FaultMemoryTableRow> Build(IEnumerable<FaultMemoryEntry> faults) =>
+        Build(faults, null);
+
+    /// <summary>Builds the table and, when catalogs are given, adds the declared severity, record layouts and the
+    /// status bits outside the declared availability mask. A DTC defined differently by several catalogs of the
+    /// same ECU gets no catalog columns (never a guess).</summary>
+    public static IReadOnlyList<FaultMemoryTableRow> Build(
+        IEnumerable<FaultMemoryEntry> faults, IReadOnlyList<DidCatalog>? catalogs) =>
         faults
             .OrderBy(entry => entry.Ecu, StringComparer.OrdinalIgnoreCase)
             .ThenBy(entry => entry.Code)
@@ -76,14 +93,39 @@ public static class FaultMemoryTable
                 DefinitionSourceSheet = entry.DefinitionSourceSheet,
                 DefinitionConflicts = entry.DefinitionConflicts,
                 DefinitionAttributes = entry.DefinitionAttributes
-            })
+            }.WithCatalog(entry, catalogs))
             .ToArray();
+
+    private static FaultMemoryTableRow WithCatalog(
+        this FaultMemoryTableRow row, FaultMemoryEntry entry, IReadOnlyList<DidCatalog>? catalogs)
+    {
+        if (catalogs is null) return row;
+        var definitions = catalogs
+            .Where(c => string.IsNullOrEmpty(entry.Ecu) || string.Equals(c.Ecu, entry.Ecu, StringComparison.OrdinalIgnoreCase))
+            .SelectMany(c => c.DtcDefinitions).Where(d => d.Code == entry.Code).ToArray();
+        if (definitions.Length != 1) return row;
+        var dtc = definitions[0];
+        var unsupported = new List<string>();
+        if (dtc.StatusMask is { } mask && entry.CurrentStatus is { } status)
+            for (var bit = 0; bit < 8; bit++)
+                if (DtcStatusBits.IsSet(status, bit) && (mask & (1 << bit)) == 0)
+                    unsupported.Add(DtcStatusBits.Names[bit]);
+        var layouts = string.Join(' ', dtc.Records.Select(r =>
+            (r.Kind == DtcLayoutKind.Snapshot ? "S" : "E") + r.RecordNumber.ToString("X2", CultureInfo.InvariantCulture)));
+        return row with
+        {
+            DefinitionSeverity = dtc.Severity,
+            DefinitionStatusMask = dtc.StatusMask,
+            UnsupportedStatusBits = unsupported,
+            DefinitionRecordLayouts = layouts
+        };
+    }
 
     public static string ToCsv(IReadOnlyList<FaultMemoryTableRow> rows)
     {
         var sb = new StringBuilder("ECU,DTC,Name,Status,Status text");
         foreach (var name in DtcStatusBits.Names) sb.Append(',').Append(name);
-        sb.Append(",First seen (s),Last seen (s),Occurrences,Cleared,Snapshot,Extended data,Source frames,Original logger,CAN bus,CDD/ODX definition,DTC description,ECU definition verified,All definition files,Excel worksheet,OEM DTC-table reference fields,Competing DTC definitions (reference only)\r\n");
+        sb.Append(",First seen (s),Last seen (s),Occurrences,Cleared,Snapshot,Extended data,Source frames,Original logger,CAN bus,CDD/ODX definition,DTC description,ECU definition verified,All definition files,Excel worksheet,OEM DTC-table reference fields,Competing DTC definitions (reference only),Declared severity,Status bits outside declared availability mask,Declared record layouts\r\n");
         foreach (var row in rows)
         {
             var cells = new List<string>
@@ -109,6 +151,9 @@ public static class FaultMemoryTable
             cells.Add(string.Join(" | ", row.DefinitionAttributes.OrderBy(pair => pair.Key,
                 StringComparer.OrdinalIgnoreCase).Select(pair => $"{pair.Key}: {pair.Value}")));
             cells.Add(string.Join(" || ", row.DefinitionConflicts));
+            cells.Add(row.DefinitionSeverity);
+            cells.Add(string.Join("; ", row.UnsupportedStatusBits));
+            cells.Add(row.DefinitionRecordLayouts);
             sb.Append(string.Join(',', cells.Select(Csv))).Append("\r\n");
         }
         return sb.ToString();
