@@ -74,6 +74,31 @@ public sealed class Step3WiringTests
         Assert.StartsWith("0x12345", J1939TransportLabels.PgnLabel(0x12345));
     }
 
+    [Theory]
+    [InlineData(0, 0, DoipDiagnostics.RefreshPlan.Clear)]
+    [InlineData(0, 2, DoipDiagnostics.RefreshPlan.DoipOnly)]
+    [InlineData(5, 0, DoipDiagnostics.RefreshPlan.Full)]
+    [InlineData(5, 2, DoipDiagnostics.RefreshPlan.Full)]
+    public void RefreshPlanKeepsDoipMessagesWithoutCanFrames(int frames, int doip, DoipDiagnostics.RefreshPlan expected) =>
+        Assert.Equal(expected, DoipDiagnostics.PlanRefresh(frames, doip));
+
+    [Fact]
+    public void RefreshReanalyzesDoipOnlyCaptureWithoutCanConversations()
+    {
+        var messages = new[]
+        {
+            Msg(1000, 0x0E801010, 0x22, 0xF1, 0x90),
+            Msg(2000, 0x10100E80, 0x62, 0xF1, 0x90, 0x41, 0x42)
+        };
+        var (doip, conversations) = DoipDiagnostics.Refresh([], messages, null, null);
+        Assert.NotEmpty(conversations);
+        Assert.Equal(doip.Conversations.Count, conversations.Count);
+        Assert.All(conversations, c => Assert.Contains("Ethernet / DoIP", c.Ecu));
+        // A window that excludes the messages removes the rows, as the load did.
+        var (_, windowed) = DoipDiagnostics.Refresh([], messages, null, (5000, 6000));
+        Assert.Empty(windowed);
+    }
+
     [Fact]
     public async Task DoipCaptureFeedsConversationsLabelledEthernet()
     {

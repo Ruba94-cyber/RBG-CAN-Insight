@@ -5860,7 +5860,26 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         _analysisCancellation = cancellation;
         var token = cancellation.Token;
 
-        if (frames.Count == 0)
+        var refreshPlan = DoipDiagnostics.PlanRefresh(frames.Count, _doipMessages.Count);
+        if (refreshPlan == DoipDiagnostics.RefreshPlan.DoipOnly)
+        {
+            // A DoIP-only capture has no CAN frames; keep and re-analyze its messages with the new catalogs.
+            var doipMessages = _doipMessages;
+            var doipWindow = _doipWindow;
+            var (doip, doipConversations) = await Task.Run(() =>
+                DoipDiagnostics.Refresh([], doipMessages, catalogs, doipWindow, token), token);
+            if (token.IsCancellationRequested || !ReferenceEquals(_analysisCancellation, cancellation)) return;
+            _doipDiagnostics = doip;
+            Uds.SetAnalysis(DiagnosticInsightSnapshot.Empty, [], OfflineAnalysisSnapshot.Empty,
+                conversations: doipConversations);
+            PlotEvents = [];
+            _insightConversations = doipConversations;
+            _insightTransactions = [];
+            Insight.Clear();
+            DataStudio.RefreshDiagnosticWorkbench();
+            return;
+        }
+        if (refreshPlan == DoipDiagnostics.RefreshPlan.Clear)
         {
             Uds.SetAnalysis(DiagnosticInsightSnapshot.Empty, [], OfflineAnalysisSnapshot.Empty);
             PlotEvents = [];

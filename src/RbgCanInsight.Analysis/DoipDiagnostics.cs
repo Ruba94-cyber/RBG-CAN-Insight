@@ -79,6 +79,32 @@ public static class DoipDiagnostics
             .ToArray();
     }
 
+    /// <summary>What a catalog-change refresh has to do, decided from the CAN frame count and the DoIP message count.</summary>
+    public enum RefreshPlan
+    {
+        /// <summary>Nothing to analyze: clear all diagnostic views.</summary>
+        Clear,
+        /// <summary>No CAN frames, but DoIP messages: re-analyze only the DoIP messages.</summary>
+        DoipOnly,
+        /// <summary>CAN frames present (DoIP, if any, is merged in): full refresh.</summary>
+        Full
+    }
+
+    public static RefreshPlan PlanRefresh(int canFrameCount, int doipMessageCount) =>
+        canFrameCount > 0 ? RefreshPlan.Full
+        : doipMessageCount > 0 ? RefreshPlan.DoipOnly
+        : RefreshPlan.Clear;
+
+    /// <summary>Re-analyzes the DoIP messages with the current catalogs and window and merges them into the CAN
+    /// conversations (which may be empty for a DoIP-only capture).</summary>
+    public static (DoipDiagnosticsResult Doip, IReadOnlyList<DiagnosticConversation> Conversations) Refresh(
+        IReadOnlyList<DiagnosticConversation> canConversations, IReadOnlyList<IsoTpMessage> messages,
+        IReadOnlyList<DidCatalog>? catalogs, (long From, long To)? window, CancellationToken cancellationToken = default)
+    {
+        var doip = messages.Count > 0 ? Analyze(messages, catalogs, window, cancellationToken) : DoipDiagnosticsResult.Empty;
+        return (doip, Merge(canConversations, doip));
+    }
+
     public static string LabelEcu(string ecu) =>
         ecu.Contains(SourceLabel, StringComparison.Ordinal) ? ecu : $"{ecu} · {SourceLabel}";
 }

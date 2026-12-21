@@ -192,10 +192,16 @@ public sealed class LargeTraceTests : IDisposable
     {
         var path = await Asc("w4.asc", Synthetic(70_000, false));
         long last = 0;
-        var progress = new Progress<long>(v => last = v);
+        // Progress<T> posts each callback to the thread pool (no SynchronizationContext), so reports can run late or
+        // out of order and the assertion raced them. A synchronous IProgress<T> observes exactly what was reported.
+        var progress = new SyncProgress<long>(v => last = v);
         await TraceImporter.ReadWindowAsync(path, new TraceLoadWindow(0, long.MaxValue), null, progress);
-        await Task.Delay(100);
         Assert.Equal(70_000, last);
+    }
+
+    private sealed class SyncProgress<T>(Action<T> report) : IProgress<T>
+    {
+        public void Report(T value) => report(value);
     }
 
     // ---- prescan ----

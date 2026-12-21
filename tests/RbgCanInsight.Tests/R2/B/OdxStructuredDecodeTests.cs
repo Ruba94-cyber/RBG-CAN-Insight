@@ -246,6 +246,25 @@ public sealed class OdxStructuredDecodeTests : IDisposable
         Assert.True(r.IsComplete);
     }
 
+    private static string LinearKeyDop(string id) =>
+        $"<DATA-OBJECT-PROP ID=\"{id}\"><SHORT-NAME>{id}</SHORT-NAME><COMPU-METHOD><CATEGORY>LINEAR</CATEGORY><COMPU-INTERNAL-TO-PHYS><COMPU-SCALES><COMPU-SCALE><COMPU-RATIONAL-COEFFS>" +
+        "<COMPU-NUMERATOR><V>0</V><V>2</V></COMPU-NUMERATOR></COMPU-RATIONAL-COEFFS></COMPU-SCALE></COMPU-SCALES></COMPU-INTERNAL-TO-PHYS></COMPU-METHOD>" +
+        "<DIAG-CODED-TYPE BASE-DATA-TYPE=\"A_UINT32\" xsi:type=\"STANDARD-LENGTH-TYPE\"><BIT-LENGTH>8</BIT-LENGTH></DIAG-CODED-TYPE></DATA-OBJECT-PROP>";
+
+    [Theory]
+    [InlineData(new byte[] { 1, 0x2A }, "Temp")]            // internal 1 (physical 2 would wrongly hit Press 2..3)
+    [InlineData(new byte[] { 2, 0x01, 0x00 }, "Press")]     // internal 2 (physical 4 matches no case)
+    [InlineData(new byte[] { 4, 0x33 }, "default")]         // internal 4 matches nothing (physical 8 neither)
+    public void Mux_ComparesTheInternalKeyValueWithTheCaseLimits_NotThePhysicalOne(byte[] data, string expectedCase)
+    {
+        var defs = (MuxDefs + MuxStructs).Replace("DATA-OBJECT-PROP-REF ID-REF=\"U8\"", "DATA-OBJECT-PROP-REF ID-REF=\"KEYL\"") +
+                   LinearKeyDop("KEYL");
+        var layout = Layout(P("Mux", "MX", 3), defs)!;
+        var r = OdxStructuredDecoder.Decode(layout, data);
+        Assert.Contains(r.Values, v => v.Path.Contains("." + expectedCase + ".", StringComparison.Ordinal));
+        Assert.DoesNotContain(r.Values, v => v.Path.Contains(expectedCase == "Temp" ? ".Press." : ".Temp.", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Mux_UnknownKey_UsesTheDefaultCase()
     {

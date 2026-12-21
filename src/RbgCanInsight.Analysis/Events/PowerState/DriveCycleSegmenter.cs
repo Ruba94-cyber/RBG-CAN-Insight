@@ -118,7 +118,7 @@ public static class DriveCycleSegmenter
         else if (engine.Count > 0)
         {
             basis = DriveCycleBasis.Engine;
-            intervals = engine.Select(e => (e.Start, e.End, e.Start <= traceStart, e.End >= traceEnd)).ToList();
+            intervals = engine.Select(e => (e.Start, e.End, e.Before || e.Start <= traceStart, e.End >= traceEnd)).ToList();
         }
         else
         {
@@ -205,17 +205,19 @@ public static class DriveCycleSegmenter
         return result;
     }
 
-    private static List<(long Start, long End)> EngineRuns(IReadOnlyList<SignalTimeline> timelines, DriveCycleSettings settings,
+    private static List<(long Start, long End, bool Before)> EngineRuns(IReadOnlyList<SignalTimeline> timelines, DriveCycleSettings settings,
         long traceEnd, CancellationToken cancellationToken)
     {
         if (timelines.Count == 0) return [];
         var raw = OnIntervals(timelines, settings.EngineRunningThreshold, long.MinValue, traceEnd, cancellationToken);
-        var merged = new List<(long Start, long End)>();
-        foreach (var (start, end, _, _) in raw)
+        var merged = new List<(long Start, long End, bool Before)>();
+        // Before: the engine signal was already "running" at its first sample, so the run began before the trace
+        // evidence (not only when the run start is at or before the first CAN frame).
+        foreach (var (start, end, before, _) in raw)
         {
             if (merged.Count > 0 && start - merged[^1].End < settings.EngineMinOffNanoseconds)
-                merged[^1] = (merged[^1].Start, Math.Max(merged[^1].End, end));
-            else merged.Add((start, end));
+                merged[^1] = (merged[^1].Start, Math.Max(merged[^1].End, end), merged[^1].Before);
+            else merged.Add((start, end, before));
         }
         return merged;
     }

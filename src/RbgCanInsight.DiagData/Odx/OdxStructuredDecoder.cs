@@ -218,9 +218,11 @@ public static class OdxStructuredDecoder
             }
             EmitScalar(key, keyStart, path + "." + key.Name);
             var keyEnd = keyStart + KeyBytes(key) * 8L;
-            var probe = physical ?? raw;
-            var chosen = node.Cases.FirstOrDefault(c => probe >= c.Lower && probe <= c.Upper)?.Structure ??
-                         node.Cases.FirstOrDefault(c => raw >= c.Lower && raw <= c.Upper)?.Structure;
+            // ODX 2.2 (ISO 22901-1): the SWITCH-KEY is compared with the case LOWER-LIMIT / UPPER-LIMIT using its
+            // coded (internal) value, never the physical value of its COMPU-METHOD. No physical fallback: with a
+            // non-identity conversion it could select a different case than the standard does.
+            var probe = raw;
+            var chosen = node.Cases.FirstOrDefault(c => probe >= c.Lower && probe <= c.Upper)?.Structure;
             var caseName = node.Cases.FirstOrDefault(c => ReferenceEquals(c.Structure, chosen))?.Name;
             if (chosen is null && node.DefaultCase is { } def)
             {

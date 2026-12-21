@@ -81,6 +81,18 @@ public sealed class DriveCycleTests
     }
 
     [Fact]
+    public void EngineRunningAtItsFirstSample_IsFlaggedStartsBeforeTrace_EvenAfterTheFirstFrame()
+    {
+        // The trace starts with an unrelated frame; the engine signal appears 500 ms later already running.
+        var b = new TraceBuilder().At(0).Frame(0x100, [1]).Advance(500);
+        Steps(b, (0, 900), (0, 900), (0, 0));
+        var (frames, inputs, settings) = Setup(b, ignition: false);
+        var model = DriveCycleSegmenter.Build(frames, [], settings, inputs);
+        Assert.Equal(DriveCycleBasis.Engine, model.Basis);
+        Assert.True(Assert.Single(model.Cycles).StartsBeforeTrace);
+    }
+
+    [Fact]
     public void EngineOnly_ShortStallDoesNotSplitARun_AndLongOffDoes()
     {
         var b = new TraceBuilder().At(0);
