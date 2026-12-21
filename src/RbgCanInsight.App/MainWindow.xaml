@@ -327,7 +327,7 @@
                 <TextBlock Text="No files loaded. Use Open trace… to add one." Style="{StaticResource MutedText}"
                            VerticalAlignment="Center" HorizontalAlignment="Center"
                            Visibility="{Binding HasDashboardSources, Converter={StaticResource VisibleWhenFalse}}" />
-                <ListBox ItemsSource="{Binding DashboardSources}" AutomationProperties.AutomationId="dashboard.sources"
+                <ListBox AutomationProperties.Name="Sources list" ItemsSource="{Binding DashboardSources}" AutomationProperties.AutomationId="dashboard.sources"
                          BorderThickness="0" Background="Transparent" Padding="0"
                          SelectionMode="Single" HorizontalContentAlignment="Stretch"
                          ScrollViewer.VerticalScrollBarVisibility="Auto" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
@@ -1262,7 +1262,7 @@
                       DragCompleted="OnTraceOverviewResized"
                       ToolTip="Drag to resize the trace density overview" />
 
-        <DataGrid Grid.Row="3" x:Name="TraceGrid" PreviewMouseRightButtonDown="OnContextGridPreviewRightMouseDown" AutomationProperties.AutomationId="trace.grid"
+        <DataGrid AutomationProperties.Name="Trace frames table" Grid.Row="3" x:Name="TraceGrid" PreviewMouseRightButtonDown="OnContextGridPreviewRightMouseDown" AutomationProperties.AutomationId="trace.grid"
                   ItemsSource="{Binding Trace.Rows}"
                   SelectedItem="{Binding Trace.SelectedRow}"
                   IsReadOnly="True" CanUserSortColumns="False"
@@ -1613,7 +1613,7 @@
                          Style="{StaticResource MutedText}" TextTrimming="CharacterEllipsis"
                          VerticalAlignment="Center" />
             </WrapPanel>
-            <DataGrid x:Name="DbcDefinitionDiffGrid" AutomationProperties.AutomationId="dbc.diffGrid" Height="160"
+            <DataGrid AutomationProperties.Name="Diff table" x:Name="DbcDefinitionDiffGrid" AutomationProperties.AutomationId="dbc.diffGrid" Height="160"
                       ItemsSource="{Binding DbcComparisonRows}"
                       SelectedItem="{Binding SelectedDbcComparisonDiffRow, Mode=TwoWay}"
                       IsReadOnly="True" AutoGenerateColumns="False"
@@ -1652,7 +1652,7 @@
               <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
-            <DataGrid Grid.Row="0" ItemsSource="{Binding DbcDatabases}"
+            <DataGrid AutomationProperties.Name="DBC databases table" Grid.Row="0" ItemsSource="{Binding DbcDatabases}"
                       SelectedItem="{Binding SelectedDbcDatabase}"
                       IsReadOnly="True" AutoGenerateColumns="False" CanUserSortColumns="True"
                       SelectionMode="Single" FontSize="12" MaxHeight="220">
@@ -1703,7 +1703,7 @@
               <TextBlock DockPanel.Dock="Top" Text="Unmatched trace IDs — why they did not match"
                          Style="{StaticResource MutedText}" FontSize="11" FontWeight="Bold" Margin="0,0,0,4"
                          ToolTip="When exactly one loaded DBC can explain an ID (channel assignment or J1939 PGN), RBG CAN Insight fixes its options automatically the first time the ID is seen. Hover a row's Hint for details; ambiguous cases still need a manual pick in the database options above." />
-              <DataGrid ItemsSource="{Binding UnmatchedIdentifiers}" IsReadOnly="True"
+              <DataGrid AutomationProperties.Name="Unmatched identifiers table" ItemsSource="{Binding UnmatchedIdentifiers}" IsReadOnly="True"
                         AutoGenerateColumns="False" CanUserSortColumns="True" FontSize="11.5" MinRowHeight="26">
                 <DataGrid.Columns>
                   <DataGridTextColumn Header="Ch" Binding="{Binding Channel}" Width="36" MinWidth="36" />
@@ -2051,7 +2051,7 @@
                     ToolTip="Scrub the main plot's time position"
                     AutomationProperties.Name="Scrub the main plot's time position" />
           </DockPanel>
-          <DataGrid Grid.Row="1" x:Name="WatchGrid"
+          <DataGrid AutomationProperties.Name="Watch table" Grid.Row="1" x:Name="WatchGrid"
                     ItemsSource="{Binding WatchSignals}"
                     IsReadOnly="True"
                     CanUserSortColumns="True"
@@ -2124,7 +2124,7 @@
             </WrapPanel>
           </ScrollViewer>
           <Grid Grid.Row="3">
-          <DataGrid x:Name="SignalsGrid" PreviewMouseRightButtonDown="OnContextGridPreviewRightMouseDown" AutomationProperties.AutomationId="signals.grid"
+          <DataGrid AutomationProperties.Name="Signals table" x:Name="SignalsGrid" PreviewMouseRightButtonDown="OnContextGridPreviewRightMouseDown" AutomationProperties.AutomationId="signals.grid"
                     ItemsSource="{Binding Signals.FilteredSeries}"
                     SelectedItem="{Binding Signals.SelectedSeries, Mode=TwoWay}"
                     IsReadOnly="True"
@@ -2350,7 +2350,7 @@
                      TextWrapping="Wrap" TextAlignment="Right" VerticalAlignment="Center" Margin="12,0,0,0" />
         </DockPanel>
 
-        <DataGrid Grid.Row="2" x:Name="MatrixGrid" PreviewMouseRightButtonDown="OnContextGridPreviewRightMouseDown" AutomationProperties.AutomationId="matrix.grid" ItemsSource="{Binding Matrix.Rows}" SelectedItem="{Binding Matrix.SelectedRow}"
+        <DataGrid AutomationProperties.Name="Signal matrix table" Grid.Row="2" x:Name="MatrixGrid" PreviewMouseRightButtonDown="OnContextGridPreviewRightMouseDown" AutomationProperties.AutomationId="matrix.grid" ItemsSource="{Binding Matrix.Rows}" SelectedItem="{Binding Matrix.SelectedRow}"
                   IsReadOnly="True" CanUserSortColumns="True" SelectionMode="Single" FontSize="12.5"
                   MouseDoubleClick="OnMatrixRowDoubleClick">
           <DataGrid.ContextMenu>
@@ -2425,7 +2425,7 @@
         <GridSplitter Grid.Row="4" Height="6" HorizontalAlignment="Stretch" VerticalAlignment="Center" Cursor="SizeNS"
                       ToolTip="Drag to resize the changes panel" />
 
-        <DataGrid Grid.Row="5" ItemsSource="{Binding Matrix.SelectedChanges}" IsReadOnly="True"
+        <DataGrid AutomationProperties.Name="Changes table" Grid.Row="5" ItemsSource="{Binding Matrix.SelectedChanges}" IsReadOnly="True"
                   CanUserSortColumns="True" SelectionMode="Single" FontFamily="Consolas" FontSize="12"
                   MouseDoubleClick="OnChangeRowDoubleClick" x:Name="ChangesGrid">
           <DataGrid.Columns>
@@ -2490,7 +2490,7 @@
                       DragCompleted="OnByteMatrixOverviewResized"
                       ToolTip="Drag to resize the byte matrix density overview" />
 
-        <DataGrid Grid.Row="4" x:Name="ByteMatrixGrid" PreviewMouseRightButtonDown="OnContextGridPreviewRightMouseDown" AutomationProperties.AutomationId="byteMatrix.grid" ItemsSource="{Binding ByteMatrix.Rows}"
+        <DataGrid AutomationProperties.Name="Byte matrix table" Grid.Row="4" x:Name="ByteMatrixGrid" PreviewMouseRightButtonDown="OnContextGridPreviewRightMouseDown" AutomationProperties.AutomationId="byteMatrix.grid" ItemsSource="{Binding ByteMatrix.Rows}"
                   SelectedItem="{Binding ByteMatrix.SelectedRow}"
                   IsReadOnly="True"
                   AutoGenerateColumns="False"
@@ -2673,7 +2673,7 @@
         </Border>
         <WrapPanel Grid.Row="1" Margin="0,0,0,8">
           <TextBlock Text="Statistics scope" VerticalAlignment="Center" Margin="0,0,6,0" />
-          <ComboBox AutomationProperties.AutomationId="statistics.scope" Width="130" Margin="0,0,12,0"
+          <ComboBox AutomationProperties.Name="Scope selector" AutomationProperties.AutomationId="statistics.scope" Width="130" Margin="0,0,12,0"
                     ItemsSource="{Binding StatisticsScopeChoices}" SelectedItem="{Binding StatisticsScope}"
                     IsEnabled="{Binding CanShowPerLoggerStatistics}"
                     ToolTip="Combined keeps legacy cross-trace bus/ID statistics. Per logger computes periods independently on each recording." />
@@ -2699,7 +2699,7 @@
                    AutomationProperties.Name="Filter by ECU, ID, message or channel" />
                   <TextBlock Margin="12,0,0,0" Text="{Binding StatisticsSummary}" Style="{StaticResource MutedText}" VerticalAlignment="Center" />
         </WrapPanel>
-        <DataGrid Grid.Row="2" x:Name="StatisticsGrid" PreviewMouseRightButtonDown="OnContextGridPreviewRightMouseDown" AutomationProperties.AutomationId="statistics.grid" ItemsSource="{Binding StatisticsRows}" SelectedItem="{Binding SelectedStatisticsRow}" IsReadOnly="True"
+        <DataGrid AutomationProperties.Name="Statistics table" Grid.Row="2" x:Name="StatisticsGrid" PreviewMouseRightButtonDown="OnContextGridPreviewRightMouseDown" AutomationProperties.AutomationId="statistics.grid" ItemsSource="{Binding StatisticsRows}" SelectedItem="{Binding SelectedStatisticsRow}" IsReadOnly="True"
                   AutoGenerateColumns="False" CanUserSortColumns="True"
                   FontFamily="Consolas" FontSize="12.5">
           <DataGrid.ContextMenu>
@@ -2751,7 +2751,7 @@
                       ResizeDirection="Rows" ResizeBehavior="PreviousAndNext"
                       ToolTip="Drag to resize the statistics and DBC nominal timing panels" />
         <DockPanel x:Name="StatisticsReportsPanel" Grid.Row="4" Margin="0,2,0,0">
-          <TabControl>
+          <TabControl AutomationProperties.Name="Network analysis tabs">
             <TabItem Header="DBC nominal cycle">
               <Grid>
                 <Grid.RowDefinitions>
@@ -2892,7 +2892,7 @@
                              AutomationProperties.AutomationId="statistics.networkMatrixSearch"/>
                   </DockPanel>
                 </StackPanel>
-                <TabControl>
+                <TabControl AutomationProperties.Name="Network matrix tabs">
                   <TabItem Header="Declared and observed">
                     <DataGrid ItemsSource="{Binding NetworkMatrix.Rows}" SelectedItem="{Binding NetworkMatrix.SelectedRow}"
                               IsReadOnly="True" AutoGenerateColumns="False" CanUserSortColumns="True"
@@ -2916,7 +2916,7 @@
                     </DataGrid>
                   </TabItem>
                   <TabItem Header="Ambiguous / unmatched" AutomationProperties.AutomationId="statistics.networkMatrixIssuesTab">
-                    <DataGrid ItemsSource="{Binding NetworkMatrix.Issues}"
+                    <DataGrid AutomationProperties.Name="Network matrix issues table" ItemsSource="{Binding NetworkMatrix.Issues}"
                               IsReadOnly="True" AutoGenerateColumns="False" CanUserSortColumns="True"
                               EnableRowVirtualization="True" FontSize="11.5"
                               AutomationProperties.AutomationId="statistics.networkMatrixIssuesGrid">
@@ -2962,7 +2962,7 @@
                   <WrapPanel Margin="0,0,0,7">
                     <TextBlock Text="Saved local rules" VerticalAlignment="Center"
                                Style="{StaticResource MutedText}" Margin="0,0,8,0"/>
-                    <ComboBox ItemsSource="{Binding Triggers.Presets}"
+                    <ComboBox AutomationProperties.Name="Trigger preset selector" ItemsSource="{Binding Triggers.Presets}"
                               SelectedItem="{Binding Triggers.SelectedPreset}"
                               DisplayMemberPath="Name" Width="205" Margin="0,0,7,0"
                               ToolTip="Rules are stored locally and require the exact DBC, signal and physical channel to reload"
@@ -2987,7 +2987,7 @@
                   <WrapPanel Margin="0,0,0,6">
                     <StackPanel Margin="0,0,10,4">
                       <TextBlock Text="Predicate" Style="{StaticResource MutedText}"/>
-                      <ComboBox ItemsSource="{Binding Triggers.ModeChoices}" SelectedIndex="{Binding Triggers.ModeIndex}"
+                      <ComboBox AutomationProperties.Name="Trigger mode selector" ItemsSource="{Binding Triggers.ModeChoices}" SelectedIndex="{Binding Triggers.ModeIndex}"
                                 Width="190" AutomationProperties.AutomationId="statistics.triggerMode"/>
                     </StackPanel>
                     <StackPanel Margin="0,0,10,4">
@@ -3064,10 +3064,10 @@
                         <TextBox Text="{Binding Sequences.FirstSearchText, UpdateSourceTrigger=PropertyChanged}"
                                  common:PlaceholderService.Text="Search A database / CAN channel / signal"
                                  AutomationProperties.AutomationId="statistics.sequenceSearchA" Margin="0,4,0,4"/>
-                        <ComboBox ItemsSource="{Binding Sequences.FirstChoices}"
+                        <ComboBox AutomationProperties.Name="Sequence signal A selector" ItemsSource="{Binding Sequences.FirstChoices}"
                                   SelectedItem="{Binding Sequences.FirstSignal}" DisplayMemberPath="Label"
                                   AutomationProperties.AutomationId="statistics.sequenceSignalA"/>
-                        <ComboBox ItemsSource="{Binding Sequences.TriggerModes}"
+                        <ComboBox AutomationProperties.Name="Sequence trigger mode A selector" ItemsSource="{Binding Sequences.TriggerModes}"
                                   SelectedIndex="{Binding Sequences.FirstModeIndex}"
                                   AutomationProperties.AutomationId="statistics.sequenceModeA" Margin="0,5,0,4"/>
                         <WrapPanel>
@@ -3093,10 +3093,10 @@
                         <TextBox Text="{Binding Sequences.SecondSearchText, UpdateSourceTrigger=PropertyChanged}"
                                  common:PlaceholderService.Text="Search B database / CAN channel / signal"
                                  AutomationProperties.AutomationId="statistics.sequenceSearchB" Margin="0,4,0,4"/>
-                        <ComboBox ItemsSource="{Binding Sequences.SecondChoices}"
+                        <ComboBox AutomationProperties.Name="Sequence signal B selector" ItemsSource="{Binding Sequences.SecondChoices}"
                                   SelectedItem="{Binding Sequences.SecondSignal}" DisplayMemberPath="Label"
                                   AutomationProperties.AutomationId="statistics.sequenceSignalB"/>
-                        <ComboBox ItemsSource="{Binding Sequences.TriggerModes}"
+                        <ComboBox AutomationProperties.Name="Sequence trigger mode B selector" ItemsSource="{Binding Sequences.TriggerModes}"
                                   SelectedIndex="{Binding Sequences.SecondModeIndex}"
                                   AutomationProperties.AutomationId="statistics.sequenceModeB" Margin="0,5,0,4"/>
                         <WrapPanel>
@@ -3121,7 +3121,7 @@
                     <WrapPanel Margin="0,6,0,8">
                       <StackPanel Margin="0,0,12,4">
                         <TextBlock Text="Temporal predicate" Style="{StaticResource MutedText}"/>
-                        <ComboBox ItemsSource="{Binding Sequences.SequenceModes}"
+                        <ComboBox AutomationProperties.Name="Sequence relation selector" ItemsSource="{Binding Sequences.SequenceModes}"
                                   SelectedIndex="{Binding Sequences.SequenceModeIndex}"
                                   Width="235" AutomationProperties.AutomationId="statistics.sequenceRelation"/>
                       </StackPanel>
@@ -3241,7 +3241,7 @@
                              VerticalAlignment="Center" AutomationProperties.AutomationId="compare.alignStatus" />
                 </StackPanel>
                 <TextBlock DockPanel.Dock="Top" Text="{Binding CompareSummary}" Style="{StaticResource MutedText}" Margin="4,5,4,5"/>
-                <DataGrid ItemsSource="{Binding CompareTraceRows}" IsReadOnly="True"
+                <DataGrid AutomationProperties.Name="Compare trace rows table" ItemsSource="{Binding CompareTraceRows}" IsReadOnly="True"
                         AutoGenerateColumns="False" CanUserSortColumns="True"
                         FontFamily="Consolas" FontSize="12">
                 <DataGrid.Columns>
@@ -3264,7 +3264,7 @@
                 <Button DockPanel.Dock="Bottom" Content="Plot difference" Margin="0,6,0,0" HorizontalAlignment="Left"
                         Click="OnPlotCompareSignalClick"
                         ToolTip="Overlay the selected signal's base and compare timelines on a relative-time chart" />
-                <DataGrid ItemsSource="{Binding CompareSignalRows}" SelectedItem="{Binding SelectedCompareSignalRow}" IsReadOnly="True"
+                <DataGrid AutomationProperties.Name="Compare signal rows table" ItemsSource="{Binding CompareSignalRows}" SelectedItem="{Binding SelectedCompareSignalRow}" IsReadOnly="True"
                           AutoGenerateColumns="False" CanUserSortColumns="True"
                           FontFamily="Consolas" FontSize="12" MouseDoubleClick="OnCompareSignalRowDoubleClick">
                   <DataGrid.Columns>
@@ -3342,7 +3342,7 @@
           </Grid>
         </WrapPanel>
 
-        <DataGrid Grid.Row="1" x:Name="MappingGrid" PreviewMouseRightButtonDown="OnContextGridPreviewRightMouseDown" AutomationProperties.AutomationId="mapping.grid" ItemsSource="{Binding Mapping.Rows}" SelectedItem="{Binding Mapping.SelectedRow}"
+        <DataGrid AutomationProperties.Name="Mapping table" Grid.Row="1" x:Name="MappingGrid" PreviewMouseRightButtonDown="OnContextGridPreviewRightMouseDown" AutomationProperties.AutomationId="mapping.grid" ItemsSource="{Binding Mapping.Rows}" SelectedItem="{Binding Mapping.SelectedRow}"
                   IsReadOnly="False" CanUserSortColumns="True" SelectionMode="Single" FontSize="12.5"
                   RowHeight="30">
           <DataGrid.ContextMenu>
@@ -3466,7 +3466,7 @@
                       Header="Saved mapping comparison preview" IsExpanded="False"
                       Visibility="{Binding Mapping.HasComparison, Converter={StaticResource VisibleWhenTrue}, FallbackValue=Collapsed}"
                       AutomationProperties.Name="Read-only saved DID CAN mapping differences">
-              <DataGrid x:Name="SavedMappingDiffGrid" AutomationProperties.AutomationId="mapping.diffGrid" ItemsSource="{Binding Mapping.ComparisonRows}"
+              <DataGrid AutomationProperties.Name="Diff table 2" x:Name="SavedMappingDiffGrid" AutomationProperties.AutomationId="mapping.diffGrid" ItemsSource="{Binding Mapping.ComparisonRows}"
                         Height="175" IsReadOnly="True" AutoGenerateColumns="False"
                         CanUserSortColumns="True" EnableRowVirtualization="True"
                         SelectionMode="Single" FontSize="11">
@@ -3915,7 +3915,7 @@
           </ScrollViewer>
         </StackPanel>
 
-        <DataGrid Grid.Row="1" x:Name="UdsTransactionsGrid" MouseDoubleClick="OnUdsTransactionDoubleClick" ToolTip="Double-click a transaction to open its full detail in a window" AutomationProperties.AutomationId="uds.transactionsGrid"
+        <DataGrid AutomationProperties.Name="Transactions table" Grid.Row="1" x:Name="UdsTransactionsGrid" MouseDoubleClick="OnUdsTransactionDoubleClick" ToolTip="Double-click a transaction to open its full detail in a window" AutomationProperties.AutomationId="uds.transactionsGrid"
                   ItemsSource="{Binding Uds.Rows}" SelectedItem="{Binding Uds.SelectedRow}"
                   IsReadOnly="True" CanUserSortColumns="True" SelectionMode="Single"
                   EnableRowVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling"
@@ -4172,7 +4172,7 @@
           <Border Grid.Column="0" Style="{StaticResource Card}" Padding="12">
             <DockPanel>
               <TextBlock DockPanel.Dock="Top" Text="SERVICE ACTIVITY" Style="{StaticResource MutedText}" FontWeight="Bold" Margin="0,0,0,8" />
-              <DataGrid AutomationProperties.AutomationId="uds.servicesGrid" ItemsSource="{Binding Uds.ServiceRows}" IsReadOnly="True" AutoGenerateColumns="False">
+              <DataGrid AutomationProperties.Name="Services table" AutomationProperties.AutomationId="uds.servicesGrid" ItemsSource="{Binding Uds.ServiceRows}" IsReadOnly="True" AutoGenerateColumns="False">
                 <DataGrid.Columns>
                   <DataGridTextColumn Header="SID" Binding="{Binding ServiceId, StringFormat='0x{0:X2}', Mode=OneWay}" Width="58" />
                   <DataGridTextColumn Header="Service" Binding="{Binding ServiceName}" Width="*" MinWidth="150" />
@@ -4222,7 +4222,7 @@
                        Style="{StaticResource MutedText}" TextWrapping="Wrap"
                        VerticalAlignment="Center"/>
           </DockPanel>
-          <DataGrid Grid.Row="1" x:Name="UdsDidSamplesGrid" AutomationProperties.AutomationId="uds.didSamplesGrid"
+          <DataGrid AutomationProperties.Name="DID samples table" Grid.Row="1" x:Name="UdsDidSamplesGrid" AutomationProperties.AutomationId="uds.didSamplesGrid"
                     ItemsSource="{Binding Uds.VisibleDidSampleRows}"
                     SelectedItem="{Binding Uds.SelectedDidSample}"
                     IsReadOnly="True" AutoGenerateColumns="False"
@@ -4254,7 +4254,7 @@
         <Grid Grid.Row="1" Grid.RowSpan="3"
               Visibility="{Binding Uds.SelectedViewIndex, Converter={StaticResource NavVisibility}, ConverterParameter=4}">
           <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="8" /><RowDefinition Height="190" /></Grid.RowDefinitions>
-          <DataGrid AutomationProperties.AutomationId="uds.faultsGrid" ItemsSource="{Binding Uds.FaultRows}" SelectedItem="{Binding Uds.SelectedFault}" IsReadOnly="True" AutoGenerateColumns="False">
+          <DataGrid AutomationProperties.Name="Faults table" AutomationProperties.AutomationId="uds.faultsGrid" ItemsSource="{Binding Uds.FaultRows}" SelectedItem="{Binding Uds.SelectedFault}" IsReadOnly="True" AutoGenerateColumns="False">
             <DataGrid.Columns>
               <DataGridTextColumn Header="Recording" Binding="{Binding SourceText}" Width="135"/>
               <DataGridTextColumn Header="Bus" Binding="{Binding ChannelText}" Width="105"/>
@@ -4289,7 +4289,7 @@
                 <TextBlock Text="{Binding Uds.SelectedFault.Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
                 <TextBlock Text="{Binding Uds.SelectedFault.Description}" Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,6,0,0" />
               </StackPanel>
-              <DataGrid Grid.Column="2" ItemsSource="{Binding Uds.SelectedFault.Timeline}" IsReadOnly="True" AutoGenerateColumns="False">
+              <DataGrid AutomationProperties.Name="Selected fault timeline table" Grid.Column="2" ItemsSource="{Binding Uds.SelectedFault.Timeline}" IsReadOnly="True" AutoGenerateColumns="False">
                 <DataGrid.Columns>
                   <DataGridTextColumn Header="Time [ns]" Binding="{Binding TimestampNanoseconds}" Width="130" />
                   <DataGridTextColumn Header="Operation" Binding="{Binding Operation}" Width="180" />
@@ -4304,7 +4304,7 @@
         <Grid Grid.Row="1" Grid.RowSpan="3"
               Visibility="{Binding Uds.SelectedViewIndex, Converter={StaticResource NavVisibility}, ConverterParameter=5}">
           <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="8" /><RowDefinition Height="180" /></Grid.RowDefinitions>
-          <DataGrid AutomationProperties.AutomationId="uds.routinesGrid" ItemsSource="{Binding Uds.RoutineRows}" SelectedItem="{Binding Uds.SelectedRoutine}" IsReadOnly="True" AutoGenerateColumns="False">
+          <DataGrid AutomationProperties.Name="Routines table" AutomationProperties.AutomationId="uds.routinesGrid" ItemsSource="{Binding Uds.RoutineRows}" SelectedItem="{Binding Uds.SelectedRoutine}" IsReadOnly="True" AutoGenerateColumns="False">
             <DataGrid.Columns>
               <DataGridTextColumn Header="#" Binding="{Binding Sequence}" Width="45" />
               <DataGridTextColumn Header="Routine" Binding="{Binding IdentifierText}" Width="85" FontFamily="Consolas" />
@@ -4330,7 +4330,7 @@
           <GridSplitter Grid.Row="1" Height="8" HorizontalAlignment="Stretch" />
           <Border Grid.Row="2" Style="{StaticResource Card}" Padding="10">
             <DockPanel><TextBlock DockPanel.Dock="Top" Text="RECORDED ROUTINE STEPS — ANALYSIS ONLY" Style="{StaticResource MutedText}" FontWeight="Bold" Margin="0,0,0,6" />
-              <DataGrid ItemsSource="{Binding Uds.SelectedRoutine.Steps}" IsReadOnly="True" AutoGenerateColumns="False">
+              <DataGrid AutomationProperties.Name="Selected routine steps table" ItemsSource="{Binding Uds.SelectedRoutine.Steps}" IsReadOnly="True" AutoGenerateColumns="False">
                 <DataGrid.Columns>
                   <DataGridTextColumn Header="Action" Binding="{Binding ActionName}" Width="130" />
                   <DataGridTextColumn Header="Time [ns]" Binding="{Binding TimestampNanoseconds}" Width="140" />
@@ -4392,7 +4392,7 @@
             </WrapPanel>
           </Grid>
           <Grid Grid.Row="1">
-            <DataGrid x:Name="UdsTemporalCorrelationGrid"
+            <DataGrid AutomationProperties.Name="Correlation table" x:Name="UdsTemporalCorrelationGrid"
                       AutomationProperties.AutomationId="uds.correlationGrid"
                       ItemsSource="{Binding Uds.VisibleCorrelationRows}"
                       SelectedItem="{Binding Uds.SelectedCorrelation}"
@@ -4537,7 +4537,7 @@
         <Border Grid.Row="1" Grid.RowSpan="3" Style="{StaticResource Card}" Padding="12"
                 Visibility="{Binding Uds.SelectedViewIndex, Converter={StaticResource NavVisibility}, ConverterParameter=7}">
           <DockPanel><TextBlock DockPanel.Dock="Top" Text="ISO-TP TRANSPORT FINDINGS" Style="{StaticResource MutedText}" FontWeight="Bold" Margin="0,0,0,8" />
-            <ListBox AutomationProperties.AutomationId="uds.transportIssues" ItemsSource="{Binding Uds.TransportIssues}" FontFamily="Consolas" />
+            <ListBox AutomationProperties.Name="Transport issues list" AutomationProperties.AutomationId="uds.transportIssues" ItemsSource="{Binding Uds.TransportIssues}" FontFamily="Consolas" />
           </DockPanel>
         </Border>
 
@@ -4550,7 +4550,7 @@
               <TextBlock Text="{Binding Uds.FindingSummary}" FontWeight="SemiBold" />
             </DockPanel>
           </Border>
-          <DataGrid Grid.Row="1" x:Name="OfflineFindingsGrid" AutomationProperties.AutomationId="uds.findingsGrid" ItemsSource="{Binding Uds.FindingRows}"
+          <DataGrid AutomationProperties.Name="Findings table" Grid.Row="1" x:Name="OfflineFindingsGrid" AutomationProperties.AutomationId="uds.findingsGrid" ItemsSource="{Binding Uds.FindingRows}"
                     SelectedItem="{Binding Uds.SelectedFinding}" IsReadOnly="True" AutoGenerateColumns="False"
                     MouseDoubleClick="OnOfflineFindingDoubleClick">
             <DataGrid.RowStyle>
@@ -4578,7 +4578,7 @@
           </DataGrid>
         </Grid>
 
-        <DataGrid Grid.Row="1" Grid.RowSpan="3" x:Name="DiagnosticSequenceGrid" AutomationProperties.AutomationId="uds.sequenceGrid"
+        <DataGrid AutomationProperties.Name="Sequence table" Grid.Row="1" Grid.RowSpan="3" x:Name="DiagnosticSequenceGrid" AutomationProperties.AutomationId="uds.sequenceGrid"
                   ItemsSource="{Binding Uds.SequenceRows}" SelectedItem="{Binding Uds.SelectedSequenceEvent}"
                   IsReadOnly="True" AutoGenerateColumns="False" MouseDoubleClick="OnDiagnosticSequenceDoubleClick"
                   Visibility="{Binding Uds.SelectedViewIndex, Converter={StaticResource NavVisibility}, ConverterParameter=9}">
@@ -4601,7 +4601,7 @@
             <TextBlock Text="Identification values reconstructed from recorded DID responses. No request is sent to any ECU."
                        TextWrapping="Wrap" Style="{StaticResource MutedText}" />
           </Border>
-          <DataGrid Grid.Row="1" x:Name="EcuSnapshotGrid" AutomationProperties.AutomationId="uds.ecuSnapshotGrid" ItemsSource="{Binding Uds.EcuSnapshotRows}"
+          <DataGrid AutomationProperties.Name="ECU snapshot table" Grid.Row="1" x:Name="EcuSnapshotGrid" AutomationProperties.AutomationId="uds.ecuSnapshotGrid" ItemsSource="{Binding Uds.EcuSnapshotRows}"
                     SelectedItem="{Binding Uds.SelectedEcuValue}" IsReadOnly="True" AutoGenerateColumns="False"
                     MouseDoubleClick="OnEcuSnapshotDoubleClick">
             <DataGrid.Columns>
@@ -4622,7 +4622,7 @@
             <TextBlock Text="Observed identifiers are checked against the loaded CDD/ODX definitions. Unknown entries remain visible instead of being silently treated as decoded."
                        TextWrapping="Wrap" Style="{StaticResource MutedText}" />
           </Border>
-          <DataGrid Grid.Row="1" AutomationProperties.AutomationId="uds.coverageGrid" ItemsSource="{Binding Uds.CatalogCoverageRows}" IsReadOnly="True" AutoGenerateColumns="False">
+          <DataGrid AutomationProperties.Name="Coverage table" Grid.Row="1" AutomationProperties.AutomationId="uds.coverageGrid" ItemsSource="{Binding Uds.CatalogCoverageRows}" IsReadOnly="True" AutoGenerateColumns="False">
             <DataGrid.Columns>
               <DataGridTextColumn Header="Entity" Binding="{Binding Entity}" Width="140" />
               <DataGridTextColumn Header="Defined" Binding="{Binding Defined}" Width="90" />
@@ -4747,7 +4747,7 @@
                            Style="{StaticResource MutedText}" VerticalAlignment="Center"
                            TextTrimming="CharacterEllipsis"/>
               </WrapPanel>
-              <DataGrid x:Name="DiagnosticDefinitionDiffGrid" Height="170"
+              <DataGrid AutomationProperties.Name="Diagnostic definition diff table" x:Name="DiagnosticDefinitionDiffGrid" Height="170"
                         ItemsSource="{Binding DiagnosticComparisonRows}"
                         SelectedItem="{Binding SelectedDiagnosticDiffRow, Mode=TwoWay}"
                         IsReadOnly="True" AutoGenerateColumns="False"
@@ -4777,7 +4777,7 @@
               <ColumnDefinition Width="7"/>
               <ColumnDefinition Width="1.5*" MinWidth="300"/>
             </Grid.ColumnDefinitions>
-            <DataGrid x:Name="DiagnosticCatalogGrid" Grid.Column="0" AutomationProperties.AutomationId="diagnostics.catalogGrid"
+            <DataGrid AutomationProperties.Name="Catalog table" x:Name="DiagnosticCatalogGrid" Grid.Column="0" AutomationProperties.AutomationId="diagnostics.catalogGrid"
                       ItemsSource="{Binding CatalogExplorer.Rows}"
                       SelectedItem="{Binding CatalogExplorer.SelectedDefinition}"
                       AutoGenerateColumns="False" IsReadOnly="True" CanUserSortColumns="True"
@@ -4817,13 +4817,13 @@
                              MaxHeight="100" FontSize="11.5"/>
                 </StackPanel>
               </Border>
-              <TabControl Grid.Row="1"
+              <TabControl AutomationProperties.Name="Diagnostic definition tabs" Grid.Row="1"
                           SelectedIndex="{Binding CatalogExplorer.InspectorTabIndex, Mode=TwoWay}">
                 <TabItem Header="Declared fields">
               <DockPanel>
                 <TextBlock DockPanel.Dock="Top" Text="DECLARED PAYLOAD FIELDS — offsets only when verified against the data record"
                            Style="{StaticResource MutedText}" FontSize="10.5" Margin="0,0,0,5"/>
-                <DataGrid x:Name="DiagnosticCatalogFieldsGrid" AutomationProperties.AutomationId="diagnostics.fieldsGrid" ItemsSource="{Binding CatalogExplorer.Fields}"
+                <DataGrid AutomationProperties.Name="Fields table" x:Name="DiagnosticCatalogFieldsGrid" AutomationProperties.AutomationId="diagnostics.fieldsGrid" ItemsSource="{Binding CatalogExplorer.Fields}"
                           SelectedItem="{Binding CatalogExplorer.SelectedField}"
                           AutoGenerateColumns="False" IsReadOnly="True" CanUserSortColumns="True"
                           FontSize="11.5" EnableRowVirtualization="True">
@@ -4906,10 +4906,10 @@
                     <TextBlock Text="{Binding CatalogExplorer.InspectorDetails}"
                                TextWrapping="Wrap" FontSize="11"/>
                   </ScrollViewer>
-                  <TabControl Grid.Row="1"
+                  <TabControl AutomationProperties.Name="Decoded field detail tabs" Grid.Row="1"
                               SelectedIndex="{Binding CatalogExplorer.ValueInspectorTabIndex, Mode=TwoWay}">
                     <TabItem Header="Decoded field values">
-                  <DataGrid ItemsSource="{Binding CatalogExplorer.EnumValues}"
+                  <DataGrid AutomationProperties.Name="Catalog explorer enum values table" ItemsSource="{Binding CatalogExplorer.EnumValues}"
                             AutoGenerateColumns="False" IsReadOnly="True" CanUserSortColumns="True"
                             EnableRowVirtualization="True" FontSize="11.5">
                     <DataGrid.Columns>

@@ -42,7 +42,7 @@
     <TextBlock DockPanel.Dock="Top" Text="Every incident below, in the order it happened — not grouped by signal"
                Style="{StaticResource MutedText}" FontSize="11" Margin="2,0,0,6" />
 
-    <DataGrid x:Name="HealthGrid"
+    <DataGrid AutomationProperties.Name="Health table" x:Name="HealthGrid"
               ItemsSource="{Binding TraceHealthRows}"
               IsReadOnly="True"
               AutoGenerateColumns="False"

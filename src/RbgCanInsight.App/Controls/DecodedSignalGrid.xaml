@@ -9,7 +9,7 @@
     Sorting is deliberately disabled: both hosts refresh this grid every playback tick, and a
     sortable column would reorder rows out from under the operator while replaying.
   -->
-  <DataGrid ItemsSource="{Binding SignalRows, ElementName=Root}"
+  <DataGrid AutomationProperties.Name="Signal rows table" ItemsSource="{Binding SignalRows, ElementName=Root}"
             IsReadOnly="True"
             CanUserSortColumns="False"
             HeadersVisibility="Column"

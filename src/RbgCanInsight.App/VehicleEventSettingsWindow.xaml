@@ -57,7 +57,7 @@
                   AutomationProperties.AutomationId="eventSettings.nmEnabled" />
         <WrapPanel x:Name="NmFields" Margin="0,4,0,0">
           <TextBlock Style="{StaticResource FieldLabel}" Text="Flavor" />
-          <ComboBox x:Name="NmFlavor" Width="150" Margin="0,3,18,3" SelectedIndex="{Binding NmFlavorIndex}" AutomationProperties.AutomationId="eventSettings.nmFlavor" />
+          <ComboBox AutomationProperties.Name="NM flavor selector" x:Name="NmFlavor" Width="150" Margin="0,3,18,3" SelectedIndex="{Binding NmFlavorIndex}" AutomationProperties.AutomationId="eventSettings.nmFlavor" />
           <TextBlock Style="{StaticResource FieldLabel}" Text="Base ID (hex)" />
           <TextBox Style="{StaticResource FieldBox}" Text="{Binding NmBaseId, UpdateSourceTrigger=PropertyChanged}" TextChanged="OnFieldChanged" AutomationProperties.AutomationId="eventSettings.nmBaseId" />
           <TextBlock Style="{StaticResource FieldLabel}" Text="Node count" />
@@ -89,7 +89,7 @@
         <TextBlock FontWeight="SemiBold" Text="Signal level rules" Margin="0,12,0,2" />
         <TextBlock x:Name="PreservedText" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"
                    AutomationProperties.AutomationId="eventSettings.preserved" />
-        <DataGrid x:Name="RulesGrid" AutoGenerateColumns="False" CanUserAddRows="False" Height="170" Margin="0,4,0,4"
+        <DataGrid AutomationProperties.Name="Rules table" x:Name="RulesGrid" AutoGenerateColumns="False" CanUserAddRows="False" Height="170" Margin="0,4,0,4"
                   HeadersVisibility="Column" SelectionMode="Single" CellEditEnding="OnRuleEdited"
                   Background="{DynamicResource SurfaceInputBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
                   AutomationProperties.AutomationId="eventSettings.rules">
@@ -100,7 +100,7 @@
             <DataGridTemplateColumn Header="Direction" Width="80">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
-                  <ComboBox ItemsSource="{x:Static ins:LevelRuleForm.DirectionChoices}" SelectedIndex="{Binding DirectionIndex, UpdateSourceTrigger=PropertyChanged}" SelectionChanged="OnFieldChanged" />
+                  <ComboBox AutomationProperties.Name="Level rule direction selector" ItemsSource="{x:Static ins:LevelRuleForm.DirectionChoices}" SelectedIndex="{Binding DirectionIndex, UpdateSourceTrigger=PropertyChanged}" SelectionChanged="OnFieldChanged" />
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
@@ -109,7 +109,7 @@
             <DataGridTemplateColumn Header="Severity" Width="80">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
-                  <ComboBox ItemsSource="{x:Static ins:LevelRuleForm.SeverityChoices}" SelectedIndex="{Binding SeverityIndex, UpdateSourceTrigger=PropertyChanged}" SelectionChanged="OnFieldChanged" />
+                  <ComboBox AutomationProperties.Name="Level rule severity selector" ItemsSource="{x:Static ins:LevelRuleForm.SeverityChoices}" SelectedIndex="{Binding SeverityIndex, UpdateSourceTrigger=PropertyChanged}" SelectionChanged="OnFieldChanged" />
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
@@ -161,7 +161,7 @@
             <DataGridTemplateColumn Header="Profile" Width="95">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
-                  <ComboBox ItemsSource="{x:Static ins:E2eConfigForm.ProfileChoices}" SelectedIndex="{Binding ProfileIndex, UpdateSourceTrigger=PropertyChanged}" SelectionChanged="OnE2eProfileChanged" />
+                  <ComboBox AutomationProperties.Name="E2E profile selector" ItemsSource="{x:Static ins:E2eConfigForm.ProfileChoices}" SelectedIndex="{Binding ProfileIndex, UpdateSourceTrigger=PropertyChanged}" SelectionChanged="OnE2eProfileChanged" />
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>

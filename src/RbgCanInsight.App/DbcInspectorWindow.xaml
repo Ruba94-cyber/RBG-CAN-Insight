@@ -39,7 +39,7 @@
                 <TextBlock Grid.Row="1" Text="{Binding DbcInspector.SourceText}" Style="{StaticResource MutedText}"
                            FontSize="11" TextTrimming="CharacterEllipsis" Margin="0,0,0,5"
                            ToolTip="{Binding DbcInspector.SourceText}"/>
-                <TabControl Grid.Row="2">
+                <TabControl AutomationProperties.Name="DBC inspector sections" Grid.Row="2">
                   <TabItem Header="Bit layout" AutomationProperties.AutomationId="dbc.bitLayoutTab">
                     <Grid Margin="4">
                       <Grid.RowDefinitions>
@@ -129,7 +129,7 @@
                     <DockPanel Margin="6">
                       <TextBlock DockPanel.Dock="Top" Text="{Binding DbcInspector.EnumerationSummary}"
                                  Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,0,0,6"/>
-                      <DataGrid ItemsSource="{Binding DbcInspector.NamedValues}" IsReadOnly="True"
+                      <DataGrid AutomationProperties.Name="DBC inspector named values table" ItemsSource="{Binding DbcInspector.NamedValues}" IsReadOnly="True"
                                 AutoGenerateColumns="False" CanUserSortColumns="True"
                                 EnableRowVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling">
                         <DataGrid.Columns>
@@ -251,7 +251,7 @@
                       <TextBlock DockPanel.Dock="Top" x:Name="NodesSummary" TextWrapping="Wrap" Margin="0,0,0,6"
                                  Style="{StaticResource MutedText}"
                                  Text="Select a DBC and read it. Tx/Rx comes from the database declaration, not from observed traffic."/>
-                      <TabControl>
+                      <TabControl AutomationProperties.Name="DBC inspector node tabs">
                         <TabItem Header="Nodes (Tx / Rx)">
                           <DataGrid x:Name="NodesGrid" IsReadOnly="True" AutoGenerateColumns="False" CanUserSortColumns="True"
                                     AutomationProperties.Name="DBC nodes with transmitted and received messages">
