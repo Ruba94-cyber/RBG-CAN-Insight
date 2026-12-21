@@ -701,6 +701,13 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (e.Key == Key.S && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            Projects.ProjectCommands.SaveProject(this, _viewModel);
+            e.Handled = true;
+            return;
+        }
+
         if (e.Key == Key.K && Keyboard.Modifiers == ModifierKeys.Control)
         {
             OpenGlobalSearch();

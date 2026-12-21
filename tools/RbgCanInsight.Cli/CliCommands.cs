@@ -20,6 +20,7 @@ public static partial class CliCommands
     public const string UsageText =
         """
         Usage: rbgcan <command> [arguments]
+          --version | -V | version                   print the product version and exit 0
           convert <in> <out> [--assume-esi-active]   convert traces; the option explicitly writes unknown BLF ESI as Error Active
           info <trace> [--dbc a.dbc ...]             frame counts per channel, id count, time range, DBC coverage
           merge <out> <in1> <in2> ... [--assume-esi-active] time-merge traces (channels are offset per input)

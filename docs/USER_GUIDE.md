@@ -2,6 +2,26 @@
 
 RBG CAN Insight is designed around a simple offline workflow: load a trace, load one or more DBC files, inspect decoded signals, analyze changes, then optionally correlate diagnostic DIDs to CAN signals.
 
+## Contents
+
+- [License and commercial use](#license-and-commercial-use)
+- [0. First Launch: Welcome, Demo and Next Steps](#0-first-launch-welcome-demo-and-next-steps)
+- [1. Load a Trace](#1-load-a-trace)
+- [2. Load DBC Files](#2-load-dbc-files)
+- [3. Search and Filter](#3-search-and-filter)
+- [3b. DBC Manager](#3b-dbc-manager)
+- [3c. Pop-out windows](#3c-pop-out-windows)
+- [4. Find and plot recorded signals](#4-find-and-plot-recorded-signals)
+- [5. Analyze the Change Matrix](#5-analyze-the-change-matrix)
+- [5b. Byte Matrix (temporal)](#5b-byte-matrix-temporal)
+- [5c. Statistics](#5c-statistics)
+- [6. Correlate DID to CAN Signals](#6-correlate-did-to-can-signals)
+- [7. Presets and Reports](#7-presets-and-reports)
+- [8. Command line (`rbgcan`)](#8-command-line-rbgcan)
+- [9. Troubleshooting](#9-troubleshooting)
+- [Data Safety](#data-safety)
+- [Portable Use](#portable-use)
+
 ## License and commercial use
 
 For a future release that expressly adopts the accompanying application terms,
@@ -103,6 +123,12 @@ split files with their sizes (the folder is stored relative to the project when 
 folder is not opened automatically; a notice says so and you can open the folder yourself. A session whose files have changed or
 are missing is reported before anything is loaded. Saved sessions (`.rbgsession`) and saved Data Studio analyses do not store log
 sessions yet: the application says so and nothing is written. Save an analysis project instead.
+
+### Trace import
+
+- PCAN-View TRC error rows (ER / EC) are read as error frames and controller counters; status rows that are not frames are counted in the Import health summary ("skipped N status row(s)").
+- Opening a time window of a BLF or MF4 file uses a byte-offset index stored next to the file (a sidecar index) to seek instead of scanning from the start; the result is identical to a full scan.
+- DoIP TCP streams are reordered before the UDS messages are paired.
 
 ## 2. Load DBC Files
 
@@ -484,6 +510,48 @@ If two loaded catalogs give different names for the same item, none is chosen: t
 
 When two traces are compared (Statistics, Regression), the diagnostic differences between them (new, lost or changed conversations, DTCs and negative responses) are added to the regression findings.
 
+#### Authentication and ResponseOnEvent (Flash / Security / State)
+
+The sub-view "Authentication / ROE" lists UDS 0x29 Authentication exchanges (sub-function, outcome, the state the ECU reported, failures in a row) with the AUTH-001..005 findings, and the ResponseOnEvent (0x86) setups with the number of event-triggered responses attributed to each. Certificates and proofs are only counted. The flash session grid shows 0x38 file transfers in the "File (0x38)" column; paths are always displayed redacted as `[path]/name`.
+
+#### WWH-OBD, OBD, J1939 and DoIP
+
+UDS reads of 0xF4xx / 0xF5xx-0xF7xx / 0xF8xx identifiers are interpreted as OBD PIDs, on-board test results and info types (a loaded CDD/ODX definition always wins). The OBD and J1939 protocol tables name the mode, the DM / PGN and the transport kind (BAM, RTS/CTS, ETP). Open a .pcap / .pcapng to read UDS over Ethernet (DoIP): the conversations appear in the diagnostics view with the source "Ethernet / DoIP"; frame-level source evidence is not available for DoIP, only the capture packet index.
+
+#### Event settings: cycle timing, E2E, gateway, drive cycles, plausibility
+
+Events & Diagnostics > Settings opens the vehicle event settings. Below the bus-error, network-management, power-state and signal-rule groups you find: cycle timing (tolerance, timeout after N cycles, early bursts, optional learning of periods for messages without a DBC cycle time), E2E streams (one row per CAN ID with profile 1, 2, 4, 5, 6, 7 or 11, data ID, CRC or header byte, counter bit, payload length), gateway routes (source and destination channel and ID; "Suggest routes from the trace" proposes routes whose payload sequence reappears on another channel - these are inferred and marked as such), drive-cycle signals (ignition and engine keys, thresholds, bus-silence gap) and signal plausibility checks. Errors are listed by row and Apply stays disabled until the input is valid. In the DTC stories grid the "Cycle" column shows in which drive cycle a code was first reported.
+
+#### Diagnostic reports, partial loads, queries and trace alignment
+
+The analysis export zip includes `diagnostic-report.pdf` and `diagnostic-report.html` next to the summary report. **Open time window...** (Trace view, next to Open) asks for a start and end in seconds and loads only that range; a banner at the top of the window and the Import health list state how many frames were loaded and how many were left out. In the diagnostic conversations view the query box accepts the diagnostic query language (`svc=22`, `nrc=31|78`, `ecu=0x7E0`, `dur>50ms`, combined with AND, OR, NOT); an invalid query is explained next to the box and leaves the list unfiltered. **Save query** stores it in the project, the list next to it reloads it and **Remove** deletes it. When two traces are compared, the field "Clock offset (ms, blank = auto)" on the ID compare tab shifts the comparison trace; blank uses the offset saved in the project or estimates it from diagnostic requests present in both traces, and the result is shown and saved with the trace. The Authentication / ROE sub-view lists every ResponseOnEvent response with the setup it was attributed to.
+
+#### J1939 diagnostics and UDS over J1939
+
+- The J1939 event detectors follow DM1/DM2 and now also DM12 (emission-related active codes) and DM4 freeze-frame records (event kind `dtc.j1939.freeze-frame`). DM14-DM16 (memory access) and DM24-DM26 messages are decoded with layouts that are written from the public description and marked "unverified" until a trace of your own confirms them.
+- **Settings > Events & Diagnostics > Event settings > J1939 UDS PGNs** lists the PGNs that carry UDS over J1939 transport sessions. No PGN is built in. "Detect from the trace" looks for transport sessions whose payload has a UDS request and a paired response; candidates seen as two or more pairs are *Probable*, a single pair is only *Hypothetical* and is never used automatically. "Confirm probable candidates" copies the probable ones into the list; Apply stores the list (application-wide) and re-runs the diagnostic analysis. The resulting conversations show "J1939 / UDS" in the ECU column and link to the real transport frames.
+
+#### DTC formats
+
+When an ECU announces a DTC format identifier in an earlier ReadDTCInformation count response, later list and record responses of that ECU use it: format 0x02 (J1939) makes each DTC four bytes wide and is shown as SPN / FMI / OC. Without a learned format the three-byte layout is used.
+
+#### ResponseOnEvent windows
+
+The ResponseOnEvent setup list shows the eventWindowTime value together with a note ("infinite", "expired at ...", or why the window was not evaluated). A window is judged only for the values the program knows (infinite, current cycle, current and next cycle) and only when a cycle boundary was observed (a later drive cycle or a positive ECUReset response). Responses that arrive after the window had ended are labelled so. No value is ever converted to seconds.
+
+#### IO control (0x2F) and catalog definition export
+
+0x2F requests and responses are decoded with the state, status and enable-mask definitions of a loaded CDD or ODX. The catalog definition export workbook has an "IO Controls" sheet and a "DTC Record Layouts" sheet (shown only when the catalog has such entries).
+
+#### Conformance workbook
+
+Events & Diagnostics > Conformance has **Export XLSX...** next to Export CSV. The workbook has Summary, Findings and Rules sheets and contains the findings currently shown (after the severity, source and search filters). When identity masking is on, free text is redacted. The command line offers the same through `rbgcan conformance <trace> --xlsx <file.xlsx>`.
+
+#### Event categories on the plot strip
+
+Timing (cycle, timeout, loss), Gateway, E2E and Plausibility findings have their own marker kinds, legend entries and filter checkboxes on the plot event strip. Old projects load unchanged and all new kinds start enabled.
+
+
 ### Analysis tools (Trace page)
 
 The **Analysis tools** expander on the Trace page is collapsed by default; open it to show the
@@ -571,6 +639,10 @@ Drag a workspace button in the left rail to place it above or below another work
 custom order is remembered between launches. This changes only visual order: saved sessions,
 navigation commands and workspace identities remain stable.
 
+**CAN Explorer** (last item of the rail) starts with a simple list of observed signals and their trend, like a
+CANalyzer-style signal list; related signals can be searched and the synchronized advanced panes are optional.
+See section 4 for the plot and signal tools.
+
 The **Session & tools** expander contains Save/Load session, presets, report export, layouts,
 theme, Welcome, Show next steps, About, and License and commercial use. It starts collapsed and remembers its state, preventing occasional
 commands from taking permanent vertical space on a small display.
@@ -578,6 +650,28 @@ commands from taking permanent vertical space on a small display.
 In Trace, drag the horizontal splitter immediately below the density overview to resize the
 overview from a compact strip to a taller timing graph. Its height is saved locally. The raw
 Trace table keeps a minimum usable height, so enlarging the overview cannot hide the frames.
+
+### Keyboard shortcuts
+
+| Shortcut | Action |
+| --- | --- |
+| `Ctrl+O` | Open a trace |
+| `Ctrl+Shift+O` | Load DBC files |
+| `Ctrl+Alt+O` | Open a log session folder |
+| `Ctrl+E` | Export report |
+| `Ctrl+S` | Save the analysis project |
+| `Ctrl+1` to `Ctrl+9` | Go to the 1st to 9th workspace in the navigation rail |
+| `Ctrl+K` | Search everywhere |
+| `Ctrl+F` | Focus the search box of the current workspace |
+| `Ctrl+Enter` | Open the selected signal in Quick Plot (Signals) |
+| `F1` | Guided tour |
+| `Esc` | Clear a focused local search |
+| `Ctrl+G` | Go to time (Trace) |
+| `F3`, `Shift+F3` | Next / previous match (Trace), change (Signals) or correlation pair (UDS) |
+| `Ctrl+0` | Reset plot zoom (Signals) |
+| `M` | Toggle a marker on the selected frame (Trace) |
+| `Space` | Start or pause replay (Trace, Signals, Byte Matrix) |
+| `L` | Lock the active row on the plot (plot focused) |
 
 ## 3b. DBC Manager
 
@@ -954,7 +1048,7 @@ available.
 
 ## 6. Correlate DID to CAN Signals
 
-Open **DID-CAN Mapping** and load one or more CDD or ODX files.
+Open **DID ↔ CAN Mapping** (navigation rail) and load one or more CDD or ODX files.
 
 Run **Auto-correlate** after DBC files are loaded. If a trace is also loaded, trace evidence is included in the score.
 When the trace contains ISO-TP UDS positive ReadDataByIdentifier responses (`0x62 DID`),
@@ -1195,6 +1289,10 @@ Use **Export report** to create a ZIP analysis package with:
   language anything that changed or is missing before it loads.
 - Analyst notes are exported from the **Notes…** window as CSV or Markdown.
 
+### Project changes in the title bar
+
+The window title ends with ` *` while the open project holds changes that were not saved (for example after applying event settings). Saving, opening or replacing the project clears the marker.
+
 ### Export formats
 
 - **Trace → Export visible…** writes the currently filtered rows as ASC, CSV, TRC, BLF or MF4.
@@ -1211,18 +1309,52 @@ as the application and works offline. Exit codes: `0` success, `1` error (messag
 error. Run `rbgcan --help` for the usage text:
 
 ```text
-rbgcan convert <in> <out>                         convert any importable trace to .asc/.csv/.blf/.trc
-rbgcan info <trace> [--dbc a.dbc ...]             frame counts per channel, id count, time range, DBC coverage
-rbgcan merge <out> <in1> <in2> ...                time-merge traces (channels are offset per input)
-rbgcan cut <in> <out> --from <sec> --to <sec>     keep frames with from <= t < to, relative to the first frame
-rbgcan shift <in> <out> --seconds <x>             shift all timestamps by x seconds (result must stay >= 0)
-rbgcan export-signals <trace> <dbc> <out.csv> [--signals A,B]   decoded physical values as CSV
-rbgcan check-dbc <dbc> [--out report.csv] [--fail-on error|warning|review]   DBC consistency check
-rbgcan check-cdd <cdd|odx|pdx> [--out report.csv] [--fail-on error|warning|review]   catalog consistency check
-rbgcan compare <a> <b> [--out report.csv]         compare two DBCs or two CDD/ODX/PDX files
-rbgcan export-odx <cdd|odx|pdx> <out.odx> [--ecu <name>]   write ODX 2.2 and run the structural self-check
-rbgcan report timing <trace> <out.csv> [--p2-ms n --p2star-ms n --s3-ms n --nbs-ms n --ncr-ms n]
-rbgcan report faults <trace> <out.csv>            fault-memory table with status bits and decoded records
+Usage: rbgcan <command> [arguments]
+  --version | -V | version                   print the product version and exit 0
+  convert <in> <out> [--assume-esi-active]   convert traces; the option explicitly writes unknown BLF ESI as Error Active
+  info <trace> [--dbc a.dbc ...]             frame counts per channel, id count, time range, DBC coverage
+  merge <out> <in1> <in2> ... [--assume-esi-active] time-merge traces (channels are offset per input)
+  cut <in> <out> --from <sec> --to <sec> [--assume-esi-active] keep frames with from <= t < to
+  shift <in> <out> --seconds <x> [--assume-esi-active] shift all timestamps; result must stay >= 0
+  export-signals <trace> <dbc> <out.csv> [--signals A,B]   decoded physical values as CSV
+  report j1939 <trace> <out.csv>             J1939 transport (BAM/RTS-CTS) reassembly, DM1/DM2 and address claims
+  report xcp <trace> <out.csv> [--cmd-id <hex> --res-id <hex> [--protocol xcp|ccp] [--daq-ids <hex,hex>] [--channel <n>] [--extended true] [--timeout-ms <n>]] [--a2l <file.a2l>]
+                                             XCP-on-CAN / CCP decoding; without ids the pair is auto-detected from CONNECT handshakes (heuristic)
+  report obd <trace> <out.csv>               OBD-II requests and decoded responses
+  report lin <trace> <out.csv> [--ldf f.ldf] LIN frames with PID/checksum verification (BLF input; optional LDF frame names)
+  report flexray <trace> <out.csv>           FlexRay slot/cycle matrix with inferred missing slots and recorded errors (BLF input)
+  report canxl <trace> <out.csv>             CAN XL frame list (candump -L logs and SocketCAN pcap/pcapng captures)
+  report candidates <trace> <out.csv>        counter and checksum candidates per identifier
+  report busload <trace> <out.csv> --kbps <n> [--data-kbps <n>]   bus load per channel and second (upper estimate)
+  report suggest-dbc <trace> <out.csv> <dbc1> [dbc2 ...]          rank DBC files by how well they fit the trace
+  report e2e <trace> <out.csv> --id <hex> [--channel <n>] --profile p1|p2|p4|p5|p6|p7|p11 --data-id <hex> [--cycle-ms <n>] [--header-byte <n>]
+                                             AUTOSAR E2E check; prints one verdict line, exit 1 when problems are found
+  report signal-stats <trace> <dbc> <out.csv> --signal Message.Signal   statistics, histogram, spectrum of one signal
+  check-dbc <dbc> [--out report.csv] [--fail-on error|warning|review]   DBC consistency check (DBC-0xx rules); exit 1 when a finding at or above the level exists (default error)
+  check-cdd <cdd|odx|pdx> [--out report.csv] [--fail-on error|warning|review]   catalog consistency check (CAT-0xx rules), same exit codes
+  diag-check <trace> --catalog <cdd|odx|pdx> [--catalog ...] [--csv report.csv] [--fail-on error|warning|review] [--j1939-uds-pgns auto|none|<hex,...>]   check the UDS traffic against the CDD/ODX specification (SPC-0xx rules); exit 1 when a finding at or above the level exists (default warning)
+  compare <a> <b> [--out report.csv]         compare two DBCs or two CDD/ODX/PDX descriptions (same kind); exit 1 when they differ
+  export-odx <cdd|odx|pdx> <out.odx> [--ecu <name>]   write the catalog as ODX 2.2 and structurally validate it; exit 1 on problems
+  import-vector <in> [--out project.rbgproj] [--report summary.json]   non-destructively import Vector snapshot/XVP/sysvar/CFG folder metadata
+  report timing <trace> <out.csv> [--p2-ms <n>] [--p2star-ms <n>] [--s3-ms <n>] [--nbs-ms <n>] [--ncr-ms <n>]   UDS/ISO-TP timing findings (P2, P2*, NRC 0x78, S3, N_Bs, N_Cr, STmin); exit 1 on errors
+  report faults <trace> <out.csv> [--catalog <cdd|odx>]...  per-ECU fault memory table with status bits and decoded snapshot / extended data (DTC text and layouts from the catalogs)
+  report html|pdf <trace> <out> [--dbc a.dbc ...] [--catalog c.odx ...] [--project p.rbgproj] [--redact] [--stamp <text>] [--max-rows <n>] [--title <text>]
+                                             self-contained diagnostic report (summary, ECU identity, conversations, DTC stories, events, conformance, transfers, security, annotations); --redact masks VIN, serial numbers, paths and authors; no timestamp unless --stamp is given, so repeated runs are byte-identical
+  conversations|events|dtc-story|conformance|identity <trace> <out|-> [--dbc a.dbc ...] [--catalog c.odx ...] [--project p.rbgproj] [--j1939-uds-pgns auto|none|<hex,...>] [--assert "<expr>" ...]
+                                             decoded diagnostic tables; "-" writes the table to stdout (the summary line then goes to stderr); dtc-story takes --steps,
+                                             conformance takes --fail-on error|warning|review and --xlsx <file.xlsx> (Summary, Findings and Rules sheets; --redact masks VINs and paths), identity takes --redact;
+                                             --assert is a pass/fail check such as "events.count(BusState) == 0 && conversations.problems <= 2" (exit 1 when false)
+  query <trace> "<expr>" [<out|->] [--frames] [--dbc ...] [--catalog ...] [--project p] [--j1939-uds-pgns auto|none|<hex,...>] [--assert "<expr>" ...]
+                                             diagnostic query, e.g. "svc=22 did=F190|F18C", "nrc=31|78 OR dur>50ms", "dtc=P0420 -ecu=0x7E1", "text~\"vin\"";
+                                             terms: svc sub did rid nrc dtc ecu kind dur t cert proto text; catalog names work (did=EngineSpeed); prints the matching
+                                             conversations (or with --frames the frame numbers); exit 2 with position and suggestions when the query is invalid
+  batch <script.rbgbatch.json> [--var name=value ...] [--summary <out.json|->] [--continue-on-error]
+                                             run the steps of a JSON script ({"vars":{..},"steps":[{"command":"report","args":["busload","${trace}","out.csv","--kbps","500"]}]});
+                                             ${name} substitution, stop on the first failing step unless continueOnError, "parallel":true steps run together up to --threads
+Global options (any position): --format csv|json|jsonl   table files and "-" output (json: {"schema","headers","rows"}; jsonl: one object per row) and the result envelope of summary lines
+                               --quiet   suppress summary lines on stdout (errors stay on stderr)
+                               --threads <n>   concurrent steps for batch (default 1)
+Exit codes: 0 ok, 1 findings or errors, 2 usage. Report commands print a single summary line on stdout.
 ```
 
 Notes:
@@ -1292,6 +1424,14 @@ An empty result is not proof that the traffic is absent. Each tool needs specifi
 - **Derived signals** are blank before the first sample of each input, and show an error position
   when the formula is incomplete or refers to a name that does not exist.
 
+### Known limitations
+
+- The layouts of J1939 DM14-DM16 and DM24-DM26, the four-byte J1939 DTC byte order, WWH-OBD class and severity bits, ResponseOnEvent eventWindowTime values other than the three listed, and the PCAN TRC ER / EC row formats come from public descriptions and are checked only for internal consistency. Treat them as unverified until confirmed against a trace or the standard you license.
+- J1939 UDS recognition looks at payload shape only; a single 8-byte frame is never guessed to be UDS.
+- The CDD piecewise / interpolation dialects that are read are a closed list; anything else is kept raw with an issue naming the attribute.
+- The HTML report written into the analysis ZIP as `report.html` is still produced by the older summary writer; the structured `diagnostic-report.html` comes from the shared report model.
+- The FlaUI GUI tests and the packaging scripts were not run in the Linux environment this version was prepared in.
+
 ## Data Safety
 
 RBG CAN Insight only reads offline files selected by the user. It does not connect to a vehicle,
@@ -1320,68 +1460,4 @@ Files), the app falls back to `%LOCALAPPDATA%\RbgCanInsight`.
 Build it with `pwsh tools/make-portable.ps1`.
 
 
-### Authentication and ResponseOnEvent (Flash / Security / State)
-
-The sub-view "Authentication / ROE" lists UDS 0x29 Authentication exchanges (sub-function, outcome, the state the ECU reported, failures in a row) with the AUTH-001..005 findings, and the ResponseOnEvent (0x86) setups with the number of event-triggered responses attributed to each. Certificates and proofs are only counted. The flash session grid shows 0x38 file transfers in the "File (0x38)" column; paths are always displayed redacted as `[path]/name`.
-
-
-### WWH-OBD, OBD, J1939 and DoIP
-
-UDS reads of 0xF4xx / 0xF5xx-0xF7xx / 0xF8xx identifiers are interpreted as OBD PIDs, on-board test results and info types (a loaded CDD/ODX definition always wins). The OBD and J1939 protocol tables name the mode, the DM / PGN and the transport kind (BAM, RTS/CTS, ETP). Open a .pcap / .pcapng to read UDS over Ethernet (DoIP): the conversations appear in the diagnostics view with the source "Ethernet / DoIP"; frame-level source evidence is not available for DoIP, only the capture packet index.
-
-
-### Event settings: cycle timing, E2E, gateway, drive cycles, plausibility
-
-Events & Diagnostics > Settings opens the vehicle event settings. Below the bus-error, network-management, power-state and signal-rule groups you find: cycle timing (tolerance, timeout after N cycles, early bursts, optional learning of periods for messages without a DBC cycle time), E2E streams (one row per CAN ID with profile 1, 2, 4, 5, 6, 7 or 11, data ID, CRC or header byte, counter bit, payload length), gateway routes (source and destination channel and ID; "Suggest routes from the trace" proposes routes whose payload sequence reappears on another channel - these are inferred and marked as such), drive-cycle signals (ignition and engine keys, thresholds, bus-silence gap) and signal plausibility checks. Errors are listed by row and Apply stays disabled until the input is valid. In the DTC stories grid the "Cycle" column shows in which drive cycle a code was first reported.
-
-
-### Diagnostic reports, partial loads, queries and trace alignment
-
-The analysis export zip includes `diagnostic-report.pdf` and `diagnostic-report.html` next to the summary report. **Open time window...** (Trace view, next to Open) asks for a start and end in seconds and loads only that range; a banner at the top of the window and the Import health list state how many frames were loaded and how many were left out. In the diagnostic conversations view the query box accepts the diagnostic query language (`svc=22`, `nrc=31|78`, `ecu=0x7E0`, `dur>50ms`, combined with AND, OR, NOT); an invalid query is explained next to the box and leaves the list unfiltered. **Save query** stores it in the project, the list next to it reloads it and **Remove** deletes it. When two traces are compared, the field "Clock offset (ms, blank = auto)" on the ID compare tab shifts the comparison trace; blank uses the offset saved in the project or estimates it from diagnostic requests present in both traces, and the result is shown and saved with the trace. The Authentication / ROE sub-view lists every ResponseOnEvent response with the setup it was attributed to.
-
-
-## Roadmap 3 features (5.4.0)
-
-### Project changes in the title bar
-
-The window title ends with ` *` while the open project holds changes that were not saved (for example after applying event settings). Saving, opening or replacing the project clears the marker.
-
-### J1939 diagnostics and UDS over J1939
-
-- The J1939 event detectors follow DM1/DM2 and now also DM12 (emission-related active codes) and DM4 freeze-frame records (event kind `dtc.j1939.freeze-frame`). DM14-DM16 (memory access) and DM24-DM26 messages are decoded with layouts that are written from the public description and marked "unverified" until a trace of your own confirms them.
-- **Settings > Events & Diagnostics > Event settings > J1939 UDS PGNs** lists the PGNs that carry UDS over J1939 transport sessions. No PGN is built in. "Detect from the trace" looks for transport sessions whose payload has a UDS request and a paired response; candidates seen as two or more pairs are *Probable*, a single pair is only *Hypothetical* and is never used automatically. "Confirm probable candidates" copies the probable ones into the list; Apply stores the list (application-wide) and re-runs the diagnostic analysis. The resulting conversations show "J1939 / UDS" in the ECU column and link to the real transport frames.
-
-### DTC formats
-
-When an ECU announces a DTC format identifier in an earlier ReadDTCInformation count response, later list and record responses of that ECU use it: format 0x02 (J1939) makes each DTC four bytes wide and is shown as SPN / FMI / OC. Without a learned format the three-byte layout is used.
-
-### ResponseOnEvent windows
-
-The ResponseOnEvent setup list shows the eventWindowTime value together with a note ("infinite", "expired at ...", or why the window was not evaluated). A window is judged only for the values the program knows (infinite, current cycle, current and next cycle) and only when a cycle boundary was observed (a later drive cycle or a positive ECUReset response). Responses that arrive after the window had ended are labelled so. No value is ever converted to seconds.
-
-### IO control (0x2F) and catalog definition export
-
-0x2F requests and responses are decoded with the state, status and enable-mask definitions of a loaded CDD or ODX. The catalog definition export workbook has an "IO Controls" sheet and a "DTC Record Layouts" sheet (shown only when the catalog has such entries).
-
-### Conformance workbook
-
-Events & Diagnostics > Conformance has **Export XLSX...** next to Export CSV. The workbook has Summary, Findings and Rules sheets and contains the findings currently shown (after the severity, source and search filters). When identity masking is on, free text is redacted. The command line offers the same through `rbgcan conformance <trace> --xlsx <file.xlsx>`.
-
-### Trace import
-
-- PCAN-View TRC error rows (ER / EC) are read as error frames and controller counters; status rows that are not frames are counted in the Import health summary ("skipped N status row(s)").
-- Opening a time window of a BLF or MF4 file uses a byte-offset index stored next to the file (a sidecar index) to seek instead of scanning from the start; the result is identical to a full scan.
-- DoIP TCP streams are reordered before the UDS messages are paired.
-
-### Event categories on the plot strip
-
-Timing (cycle, timeout, loss), Gateway, E2E and Plausibility findings have their own marker kinds, legend entries and filter checkboxes on the plot event strip. Old projects load unchanged and all new kinds start enabled.
-
-### Limitations that stay open
-
-- The layouts of J1939 DM14-DM16 and DM24-DM26, the four-byte J1939 DTC byte order, WWH-OBD class and severity bits, ResponseOnEvent eventWindowTime values other than the three listed, and the PCAN TRC ER / EC row formats come from public descriptions and are checked only for internal consistency. Treat them as unverified until confirmed against a trace or the standard you license.
-- J1939 UDS recognition looks at payload shape only; a single 8-byte frame is never guessed to be UDS.
-- The CDD piecewise / interpolation dialects that are read are a closed list; anything else is kept raw with an issue naming the attribute.
-- The HTML report written into the analysis ZIP as `report.html` is still produced by the older summary writer; the structured `diagnostic-report.html` comes from the shared report model.
-- The FlaUI GUI tests and the packaging scripts were not run in the Linux environment this version was prepared in.
 
