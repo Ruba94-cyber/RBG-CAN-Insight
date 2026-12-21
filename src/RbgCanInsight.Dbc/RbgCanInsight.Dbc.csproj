@@ -4,5 +4,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\RbgCanInsight.Domain\RbgCanInsight.Domain.csproj" />
+    <ProjectReference Include="..\RbgCanInsight.DiagData\RbgCanInsight.DiagData.csproj" />
   </ItemGroup>
 </Project>

@@ -99,6 +99,8 @@ public sealed class TraceSidecarIndex
         var path = PathFor(tracePath);
         if (!File.Exists(path)) { reason = "no index file"; return false; }
         TraceSidecarIndex? loaded;
+        try { if (!RbgCanInsight.DiagData.InputLimits.IsWithin(path)) { reason = "index file too large"; return false; } }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { reason = "index unreadable"; return false; }
         try { loaded = JsonSerializer.Deserialize<TraceSidecarIndex>(File.ReadAllText(path), JsonOptions); }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {

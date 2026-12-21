@@ -7,11 +7,11 @@ namespace RbgCanInsight.DiagData;
 /// 100,000 nested elements can hang the importer for minutes. A linear streaming pre-pass rejects
 /// such documents before the tree is built.
 /// </summary>
-internal static class XmlDepthGuard
+public static class XmlDepthGuard
 {
-    internal const int MaxDepth = 512;
+    public const int MaxDepth = 512;
 
-    internal static void Check(XmlReader reader)
+    public static void Check(XmlReader reader)
     {
         while (reader.Read())
         {
