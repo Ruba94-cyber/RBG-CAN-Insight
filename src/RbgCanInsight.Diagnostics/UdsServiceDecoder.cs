@@ -119,7 +119,8 @@ public static class UdsServiceDecoder
         IsoTpMessage? request,
         IReadOnlyList<IsoTpMessage> responses,
         IReadOnlyList<DidCatalog> catalogs,
-        string? ecu = null)
+        string? ecu = null,
+        DtcFormat? dtcFormat = null)
     {
         var response = responses.LastOrDefault(item => item.Payload.Length > 0 && item.Payload[0] != 0x7F) ??
                        responses.LastOrDefault();
@@ -165,7 +166,7 @@ public static class UdsServiceDecoder
             ? KwpServiceDecoder.DescribeResponse(serviceId, responsePayload)
             : null;
         responseSummary ??= DescribeResponse(serviceId, responsePayload, requestPayload, catalogs,
-            values, dtcs, ref objectText, out didPayloadFullyDecoded, ecu);
+            values, dtcs, ref objectText, out didPayloadFullyDecoded, ecu, dtcFormat);
         if (nrc is not null)
         {
             responseSummary = $"Negative response: {nrcText}";
@@ -175,7 +176,7 @@ public static class UdsServiceDecoder
         if (serviceId == 0x19 && nrc is null && responsePayload.Length > 2 && responsePayload[0] == 0x59 &&
             DtcRecordDecoder.IsRecordSubFunction((byte)(responsePayload[1] & 0x7F)))
         {
-            dtcRecords = DtcRecordDecoder.Decode(responsePayload, requestPayload, catalogs, ecu);
+            dtcRecords = DtcRecordDecoder.Decode(responsePayload, requestPayload, catalogs, ecu, dtcFormat);
             if (dtcRecords.Count > 0)
             {
                 // Replace the raw hex tail of the DTC entries with the decoded record text.
@@ -352,7 +353,8 @@ public static class UdsServiceDecoder
         List<DecodedDtc> dtcs,
         ref string objectText,
         out bool didPayloadFullyDecoded,
-        string? ecu)
+        string? ecu,
+        DtcFormat? dtcFormat = null)
     {
         didPayloadFullyDecoded = true;
         if (data.Length == 0) return "No response";
@@ -364,7 +366,7 @@ public static class UdsServiceDecoder
                 return DecodeDidResponse(data, requestPayload, catalogs, values,
                     ref objectText, out didPayloadFullyDecoded, ecu);
             case 0x19:
-                return DecodeDtcResponse(data, catalogs, dtcs, ecu);
+                return DecodeDtcResponse(data, catalogs, dtcs, ecu, dtcFormat);
             case 0x31:
                 if (data.Length >= 4)
                 {
@@ -881,7 +883,8 @@ public static class UdsServiceDecoder
         byte[] data,
         IReadOnlyList<DidCatalog> catalogs,
         List<DecodedDtc> dtcs,
-        string? ecu)
+        string? ecu,
+        DtcFormat? dtcFormat = null)
     {
         if (data.Length < 2) return "Truncated DTC response";
         var sub = (byte)(data[1] & 0x7F);
@@ -956,7 +959,7 @@ public static class UdsServiceDecoder
         var offset = 2 + prefix;
         var recordLength = leading + 4;
         // WWH-OBD reports (0x42 / 0x55 / 0x56) get severity, class, DTC format and status described per ISO 27145.
-        var wwhReport = sub is 0x42 or 0x55 or 0x56 ? DtcReportParser.Parse(data) : null;
+        var wwhReport = sub is 0x42 or 0x55 or 0x56 ? DtcReportParser.Parse(data, dtcFormat) : null;
         var entryIndex = 0;
         while (offset + recordLength <= data.Length)
         {

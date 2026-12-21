@@ -264,6 +264,8 @@ public static class UdsTransactionAnalyzer
 
         var flowControlIndex = BuildFlowControlIndex(frames, sourceAt);
         var transactions = new List<DiagnosticTransaction>();
+        // DTCFormatIdentifier learned per ECU from earlier ReadDTCInformation responses (list responses do not carry it).
+        var learnedDtcFormats = new Dictionary<string, DtcFormat>(StringComparer.OrdinalIgnoreCase);
         var buildTotal = completed.Count + orphans.Count;
         var buildIndex = 0;
         foreach (var item in completed.OrderBy(item => item.Pending.Request.StartTimestampNanoseconds))
@@ -275,19 +277,23 @@ public static class UdsTransactionAnalyzer
                 progress?.Report(new UdsAnalysisProgress("Building transactions", buildIndex, buildTotal));
             }
 
-            transactions.Add(Build(
+            var builtEndpoint = ResolveObservedEndpoint(
+                item.Pending.Request, item.Pending.Responses,
+                item.Pending.Endpoint, catalogs);
+            var built = Build(
                 transactions.Count + 1,
                 item.Pending.Request,
                 item.Pending.Responses,
-                ResolveObservedEndpoint(
-                    item.Pending.Request, item.Pending.Responses,
-                    item.Pending.Endpoint, catalogs),
+                builtEndpoint,
                 item.Outcome,
                 catalogs,
                 flowControlIndex,
                 frames,
                 sourceAt,
-                prefixes));
+                prefixes,
+                learnedDtcFormats.TryGetValue(builtEndpoint.Ecu ?? string.Empty, out var knownFormat) ? knownFormat : null);
+            LearnDtcFormat(learnedDtcFormats, builtEndpoint.Ecu, built);
+            transactions.Add(built);
         }
 
         foreach (var (orphan, orphanReason) in orphans)
@@ -469,6 +475,16 @@ public static class UdsTransactionAnalyzer
         }
     }
 
+    private static void LearnDtcFormat(Dictionary<string, DtcFormat> learned, string? ecu, DiagnosticTransaction transaction)
+    {
+        if (string.IsNullOrEmpty(ecu) || transaction.Decoded.ServiceId != 0x19 || transaction.Outcome != DiagnosticOutcome.Positive)
+            return;
+        var response = transaction.Responses.LastOrDefault(r => r.Payload.Length > 0 && r.Payload[0] == 0x59);
+        if (response is null || DtcReportParser.Parse(response.Payload) is not { FormatIdentifier: { } id })
+            return;
+        learned[ecu] = DtcFormats.FromIdentifier(id);
+    }
+
     private static DiagnosticTransaction Build(
         int sequence,
         IsoTpMessage? request,
@@ -479,14 +495,16 @@ public static class UdsTransactionAnalyzer
         IReadOnlyDictionary<(int Source, int Channel), FlowControlIndexEntry> flowControlIndex,
         IReadOnlyList<CanFrame> frames,
         Func<int, int>? sourceAt,
-        IReadOnlyDictionary<(int Channel, uint Identifier, bool Extended), int>? prefixes = null)
+        IReadOnlyDictionary<(int Channel, uint Identifier, bool Extended), int>? prefixes = null,
+        DtcFormat? dtcFormat = null)
     {
         // Only a unique catalog-confirmed endpoint constrains ECU-specific
         // DID and DTC layouts. Inferred CAN addressing is not a verified
         // OEM identity; retain the conservative globally-unique fallback.
         var decoded = UdsServiceDecoder.Decode(
             request, responses, catalogs,
-            endpoint.Evidence == DiagnosticEvidence.Confirmed ? endpoint.Ecu : null);
+            endpoint.Evidence == DiagnosticEvidence.Confirmed ? endpoint.Ecu : null,
+            dtcFormat);
         if (decoded.Values.Count > 0 || decoded.DtcRecords.Count > 0)
         {
             // Both DID and DTC snapshot/extended-data fields have precise
