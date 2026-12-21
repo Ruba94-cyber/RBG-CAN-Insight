@@ -12,7 +12,8 @@ namespace RbgCanInsight.Analysis;
 /// <summary>What the caller has loaded for the diagnostic sections: the CDD/ODX catalogs and the detector inputs
 /// (<see cref="VehicleEventServices"/>, see <see cref="VehicleEventServicesComposer"/>). The sections are computed from the
 /// frames when the document is built, so building the seed on the UI thread is cheap.</summary>
-public sealed record AiDiagnosticsSeed(IReadOnlyList<DidCatalog> Catalogs, VehicleEventServices Services);
+public sealed record AiDiagnosticsSeed(IReadOnlyList<DidCatalog> Catalogs, VehicleEventServices Services,
+    DiagnosticPrescan? Prescan = null);
 
 /// <summary>Everything the diagnostic sections of the AI document are written from. Use <see cref="Compute"/> to derive it
 /// from the frames; tests may also construct it directly.</summary>
@@ -24,20 +25,23 @@ public sealed record AiDiagnosticsInput(
     IReadOnlyList<DidCatalog> Catalogs)
 {
     public static AiDiagnosticsInput Compute(
-        IReadOnlyList<CanFrame> frames, AiDiagnosticsSeed? seed = null, CancellationToken cancellationToken = default)
+        IReadOnlyList<CanFrame> frames, AiDiagnosticsSeed? seed = null, CancellationToken cancellationToken = default,
+        DiagnosticPrescan? prescan = null)
     {
         ArgumentNullException.ThrowIfNull(frames);
         var catalogs = seed?.Catalogs ?? [];
         if (frames.Count == 0) return new AiDiagnosticsInput([], [], [], [], catalogs);
         var services = seed?.Services ?? VehicleEventServices.Empty;
-        var transactions = UdsTransactionAnalyzer.Analyze(frames, catalogs, null, cancellationToken);
-        var conversations = DiagnosticConversationBuilder.Build(frames, transactions, null, cancellationToken, null, catalogs);
+        // One shared prescan: UDS pairing, OBD decoding, conversations and identities run once for the whole export
+        // (and once for the whole session when the caller hands in its own prescan).
+        prescan ??= seed?.Prescan;
+        prescan = prescan is not null && prescan.IsFor(frames, catalogs) ? prescan : new DiagnosticPrescan(frames, catalogs);
+        if (!services.Has<DiagnosticPrescan>()) services = services.With(prescan);
+        var conversations = prescan.Conversations(cancellationToken);
         var events = VehicleEventPipeline.Default.Run(new VehicleEventContext(
             frames, conversations, null, VehicleEventContext.DefaultGapThresholdNanoseconds, services), cancellationToken);
-        var observations = new List<DtcObservation>(DtcObservationSources.FromUds(transactions));
-        observations.AddRange(DtcObservationSources.FromObd(ObdDecoder.Decode(frames, cancellationToken: cancellationToken)));
-        var stories = DtcLifecycleBuilder.Build(observations, cancellationToken).Stories;
-        var identities = EcuIdentityBuilder.Build(IsoTpReassembler.Reassemble(frames, cancellationToken));
+        var stories = prescan.DtcStories(cancellationToken);
+        var identities = prescan.Identities(cancellationToken);
         return new AiDiagnosticsInput(events, conversations, stories, identities, catalogs);
     }
 }
