@@ -5,14 +5,17 @@ namespace RbgCanInsight.TraceIO.Doip;
 
 /// <summary>Offline reader for DoIP (ISO 13400-2) traffic in classic pcap and pcapng captures of Ethernet,
 /// Linux cooked or raw IP links. Parses Ethernet (with VLAN tags), IPv4/IPv6, TCP and UDP on port 13400,
-/// reassembles TCP streams in order only (a gap or out-of-order segment restarts the stream and is reported)
-/// and yields the DoIP messages and the UDS payloads of diagnostic messages. It is independent of the CAN
+/// reassembles TCP streams (a bounded reorder buffer holds future segments until a gap fills; a lost segment
+/// or an exhausted reorder budget restarts the stream and is reported) and yields the DoIP messages and the UDS payloads of diagnostic messages. It is independent of the CAN
 /// importers; CAN import is never affected. IP fragments are not reassembled.</summary>
 public static class DoipFrameReader
 {
     public const int DoipPort = 13400;
     private const int MaxMessageBytes = 4 * 1024 * 1024;
     private const int MaxIssues = 64;
+    /// <summary>Reorder budget per TCP flow: future segments are held until the gap fills or a budget is hit.</summary>
+    public const int ReorderMaxSegments = 64;
+    public const int ReorderMaxBytes = 1024 * 1024;
 
     private readonly record struct Packet(long TimestampNanoseconds, int LinkType, byte[] Data, int Index);
 
@@ -20,10 +23,51 @@ public static class DoipFrameReader
     {
         public uint NextSequence;
         public bool HaveSequence;
-        public List<byte> Buffer = [];
+        public byte[] Buffer = new byte[256];
+        public int Start;
+        public int Count;
         public long BufferTimestamp;
         public int BufferPacket;
+        public readonly List<Pending> Future = [];
+        public int FutureBytes;
+
+        public void ClearBuffer() { Start = 0; Count = 0; }
+
+        /// <summary>Appends into the growing buffer without copying the existing content on every call.</summary>
+        public void Append(byte[] payload, int from)
+        {
+            var add = payload.Length - from;
+            if (add <= 0) return;
+            if (Start + Count + add > Buffer.Length)
+            {
+                if (Start > 0 && Count + add <= Buffer.Length && Start >= Buffer.Length / 2)
+                {
+                    Buffer.AsSpan(Start, Count).CopyTo(Buffer);
+                    Start = 0;
+                }
+                else
+                {
+                    var cap = Buffer.Length;
+                    while (cap < Count + add) cap = cap > int.MaxValue / 2 ? int.MaxValue : cap * 2;
+                    var next = new byte[cap];
+                    Buffer.AsSpan(Start, Count).CopyTo(next);
+                    Buffer = next;
+                    Start = 0;
+                }
+            }
+            payload.AsSpan(from).CopyTo(Buffer.AsSpan(Start + Count));
+            Count += add;
+        }
+
+        public void Consume(int n)
+        {
+            Start += n;
+            Count -= n;
+            if (Count == 0) Start = 0;
+        }
     }
+
+    private sealed record Pending(uint Sequence, byte[] Payload, long Timestamp, int PacketIndex);
 
     public static async Task<DoipCaptureResult> ReadFileAsync(string path, CancellationToken cancellationToken = default)
     {
@@ -256,7 +300,7 @@ public static class DoipFrameReader
             var dstEp = $"{seg.DstIp}:{seg.DstPort}";
             if (!seg.IsTcp)
             {
-                ParseStream(seg.Payload, packet.TimestampNanoseconds, DoipTransport.Udp, srcEp, dstEp, packet.Index,
+                ParseStream(seg.Payload, 0, seg.Payload.Length, packet.TimestampNanoseconds, DoipTransport.Udp, srcEp, dstEp, packet.Index,
                     messages, uds, issues, out _);
                 continue;
             }
@@ -265,15 +309,18 @@ public static class DoipFrameReader
             if (!flows.TryGetValue(key, out var flow)) flows[key] = flow = new Flow();
             if (seg.Rst || seg.Fin && seg.Payload.Length == 0)
             {
-                flow.Buffer.Clear();
+                FlushFuture(flow, srcEp, dstEp, messages, uds, issues);
+                flow.ClearBuffer();
                 flow.HaveSequence = false;
                 continue;
             }
             if (seg.Syn)
             {
+                flow.Future.Clear();
+                flow.FutureBytes = 0;
                 flow.NextSequence = unchecked(seg.Sequence + 1);
                 flow.HaveSequence = true;
-                flow.Buffer.Clear();
+                flow.ClearBuffer();
                 continue;
             }
             if (seg.Payload.Length == 0) continue; // pure ack
@@ -284,51 +331,112 @@ public static class DoipFrameReader
                 flow.HaveSequence = true;
             }
             var delta = unchecked((int)(seg.Sequence - flow.NextSequence));
-            var payload = seg.Payload;
-            if (delta < 0)
+            if (delta > 0)
             {
-                // Retransmission (fully or partly old data): keep only bytes not seen yet.
-                var overlap = -delta;
-                if (overlap >= payload.Length) continue;
-                payload = payload[overlap..];
+                // Future segment: hold it until the gap fills; drop it silently if it is a duplicate of a held one.
+                if (!flow.Future.Exists(f => f.Sequence == seg.Sequence && f.Payload.Length >= seg.Payload.Length))
+                {
+                    flow.Future.Add(new Pending(seg.Sequence, seg.Payload, packet.TimestampNanoseconds, packet.Index));
+                    flow.FutureBytes += seg.Payload.Length;
+                }
+                if (flow.Future.Count > ReorderMaxSegments || flow.FutureBytes > ReorderMaxBytes)
+                    FlushFuture(flow, srcEp, dstEp, messages, uds, issues);
+                continue;
             }
-            else if (delta > 0)
-            {
-                Issue(issues, $"TCP gap of {delta} byte(s) in {srcEp} -> {dstEp} at packet {packet.Index}; stream restarted (in-order reassembly only).");
-                flow.Buffer.Clear();
-            }
-            flow.NextSequence = unchecked(seg.Sequence + (uint)seg.Payload.Length);
-            if (flow.Buffer.Count == 0)
-            {
-                flow.BufferTimestamp = packet.TimestampNanoseconds;
-                flow.BufferPacket = packet.Index;
-            }
-            flow.Buffer.AddRange(payload);
-            var data = flow.Buffer.ToArray();
-            ParseStream(data, flow.BufferTimestamp, DoipTransport.Tcp, srcEp, dstEp, flow.BufferPacket, messages, uds,
-                issues, out var consumed);
-            flow.Buffer.RemoveRange(0, consumed);
-            if (flow.Buffer.Count > 0) { flow.BufferTimestamp = packet.TimestampNanoseconds; flow.BufferPacket = packet.Index; }
+            Accept(flow, seg.Sequence, seg.Payload, packet.TimestampNanoseconds, packet.Index, srcEp, dstEp, messages, uds, issues);
+            DrainFuture(flow, srcEp, dstEp, messages, uds, issues);
         }
+        foreach (var flow in flows)
+            FlushFuture(flow.Value, $"{flow.Key.Item1}:{flow.Key.Item2}", $"{flow.Key.Item3}:{flow.Key.Item4}", messages, uds, issues);
         foreach (var (key, flow) in flows)
-            if (flow.Buffer.Count > 0)
-                Issue(issues, $"Incomplete DoIP message ({flow.Buffer.Count} byte(s)) left at the end of the stream {key.Item1}:{key.Item2} -> {key.Item3}:{key.Item4}.");
+            if (flow.Count > 0)
+                Issue(issues, $"Incomplete DoIP message ({flow.Count} byte(s)) left at the end of the stream {key.Item1}:{key.Item2} -> {key.Item3}:{key.Item4}.");
         return new DoipCaptureResult(messages, uds, issues, packets.Count, skipped);
+    }
+
+    /// <summary>Appends in-sequence (or partly retransmitted) data to the flow buffer and parses complete messages.</summary>
+    private static void Accept(Flow flow, uint sequence, byte[] payload, long ts, int packetIndex, string srcEp, string dstEp,
+        List<DoipMessage> messages, List<DoipUdsMessage> uds, List<string> issues)
+    {
+        var delta = unchecked((int)(sequence - flow.NextSequence));
+        var skip = 0;
+        if (delta < 0)
+        {
+            // Retransmission (fully or partly old data): keep only bytes not seen yet.
+            skip = -delta;
+            if (skip >= payload.Length) return;
+        }
+        flow.NextSequence = unchecked(sequence + (uint)payload.Length);
+        if (flow.Count == 0)
+        {
+            flow.BufferTimestamp = ts;
+            flow.BufferPacket = packetIndex;
+        }
+        flow.Append(payload, skip);
+        ParseStream(flow.Buffer, flow.Start, flow.Count, flow.BufferTimestamp, DoipTransport.Tcp, srcEp, dstEp, flow.BufferPacket,
+            messages, uds, issues, out var consumed);
+        flow.Consume(consumed);
+        if (flow.Count > 0) { flow.BufferTimestamp = ts; flow.BufferPacket = packetIndex; }
+    }
+
+    /// <summary>Delivers held future segments that now connect to the stream.</summary>
+    private static void DrainFuture(Flow flow, string srcEp, string dstEp, List<DoipMessage> messages,
+        List<DoipUdsMessage> uds, List<string> issues)
+    {
+        var progressed = true;
+        while (progressed && flow.Future.Count > 0)
+        {
+            progressed = false;
+            for (var i = 0; i < flow.Future.Count; i++)
+            {
+                var f = flow.Future[i];
+                if (unchecked((int)(f.Sequence - flow.NextSequence)) > 0) continue;
+                flow.Future.RemoveAt(i);
+                flow.FutureBytes -= f.Payload.Length;
+                Accept(flow, f.Sequence, f.Payload, f.Timestamp, f.PacketIndex, srcEp, dstEp, messages, uds, issues);
+                progressed = true;
+                break;
+            }
+        }
+    }
+
+    /// <summary>Gives up on any remaining gap: reports it, restarts the stream at the earliest held segment and
+    /// continues with the held data in sequence order.</summary>
+    private static void FlushFuture(Flow flow, string srcEp, string dstEp, List<DoipMessage> messages,
+        List<DoipUdsMessage> uds, List<string> issues)
+    {
+        while (flow.Future.Count > 0)
+        {
+            var first = 0;
+            for (var i = 1; i < flow.Future.Count; i++)
+                if (unchecked((int)(flow.Future[i].Sequence - flow.Future[first].Sequence)) < 0) first = i;
+            var f = flow.Future[first];
+            flow.Future.RemoveAt(first);
+            flow.FutureBytes -= f.Payload.Length;
+            var gap = unchecked((int)(f.Sequence - flow.NextSequence));
+            if (gap > 0)
+            {
+                Issue(issues, $"TCP gap of {gap} byte(s) in {srcEp} -> {dstEp} at packet {f.PacketIndex}; stream restarted (reorder buffer did not fill the gap).");
+                flow.ClearBuffer();
+            }
+            Accept(flow, f.Sequence, f.Payload, f.Timestamp, f.PacketIndex, srcEp, dstEp, messages, uds, issues);
+        }
     }
 
     /// <summary>Parses consecutive DoIP messages at the start of <paramref name="data"/>; stops at a partial
     /// message (TCP) or reports it (UDP). <paramref name="consumed"/> is the number of bytes handled.</summary>
-    private static void ParseStream(byte[] data, long ts, DoipTransport transport, string src, string dst, int packetIndex,
+    private static void ParseStream(byte[] data, int offset, int count, long ts, DoipTransport transport, string src, string dst, int packetIndex,
         List<DoipMessage> messages, List<DoipUdsMessage> uds, List<string> issues, out int consumed)
     {
-        var pos = 0;
-        while (pos + 8 <= data.Length)
+        var pos = offset;
+        var end = offset + count;
+        while (pos + 8 <= end)
         {
             var version = data[pos];
             if ((byte)(version ^ data[pos + 1]) != 0xFF)
             {
-                Issue(issues, $"Not a DoIP header at packet {packetIndex} (version / inverse version mismatch); {data.Length - pos} byte(s) skipped.");
-                pos = data.Length;
+                Issue(issues, $"Not a DoIP header at packet {packetIndex} (version / inverse version mismatch); {end - pos} byte(s) skipped.");
+                pos = end;
                 break;
             }
             var raw = BinaryPrimitives.ReadUInt16BigEndian(data.AsSpan(pos + 2));
@@ -336,20 +444,20 @@ public static class DoipFrameReader
             if (length > MaxMessageBytes)
             {
                 Issue(issues, $"DoIP payload length {length} at packet {packetIndex} exceeds the supported maximum; stream skipped.");
-                pos = data.Length;
+                pos = end;
                 break;
             }
-            if (pos + 8 + length > data.Length) break; // partial message
+            if (pos + 8L + length > end) break; // partial message
             var payload = data[(pos + 8)..(pos + 8 + (int)length)];
             messages.Add(Describe(ts, transport, src, dst, version, raw, payload, packetIndex, uds));
             pos += 8 + (int)length;
         }
-        if (transport == DoipTransport.Udp && pos < data.Length)
+        if (transport == DoipTransport.Udp && pos < end)
         {
-            Issue(issues, $"Truncated DoIP datagram at packet {packetIndex}; {data.Length - pos} byte(s) ignored.");
-            pos = data.Length;
+            Issue(issues, $"Truncated DoIP datagram at packet {packetIndex}; {end - pos} byte(s) ignored.");
+            pos = end;
         }
-        consumed = pos;
+        consumed = pos - offset;
     }
 
     private static DoipMessage Describe(long ts, DoipTransport transport, string src, string dst, byte version, ushort raw,
