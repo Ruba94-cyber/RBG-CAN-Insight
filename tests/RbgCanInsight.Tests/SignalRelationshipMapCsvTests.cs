@@ -23,8 +23,8 @@ public sealed class SignalRelationshipMapCsvTests
         };
         var signals = SignalTimelineBuilder.Build(frames, [dbc],
             sourceAt: _ => 0, sourcePaths: ["original,recording.asc"]);
-        var a = Assert.Single(signals.Where(item => item.Signal.Name == "EngineSpeed"));
-        var b = Assert.Single(signals.Where(item => item.Signal.Name == "DriverDemand"));
+        var a = Assert.Single(signals, item => item.Signal.Name == "EngineSpeed");
+        var b = Assert.Single(signals, item => item.Signal.Name == "DriverDemand");
         var observed = new SignalRelationship(a, b,
             100_000_000L, 0.83, -0.72,
             24, 12, 11, 0, 1, 1_000_000_000L, 1_100_000_000L);

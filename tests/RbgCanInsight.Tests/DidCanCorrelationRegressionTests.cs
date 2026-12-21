@@ -816,8 +816,8 @@ public sealed class DidCanCorrelationRegressionTests
             SignalTimelineBuilder.Build(frames, [database]),
             new TimeCorrelationOptions(MaxCandidates: 2,
                 MaximumLagMilliseconds: 0, MaximumPairDistanceMilliseconds: 1));
-        var actual = Assert.Single(results.Where(result =>
-            result.Candidate.Message.Identifier == 256));
+        var actual = Assert.Single(results, result =>
+            result.Candidate.Message.Identifier == 256);
         Assert.Equal(CorrelationVerdict.StrongCandidate, actual.Verdict);
         Assert.False(actual.AmbiguousSignal);
         Assert.DoesNotContain("multiple distinct CAN signals", actual.Explanation);

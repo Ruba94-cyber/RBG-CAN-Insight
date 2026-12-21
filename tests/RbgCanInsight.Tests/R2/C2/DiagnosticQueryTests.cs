@@ -91,14 +91,14 @@ public sealed class DiagnosticQueryTests
         Assert.Equal(Run("svc=22 nrc=31 OR svc=19").Count, Run("(svc=22 nrc=31) OR svc=19").Count);
         // Parentheses change it.
         Assert.Equal(Run("svc=22").Count, Run("svc=22 (nrc=31 OR nrc=24 OR kind=positive)").Count);
-        Assert.Equal(1, Run("svc=22 (nrc=31 OR svc=19)").Count);
+        Assert.Single(Run("svc=22 (nrc=31 OR svc=19)"));
         // NOT forms agree.
         var n = Run("NOT svc=22").Count;
         Assert.Equal(n, Run("-svc=22").Count);
         Assert.Equal(n, Run("!svc=22").Count);
         Assert.Equal(n, Run("NOT (svc=22)").Count);
         Assert.Equal(Rows.Value.Count, Run("svc=22 OR NOT svc=22").Count);
-        Assert.Equal(0, Run("svc=22 AND NOT svc=22").Count);
+        Assert.Empty(Run("svc=22 AND NOT svc=22"));
         Assert.Equal(Run("svc=22").Count, Run("svc=22 && -nrc=31 || svc=22 nrc=31").Count);
     }
 
@@ -124,8 +124,8 @@ public sealed class DiagnosticQueryTests
     public void CatalogNamesResolveAndSuggest()
     {
         var options = new DiagnosticQueryOptions { Catalogs = [Catalog()] };
-        Assert.Equal(1, Run("did=EngineSpeed", options).Count);
-        Assert.Equal(1, Run("did=enginespeed", options).Count);
+        Assert.Single(Run("did=EngineSpeed", options));
+        Assert.Single(Run("did=enginespeed", options));
         var bad = DiagnosticQuery.Parse("did=EngineSpeeed", options);
         Assert.False(bad.IsValid);
         Assert.Contains("did=EngineSpeed".ToLowerInvariant(), bad.Errors[0].Suggestions.Select(s => s.ToLowerInvariant()));

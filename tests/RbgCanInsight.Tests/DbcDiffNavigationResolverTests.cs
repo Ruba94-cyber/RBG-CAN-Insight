@@ -21,8 +21,7 @@ public sealed class DbcDiffNavigationResolverTests
         """;
 
     private static DbcDefinitionDiffRow SpeedDiff(DbcDatabase baseline, DbcDatabase current) =>
-        Assert.Single(DbcDefinitionComparer.Compare(baseline, current).Rows
-            .Where(row => row.Scope == "Signal" && row.Signal == "Speed"));
+        Assert.Single(DbcDefinitionComparer.Compare(baseline, current).Rows, row => row.Scope == "Signal" && row.Signal == "Speed");
 
     [Fact]
     public void OldVersionLoadsItsExactSignalWithoutConfusingRevisedScaling()
@@ -72,8 +71,7 @@ public sealed class DbcDiffNavigationResolverTests
         var current = Parse(Original.Replace(
             " SG_ State", " SG_ NewFlag : 24|8@1+ (1,0) [0|1] \"\" Dash\n SG_ State",
             StringComparison.Ordinal));
-        var row = Assert.Single(DbcDefinitionComparer.Compare(old, current).Rows
-            .Where(item => item.Signal == "NewFlag"));
+        var row = Assert.Single(DbcDefinitionComparer.Compare(old, current).Rows, item => item.Signal == "NewFlag");
         Assert.Equal(DbcDefinitionChange.Added, row.Change);
         var result = DbcDiffNavigationResolver.Resolve(row, false, old,
             "/source/engine.dbc", old, "/source/engine.dbc");
@@ -92,8 +90,7 @@ public sealed class DbcDiffNavigationResolverTests
             BO_ 2147483904 Extended: 8 ECU
              SG_ Speed : 0|8@1+ (1,0) [0|200] "" ECU
             """);
-        var row = Assert.Single(DbcDefinitionComparer.Compare(standard, extended).Rows
-            .Where(item => item.Scope == "Signal" && item.Change == DbcDefinitionChange.Removed));
+        var row = Assert.Single(DbcDefinitionComparer.Compare(standard, extended).Rows, item => item.Scope == "Signal" && item.Change == DbcDefinitionChange.Removed);
         var rejected = DbcDiffNavigationResolver.Resolve(row, false, standard,
             "/source/network.dbc", extended, "/source/network.dbc");
         Assert.False(rejected.CanNavigate);

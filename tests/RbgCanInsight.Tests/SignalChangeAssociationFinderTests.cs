@@ -41,8 +41,8 @@ public sealed class SignalChangeAssociationFinderTests
         int At(int index) => index >= 0 && index < originalSources.Count ? originalSources[index] : -1;
         var curves = SignalTimelineBuilder.Build(frames, [db], sourceAt: At,
             sourcePaths: ["main.asc", "independent.asc"]);
-        var focus = Assert.Single(curves.Where(item => item.Signal.Name == "Temperature" &&
-            item.OriginalSourceIndex == 0));
+        var focus = Assert.Single(curves, item => item.Signal.Name == "Temperature" &&
+            item.OriginalSourceIndex == 0);
         return (curves, focus, At);
     }
 
@@ -50,8 +50,8 @@ public sealed class SignalChangeAssociationFinderTests
     public void SparseDigitallyGatedChangeSequenceCanLeadAnalogueReferenceWithoutCausalityClaim()
     {
         var (curves, reference, at) = Fixture();
-        var command = Assert.Single(curves.Where(item => item.Signal.Name == "CoolantCommand" &&
-            item.OriginalSourceIndex == 0));
+        var command = Assert.Single(curves, item => item.Signal.Name == "CoolantCommand" &&
+            item.OriginalSourceIndex == 0);
         var found = Assert.IsType<SignalChangeAssociation>(
             SignalChangeAssociationFinder.Find(reference, command, at,
                 0, 70_000_000_000L));
@@ -68,10 +68,10 @@ public sealed class SignalChangeAssociationFinderTests
     public void RejectsForeignLoggerAndCoincidencesAfterTheReferenceChange()
     {
         var (curves, reference, at) = Fixture();
-        var foreign = Assert.Single(curves.Where(item => item.Signal.Name == "CoolantCommand" &&
-            item.OriginalSourceIndex == 1));
-        var unrelated = Assert.Single(curves.Where(item => item.Signal.Name == "Unrelated" &&
-            item.OriginalSourceIndex == 0));
+        var foreign = Assert.Single(curves, item => item.Signal.Name == "CoolantCommand" &&
+            item.OriginalSourceIndex == 1);
+        var unrelated = Assert.Single(curves, item => item.Signal.Name == "Unrelated" &&
+            item.OriginalSourceIndex == 0);
         Assert.Null(SignalChangeAssociationFinder.Find(reference, foreign, at,
             0, 70_000_000_000L));
         Assert.Null(SignalChangeAssociationFinder.Find(reference, unrelated, at,
@@ -82,8 +82,8 @@ public sealed class SignalChangeAssociationFinderTests
     public void RefusesSourceIndicesNotMatchingActualOriginalFramesAndCancellation()
     {
         var (curves, reference, _) = Fixture();
-        var command = Assert.Single(curves.Where(item => item.Signal.Name == "CoolantCommand" &&
-            item.OriginalSourceIndex == 0));
+        var command = Assert.Single(curves, item => item.Signal.Name == "CoolantCommand" &&
+            item.OriginalSourceIndex == 0);
         Assert.Null(SignalChangeAssociationFinder.Find(reference, command, _ => -1,
             0, 70_000_000_000L));
         using var cts = new CancellationTokenSource();
@@ -100,8 +100,8 @@ public sealed class SignalChangeAssociationFinderTests
         var report = SignalRelationshipAnalyzer.Analyze(reference, curves, at,
             0, 70_000_000_000L, toleranceNanoseconds: 25_000_000L,
             maxLagNanoseconds: 100_000_000L);
-        var change = Assert.Single(report.Results.Where(item =>
-            item.Candidate.Signal.Name == "CoolantCommand"));
+        var change = Assert.Single(report.Results, item =>
+            item.Candidate.Signal.Name == "CoolantCommand");
         Assert.True(change.IsChangeSequenceOnly);
         Assert.Equal("not evaluated", change.LevelText);
         Assert.Contains("NOT physical influence or cause", change.EvidenceText);

@@ -155,7 +155,7 @@ public sealed class OdxDeclaredValueMeaningTests
 
         var sheets = CatalogDefinitionExport.CreateDiagnosticSheets(catalogs, engineeringOnly: true);
         Assert.Equal(3, sheets.Count);
-        var valueSheet = Assert.Single(sheets.Where(sheet => sheet.Name == "Engineering PAR Values"));
+        var valueSheet = Assert.Single(sheets, sheet => sheet.Name == "Engineering PAR Values");
         Assert.Equal(3, valueSheet.Rows.Count);
         Assert.Contains(valueSheet.Rows, row => row[2] == "0xF190" &&
             row[5] == "OperatingMode" && row[10] == "2" &&

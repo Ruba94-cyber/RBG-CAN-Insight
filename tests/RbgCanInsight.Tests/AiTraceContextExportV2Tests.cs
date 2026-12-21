@@ -345,7 +345,7 @@ public sealed class AiTraceContextExportV2Tests : IDisposable
         var written = AiTraceContextExport.WriteParts(path, Input(DiagnosticTrace()));
         Assert.Equal([path], written);
         Assert.Equal(AiTraceContextExport.Build(Input(DiagnosticTrace())), File.ReadAllText(path));
-        Assert.Equal(["single.md"], Directory.GetFiles(_dir).Select(Path.GetFileName).ToArray());
+        Assert.Equal(["single.md"], Directory.GetFiles(_dir).Select(p => Path.GetFileName(p)!).ToArray());
     }
 
     [Fact]

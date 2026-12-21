@@ -105,7 +105,7 @@ public sealed class OdxNrcEnvAndInterpreterTests : IDisposable
     {
         var other = Env().DtcDefinitions.Single(d => d.Code == 0x123457);
         Assert.Equal(["Count"], Assert.Single(other.Records, r => r.Kind == DtcLayoutKind.Extended).Fields.Select(f => f.Name));
-        Assert.Empty(other.Records.Where(r => r.Kind == DtcLayoutKind.Snapshot));
+        Assert.DoesNotContain(other.Records, r => r.Kind == DtcLayoutKind.Snapshot);
     }
 
     [Fact]

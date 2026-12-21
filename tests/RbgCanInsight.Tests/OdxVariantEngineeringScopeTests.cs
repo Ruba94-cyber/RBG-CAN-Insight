@@ -49,8 +49,8 @@ public sealed class OdxVariantEngineeringScopeTests
 
         var catalogs = OdxCatalogReader.LoadFromDocuments([XDocument.Parse(xml)], "two-ecu.odx");
         Assert.Equal(2, catalogs.Count);
-        var ecuA = Assert.Single(catalogs.Where(item => item.Ecu == "ECU_A"));
-        var ecuB = Assert.Single(catalogs.Where(item => item.Ecu == "ECU_B"));
+        var ecuA = Assert.Single(catalogs, item => item.Ecu == "ECU_A");
+        var ecuB = Assert.Single(catalogs, item => item.Ecu == "ECU_B");
         var didA = Assert.Single(ecuA.Parameters);
         var didB = Assert.Single(ecuB.Parameters);
         Assert.Equal(0xF190, didA.Did);

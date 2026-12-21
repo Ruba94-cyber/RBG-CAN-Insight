@@ -75,7 +75,7 @@ public sealed class OdxWriteEngineeringParameterTests
 
         var nodes = DiagnosticParameterHierarchyReader.FromOdxRequest(request, byId);
         Assert.Equal(3, nodes.Count);
-        var root = Assert.Single(nodes.Where(node => node.Name == "WriteConfiguration"));
+        var root = Assert.Single(nodes, node => node.Name == "WriteConfiguration");
         Assert.Equal(0, root.Depth);
         Assert.Equal("WRITE_STRUCTURE", root.TypeReference);
         Assert.Equal("3", root.DeclaredBytePosition);

@@ -36,8 +36,8 @@ public sealed class DiagnosticDefinitionComparerTests
 
     private static DiagnosticDefinitionDiffRow Changed(
         DiagnosticDefinitionDiffReport report, string scope) =>
-        Assert.Single(report.Rows.Where(row => row.Scope == scope &&
-            row.Change == DiagnosticDefinitionChange.Changed));
+        Assert.Single(report.Rows, row => row.Scope == scope &&
+            row.Change == DiagnosticDefinitionChange.Changed);
 
     [Fact]
     public void SameParsedDidsWithDifferentInputFilesAreUnchanged()
@@ -161,7 +161,7 @@ public sealed class DiagnosticDefinitionComparerTests
         }]);
         var report = DiagnosticDefinitionComparer.Compare([baseline], [current]);
         Assert.Equal(2, report.Unchanged);
-        var did = Assert.Single(report.Rows.Where(row => row.Scope == "DID"));
+        var did = Assert.Single(report.Rows, row => row.Scope == "DID");
         Assert.Equal("ecu_a.odx", did.BaselineSource);
         Assert.Equal("ecu_b.odx", did.CurrentSource);
     }

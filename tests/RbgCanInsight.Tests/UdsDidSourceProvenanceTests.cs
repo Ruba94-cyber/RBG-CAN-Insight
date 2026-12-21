@@ -78,8 +78,8 @@ public sealed class UdsDidSourceProvenanceTests
         Assert.Equal(2, transaction.Decoded.Values.Count);
         Assert.Contains("2 distinct decoded fields", transaction.Decoded.ResponseSummary);
 
-        var temperature = Assert.Single(transaction.Decoded.Values.Where(v => v.Name == "Temperature"));
-        var mode = Assert.Single(transaction.Decoded.Values.Where(v => v.Name == "Mode"));
+        var temperature = Assert.Single(transaction.Decoded.Values, v => v.Name == "Temperature");
+        var mode = Assert.Single(transaction.Decoded.Values, v => v.Name == "Mode");
         Assert.Equal(40d, temperature.NumericValue);
         Assert.Equal(100d, mode.NumericValue);
         Assert.Equal(24, temperature.ResponseBitOffset);
@@ -108,8 +108,8 @@ public sealed class UdsDidSourceProvenanceTests
         };
         var transaction = Assert.Single(UdsTransactionAnalyzer.Analyze(frames, [catalog]));
         Assert.Equal(DiagnosticOutcome.Positive, transaction.Outcome);
-        var first = Assert.Single(transaction.Decoded.Values.Where(v => v.Name == "First32"));
-        var second = Assert.Single(transaction.Decoded.Values.Where(v => v.Name == "Second32"));
+        var first = Assert.Single(transaction.Decoded.Values, v => v.Name == "First32");
+        var second = Assert.Single(transaction.Decoded.Values, v => v.Name == "Second32");
 
         Assert.Equal((double)0x11223344, first.NumericValue);
         Assert.Equal((double)0x55667788, second.NumericValue);
@@ -168,8 +168,8 @@ public sealed class UdsDidSourceProvenanceTests
         };
         var tx = Assert.Single(UdsTransactionAnalyzer.Analyze(frames, [catalog]));
         Assert.Equal(2, tx.Decoded.Values.Count);
-        var firstValue = Assert.Single(tx.Decoded.Values.Where(value => value.Did == 0xF405));
-        var secondValue = Assert.Single(tx.Decoded.Values.Where(value => value.Did == 0xF406));
+        var firstValue = Assert.Single(tx.Decoded.Values, value => value.Did == 0xF405);
+        var secondValue = Assert.Single(tx.Decoded.Values, value => value.Did == 0xF406);
         Assert.Equal(24, firstValue.ResponseBitOffset);
         Assert.Equal(48, secondValue.ResponseBitOffset);
         Assert.Equal(new DiagnosticSourceByteSpan(1, 4, 3, 1),

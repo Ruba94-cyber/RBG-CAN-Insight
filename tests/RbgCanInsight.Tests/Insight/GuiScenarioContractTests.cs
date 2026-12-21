@@ -40,7 +40,7 @@ public sealed class GuiScenarioContractTests
         var report = await Analyze(ConformanceTrace);
         var finding = Assert.Single(report.StructuralConformance);
         Assert.Equal("CNF-001", finding.RuleId);
-        Assert.Equal(1, report.StructuralConformance.Count);
+        Assert.Single(report.StructuralConformance);
         Assert.Contains(report.Events, e => e.Category == RbgCanInsight.Analysis.Events.VehicleEventCategory.Conformance);
         Assert.Contains(report.Events, e => e.Category == RbgCanInsight.Analysis.Events.VehicleEventCategory.Nrc);
         var summary = ConformanceRows.SummaryText(report.StructuralConformance, report.StructuralConformance.Count);

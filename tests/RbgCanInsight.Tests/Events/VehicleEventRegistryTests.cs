@@ -163,7 +163,7 @@ public sealed class VehicleEventRegistryTests
         var stage = registry.Stages.Single(s => s.Slot.Id == VehicleEventSlots.BusError);
         Assert.True(stage.IsImplemented);
         Assert.IsType<ClaimsBusError>(stage.Detector);
-        Assert.Equal(1, registry.ImplementedStages.Count());
+        Assert.Single(registry.ImplementedStages);
     }
 
     [Fact]

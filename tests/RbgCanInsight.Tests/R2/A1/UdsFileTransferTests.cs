@@ -287,7 +287,7 @@ public sealed class UdsFileTransferTests
         var t = Start();
         t.UdsExchange(Req0, Resp0, H("38 07 00"), null).Advance(10);
         t.UdsExchange(Req0, Resp0, H("38 01 00"), H("78 01 20 00 40 00")).Advance(10);
-        Assert.Empty(Analyze(t).Sessions.Where(s => s.Outcome == UdsTransferOutcome.Completed));
+        Assert.DoesNotContain(Analyze(t).Sessions, s => s.Outcome == UdsTransferOutcome.Completed);
     }
 
     [Fact]
