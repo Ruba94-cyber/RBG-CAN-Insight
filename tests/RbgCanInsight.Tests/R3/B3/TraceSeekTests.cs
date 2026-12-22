@@ -120,6 +120,36 @@ public sealed class TraceSeekTests : IDisposable
         return copy;
     }
 
+    /// <summary>Writers such as python-can pad top-level BLF objects: a seek point must still be on an object header.</summary>
+    [Fact]
+    public async Task PaddedBlfObjectsStillSeek()
+    {
+        var path = await Write("blf");
+        var source = await File.ReadAllBytesAsync(path);
+        var headerSize = (int)BitConverter.ToUInt32(source, 4);
+        using var padded = new MemoryStream();
+        padded.Write(source, 0, headerSize);
+        for (var offset = headerSize; offset < source.Length;)
+        {
+            var size = (int)BitConverter.ToUInt32(source, offset + 8);
+            padded.Write(source, offset, size);
+            padded.Write(new byte[3]);
+            offset += size;
+            while (offset < source.Length && source[offset] == 0) offset++;
+        }
+        await File.WriteAllBytesAsync(path, padded.ToArray());
+
+        var index = await TraceSidecarIndex.BuildAsync(path, default, Interval);
+        var window = Window(12.0, 14.5);
+        var seekedProgress = new LastValue();
+        var plainProgress = new LastValue();
+        var seeked = await TraceImporter.ReadWindowAsync(path, window, index, seekedProgress);
+        var plain = await TraceImporter.ReadWindowAsync(path, window, StripOffsets(index), plainProgress);
+        Assert.NotEmpty(plain.Frames);
+        AssertSameFrames(plain.Frames, seeked.Frames);
+        Assert.True(seekedProgress.Value < plainProgress.Value, "the padded file was read from the start");
+    }
+
     [Fact]
     public async Task AscFallsBackToTheFullReadAndRecordsNoOffsets()
     {
