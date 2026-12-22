@@ -740,7 +740,7 @@ public static class UdsTransactionAnalyzer
                 request.Length >= 4 && response.Length >= 4 &&
                 (request[1] & 0x7F) == (response[1] & 0x7F) &&
                 request[2] == response[2] && request[3] == response[3],
-            0x10 or 0x11 or 0x19 or 0x27 or 0x28 or 0x3E or 0x85 or 0x87 =>
+            0x10 or 0x11 or 0x19 or 0x27 or 0x28 or 0x29 or 0x2C or 0x3E or 0x83 or 0x85 or 0x86 or 0x87 =>
                 request.Length >= 2 && response.Length >= 2 &&
                 (request[1] & 0x7F) == (response[1] & 0x7F),
             _ => true
@@ -802,6 +802,26 @@ public static class UdsTransactionAnalyzer
         {
             return response.Identifier is >= 0x7E8 and <= 0x7EF;
         }
+        if (request.IsExtended && response.IsExtended &&
+            (request.Identifier > 0x1FFFFFFFu || response.Identifier > 0x1FFFFFFFu))
+        {
+            // DoIP synthetic identifiers encode (sourceLogicalAddress << 16) | targetLogicalAddress, which can
+            // exceed the 29-bit CAN range. Pair strictly by swapped 16-bit logical addresses.
+            return (request.Identifier >> 16) == (response.Identifier & 0xFFFF) &&
+                   (request.Identifier & 0xFFFF) == (response.Identifier >> 16);
+        }
+        if (request.IsExtended && response.IsExtended &&
+            (request.Identifier >> 16) == (response.Identifier & 0xFFFF) &&
+            (request.Identifier >> 16) >= 0x0100u &&
+            !(IsNormalFixed(request.Identifier) && IsNormalFixed(response.Identifier) &&
+              (request.Identifier & 0x00FF0000u) is 0x00DA0000u or 0x00DB0000u &&
+              (response.Identifier & 0x00FF0000u) == 0x00DA0000u &&
+              (request.Identifier >> 24) == (response.Identifier >> 24)))
+        {
+            // DoIP synthetic identifiers within the 29-bit range (e.g. tester 0x0E80 -> 0x1010,
+            // or logical addresses whose low byte happens to be 0xDA/0xDB) must match both 16-bit addresses.
+            return (request.Identifier & 0xFFFF) == (response.Identifier >> 16);
+        }
         if (request.IsExtended && response.IsExtended && IsNormalFixed(request.Identifier) && IsNormalFixed(response.Identifier))
         {
             // A functional request (0x18DB) is answered physically (0x18DA) by each ECU with its
@@ -809,6 +829,17 @@ public static class UdsTransactionAnalyzer
             if (IsFunctionalRequest(request))
                 return IsNormalFixed(response.Identifier) && !DiagnosticIdClassifier.IsFunctional29Bit(response.Identifier) &&
                        Source(request.Identifier) == Target(response.Identifier);
+            return !DiagnosticIdClassifier.IsFunctional29Bit(response.Identifier) &&
+                   Source(request.Identifier) == Target(response.Identifier) &&
+                   Target(request.Identifier) == Source(response.Identifier);
+        }
+        if (request.IsExtended && response.IsExtended &&
+            IsJ1939Pdu1(request.Identifier) && IsJ1939Pdu1(response.Identifier) &&
+            ((request.Identifier >> 16) & 0x3FFu) == ((response.Identifier >> 16) & 0x3FFu))
+        {
+            // Custom J1939 UDS PDU1 PGNs (PF < 0xF0, e.g. PropA 0xEF00) share PF/DP and swap DA/SA.
+            if (Target(request.Identifier) == 0xFF)
+                return Source(request.Identifier) == Target(response.Identifier);
             return Source(request.Identifier) == Target(response.Identifier) &&
                    Target(request.Identifier) == Source(response.Identifier);
         }
@@ -984,6 +1015,7 @@ public static class UdsTransactionAnalyzer
 
     private static bool IsNormalFixed(uint id) =>
         DiagnosticIdClassifier.ClassifyId(id, true) is not null;
+    private static bool IsJ1939Pdu1(uint id) => ((id >> 16) & 0xFFu) < 0xF0u && (id & 0x02000000u) == 0;
     private static byte Target(uint id) => (byte)((id >> 8) & 0xFF);
     private static byte Source(uint id) => (byte)(id & 0xFF);
 }

@@ -24,14 +24,19 @@ public sealed class DiagnosticPrescan
     private IReadOnlyList<DtcStory>? _stories;
     private readonly Dictionary<string, int> _runs = new(StringComparer.Ordinal);
 
-    public DiagnosticPrescan(IReadOnlyList<CanFrame> frames, IReadOnlyList<DidCatalog>? catalogs = null)
+    public DiagnosticPrescan(
+        IReadOnlyList<CanFrame> frames,
+        IReadOnlyList<DidCatalog>? catalogs = null,
+        Func<int, int>? sourceAt = null)
     {
         Frames = frames ?? throw new ArgumentNullException(nameof(frames));
         Catalogs = catalogs ?? [];
+        SourceAt = sourceAt;
     }
 
     public IReadOnlyList<CanFrame> Frames { get; }
     public IReadOnlyList<DidCatalog> Catalogs { get; }
+    public Func<int, int>? SourceAt { get; }
 
     /// <summary>How often each pass really ran (stage name to count); for tests and the benchmark.</summary>
     public IReadOnlyDictionary<string, int> Runs
@@ -39,23 +44,35 @@ public sealed class DiagnosticPrescan
         get { lock (_gate) return new Dictionary<string, int>(_runs); }
     }
 
-    /// <summary>True when this prescan was built for exactly this frame list (same instance) and catalogs.</summary>
-    public bool IsFor(IReadOnlyList<CanFrame> frames, IReadOnlyList<DidCatalog>? catalogs) =>
-        ReferenceEquals(Frames, frames) && (catalogs is null ? Catalogs.Count == 0 : ReferenceEquals(Catalogs, catalogs) || Catalogs.SequenceEqual(catalogs));
+    /// <summary>True when this prescan was built for exactly this frame list (same instance), catalogs and source map.</summary>
+    public bool IsFor(IReadOnlyList<CanFrame> frames, IReadOnlyList<DidCatalog>? catalogs, Func<int, int>? sourceAt = null) =>
+        ReferenceEquals(Frames, frames) &&
+        ReferenceEquals(SourceAt, sourceAt) &&
+        (catalogs is null ? Catalogs.Count == 0 : ReferenceEquals(Catalogs, catalogs) || Catalogs.SequenceEqual(catalogs));
+
+    /// <summary>Seeds already-computed UDS transactions so downstream consumers reuse them without running a second pass.</summary>
+    public void SeedUdsTransactions(IReadOnlyList<DiagnosticTransaction> transactions)
+    {
+        ArgumentNullException.ThrowIfNull(transactions);
+        lock (_gate)
+        {
+            _uds ??= transactions;
+        }
+    }
 
     public IReadOnlyList<DiagnosticTransaction> UdsTransactions(CancellationToken cancellationToken = default,
         IProgress<UdsAnalysisProgress>? progress = null) =>
-        Get(ref _uds, "uds", () => UdsTransactionAnalyzer.Analyze(Frames, Catalogs, progress, cancellationToken), cancellationToken);
+        Get(ref _uds, "uds", () => UdsTransactionAnalyzer.Analyze(Frames, Catalogs, progress, cancellationToken, SourceAt), cancellationToken);
 
     public IReadOnlyList<ObdTransaction> ObdTransactions(CancellationToken cancellationToken = default) =>
         Get(ref _obd, "obd", () => ObdDecoder.Decode(Frames, cancellationToken: cancellationToken), cancellationToken);
 
     public IReadOnlyList<DiagnosticConversation> Conversations(CancellationToken cancellationToken = default) =>
         Get(ref _conversations, "conversations", () => DiagnosticConversationBuilder.Build(
-            Frames, UdsTransactions(cancellationToken), null, cancellationToken, ObdTransactions(cancellationToken), Catalogs), cancellationToken);
+            Frames, UdsTransactions(cancellationToken), SourceAt, cancellationToken, ObdTransactions(cancellationToken), Catalogs), cancellationToken);
 
     public IReadOnlyList<EcuIdentity> Identities(CancellationToken cancellationToken = default) =>
-        Get(ref _identities, "identities", () => EcuIdentityBuilder.Build(IsoTpReassembler.Reassemble(Frames, cancellationToken)), cancellationToken);
+        Get(ref _identities, "identities", () => EcuIdentityBuilder.Build(IsoTpReassembler.Reassemble(Frames, cancellationToken, null, SourceAt)), cancellationToken);
 
     public IReadOnlyList<DtcStory> DtcStories(CancellationToken cancellationToken = default) =>
         Get(ref _stories, "dtc", () =>

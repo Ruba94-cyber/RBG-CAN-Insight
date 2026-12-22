@@ -1,31 +1,346 @@
 <Window x:Class="RbgCanInsight.App.OnboardingWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Welcome"
-        Width="520" SizeToContent="Height"
-        MinWidth="440"
+        Title="Welcome — RBG CAN Insight Interactive Guide"
+        Width="920" Height="660"
+        MinWidth="760" MinHeight="540"
         WindowStartupLocation="CenterOwner"
-        ResizeMode="NoResize"
+        ResizeMode="CanResizeWithGrip"
         Background="{DynamicResource BackgroundBrush}"
         Foreground="{DynamicResource TextPrimaryBrush}"
         ShowInTaskbar="False"
         AutomationProperties.AutomationId="welcome.window"
         PreviewKeyDown="OnPreviewKeyDown">
-  <StackPanel Margin="24">
-    <TextBlock Text="Welcome to RBG CAN Insight" FontSize="22" FontWeight="Bold" TextWrapping="Wrap" Margin="0,0,0,10"
-               AutomationProperties.AutomationId="welcome.title" />
-    <TextBlock FontSize="13.5" TextWrapping="Wrap" LineHeight="21" Margin="0,0,0,6"
-               Text="An offline studio for CAN traces: open a recording, decode it with your DBC, follow diagnostic conversations and plot signals. Nothing is sent anywhere." />
-    <TextBlock FontSize="13.5" TextWrapping="Wrap" LineHeight="21" Margin="0,0,0,18"
-               Text="New here? Try the demo, a small synthetic recording with its DBC. Or open one of your own files." />
-    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-      <Button x:Name="SkipButton" Content="Skip" MinWidth="80" Margin="0,0,8,0" Style="{StaticResource SubtleButton}"
-              AutomationProperties.AutomationId="welcome.skip" Click="OnSkipClick"
-              ToolTip="Close this window (Esc). You can reopen it any time with F1 or the Welcome button." />
-      <Button x:Name="OpenFileButton" Content="Open my file…" MinWidth="120" Margin="0,0,8,0"
-              AutomationProperties.AutomationId="welcome.openFile" Click="OnOpenFileClick" />
-      <Button x:Name="OpenDemoButton" Content="Open demo" MinWidth="110" Style="{StaticResource AccentButton}"
-              AutomationProperties.AutomationId="welcome.openDemo" Click="OnOpenDemoClick" IsDefault="True" />
-    </StackPanel>
-  </StackPanel>
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="*" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+
+    <!-- Main two-column guide body -->
+    <Grid Grid.Row="0">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="260" />
+        <ColumnDefinition Width="*" />
+      </Grid.ColumnDefinitions>
+
+      <!-- Left sidebar: progress, bundled demo files card, clickable 12-chapter list -->
+      <Border Grid.Column="0"
+              Background="{DynamicResource SurfaceBrush}"
+              BorderBrush="{DynamicResource BorderBrush}"
+              BorderThickness="0,0,1,0">
+        <DockPanel Margin="12,14,12,10">
+          <!-- Guide header + progress -->
+          <StackPanel DockPanel.Dock="Top" Margin="2,0,2,10">
+            <TextBlock Text="Interactive Guide"
+                       FontSize="15" FontWeight="Bold"
+                       Margin="0,0,0,3" />
+            <TextBlock x:Name="ProgressText"
+                       Style="{StaticResource MutedText}"
+                       FontSize="11.5"
+                       Text="Chapter 1 of 12 · 1/12 explored"
+                       Margin="0,0,0,6" />
+            <ProgressBar x:Name="TourProgressBar"
+                         Minimum="1" Maximum="12" Value="1"
+                         Height="6"
+                         Foreground="{DynamicResource AccentBrush}"
+                         Background="{DynamicResource SurfaceRaisedBrush}"
+                         BorderThickness="0"
+                         AutomationProperties.AutomationId="tour.progress"
+                         AutomationProperties.Name="Interactive guide progress" />
+          </StackPanel>
+
+          <!-- Bundled synthetic demo card -->
+          <Border DockPanel.Dock="Top"
+                  Background="{DynamicResource SurfaceRaisedBrush}"
+                  BorderBrush="{DynamicResource BorderBrush}"
+                  BorderThickness="1"
+                  CornerRadius="8"
+                  Padding="10"
+                  Margin="0,0,0,10">
+            <StackPanel>
+              <DockPanel Margin="0,0,0,4">
+                <Border x:Name="DemoBadgeBorder"
+                        DockPanel.Dock="Right"
+                        CornerRadius="8"
+                        Padding="6,1"
+                        Background="{DynamicResource AccentSoftBrush}"
+                        VerticalAlignment="Center">
+                  <TextBlock x:Name="DemoStatusBadge"
+                             Text="Ready"
+                             FontSize="10.5" FontWeight="SemiBold"
+                             Foreground="{DynamicResource AccentBrush}" />
+                </Border>
+                <TextBlock Text="Demo Bundle"
+                           FontSize="12" FontWeight="SemiBold"
+                           VerticalAlignment="Center" />
+              </DockPanel>
+              <TextBlock FontSize="11"
+                         LineHeight="15"
+                         TextWrapping="Wrap"
+                         Foreground="{DynamicResource TextSecondaryBrush}"
+                         Text="demo.asc (4,580 frames / 30 s), demo.dbc (3 msgs / 8 signals), demo.cdd (DemoEngineEcu)."
+                         Margin="0,0,0,5" />
+              <TextBlock x:Name="DemoStatusText"
+                         FontSize="11"
+                         FontWeight="SemiBold"
+                         TextWrapping="Wrap"
+                         Foreground="{DynamicResource TextPrimaryBrush}"
+                         AutomationProperties.AutomationId="tour.demoStatus"
+                         Text="Not loaded yet"
+                         Margin="0,0,0,8" />
+              <Button x:Name="LoadDemoTourButton"
+                      Content="Load demo files"
+                      Style="{StaticResource AccentButton}"
+                      Padding="10,5"
+                      HorizontalAlignment="Stretch"
+                      AutomationProperties.AutomationId="tour.loadDemo"
+                      AutomationProperties.Name="Load demo files into workspace without closing this guide"
+                      ToolTip="Load demo.asc, demo.dbc and demo.cdd into RBG CAN Insight while keeping this guide open"
+                      Click="OnLoadDemoTourClick" />
+            </StackPanel>
+          </Border>
+
+          <!-- Clickable 12-chapter list -->
+          <TextBlock DockPanel.Dock="Top"
+                     Text="CHAPTERS"
+                     FontSize="10.5" FontWeight="Bold"
+                     Foreground="{DynamicResource TextSecondaryBrush}"
+                     Margin="4,0,0,4" />
+          <ListBox x:Name="ChapterList"
+                   Background="Transparent"
+                   BorderThickness="0"
+                   ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                   ScrollViewer.VerticalScrollBarVisibility="Auto"
+                   SelectionChanged="OnChapterSelectionChanged"
+                   AutomationProperties.AutomationId="tour.chapters"
+                   AutomationProperties.Name="Interactive guide chapters">
+            <ListBox.ItemContainerStyle>
+              <Style TargetType="ListBoxItem">
+                <Setter Property="Padding" Value="7,6" />
+                <Setter Property="Margin" Value="0,1" />
+                <Setter Property="Cursor" Value="Hand" />
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="Template">
+                  <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                      <Border x:Name="Chrome"
+                              Background="Transparent"
+                              BorderBrush="Transparent"
+                              BorderThickness="2,0,0,0"
+                              CornerRadius="6"
+                              Padding="{TemplateBinding Padding}">
+                        <ContentPresenter />
+                      </Border>
+                      <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                          <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource HoverSurfaceBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsSelected" Value="True">
+                          <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+                          <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                          <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                        </Trigger>
+                      </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                  </Setter.Value>
+                </Setter>
+              </Style>
+            </ListBox.ItemContainerStyle>
+            <ListBox.ItemTemplate>
+              <DataTemplate>
+                <Grid>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="22" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="16" />
+                  </Grid.ColumnDefinitions>
+                  <TextBlock Grid.Column="0"
+                             Text="{Binding NumberText}"
+                             FontSize="11.5" FontWeight="SemiBold"
+                             Foreground="{DynamicResource AccentBrush}"
+                             VerticalAlignment="Top" />
+                  <TextBlock Grid.Column="1"
+                             Text="{Binding ShortTitle}"
+                             FontSize="11.5"
+                             TextWrapping="Wrap"
+                             LineHeight="15"
+                             Foreground="{DynamicResource TextPrimaryBrush}"
+                             VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="2"
+                             Text="{Binding VisitedGlyph}"
+                             FontSize="11.5" FontWeight="Bold"
+                             Foreground="{DynamicResource TealBrush}"
+                             HorizontalAlignment="Right"
+                             VerticalAlignment="Top" />
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </DockPanel>
+      </Border>
+
+      <!-- Right content pane -->
+      <ScrollViewer Grid.Column="1"
+                    x:Name="ContentScrollViewer"
+                    VerticalScrollBarVisibility="Auto"
+                    HorizontalScrollBarVisibility="Disabled"
+                    Padding="28,22,28,20">
+        <StackPanel MaxWidth="620" HorizontalAlignment="Left">
+          <TextBlock x:Name="StepKicker"
+                     FontSize="11.5" FontWeight="Bold"
+                     Foreground="{DynamicResource AccentBrush}"
+                     Margin="0,0,0,4"
+                     Text="CHAPTER 1 OF 12 · GETTING STARTED" />
+          <TextBlock x:Name="StepTitle"
+                     FontSize="22" FontWeight="Bold"
+                     TextWrapping="Wrap"
+                     LineHeight="28"
+                     Margin="0,0,0,12"
+                     AutomationProperties.AutomationId="welcome.title"
+                     Text="Welcome to RBG CAN Insight" />
+
+          <TextBlock x:Name="StepBody"
+                     FontSize="13.5"
+                     LineHeight="21"
+                     TextWrapping="Wrap"
+                     Margin="0,0,0,16"
+                     Foreground="{DynamicResource TextPrimaryBrush}" />
+
+          <!-- Demo Walkthrough / Concrete Examples Card -->
+          <Border Style="{StaticResource Card}"
+                  Padding="14,12"
+                  Margin="0,0,0,14">
+            <StackPanel>
+              <TextBlock x:Name="ExampleTitle"
+                         FontSize="12" FontWeight="Bold"
+                         Foreground="{DynamicResource TealBrush}"
+                         TextWrapping="Wrap"
+                         Margin="0,0,0,8" />
+              <Border Background="{DynamicResource SurfaceInputBrush}"
+                      BorderBrush="{DynamicResource BorderBrush}"
+                      BorderThickness="1"
+                      CornerRadius="6"
+                      Padding="12,10">
+                <TextBlock x:Name="ExampleBody"
+                           FontFamily="Consolas"
+                           FontSize="11.8"
+                           LineHeight="18"
+                           TextWrapping="Wrap"
+                           Foreground="{DynamicResource TextPrimaryBrush}" />
+              </Border>
+            </StackPanel>
+          </Border>
+
+          <!-- Interactive Action Bar -->
+          <Border Background="{DynamicResource AccentSoftBrush}"
+                  BorderBrush="{DynamicResource AccentBrush}"
+                  BorderThickness="3,0,0,0"
+                  CornerRadius="6"
+                  Padding="14,10"
+                  Margin="0,0,0,14">
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <Button x:Name="TryStepButton"
+                      Grid.Column="0"
+                      Content="Try this step"
+                      Style="{StaticResource AccentButton}"
+                      Padding="14,7"
+                      VerticalAlignment="Center"
+                      AutomationProperties.AutomationId="tour.tryStep"
+                      AutomationProperties.Name="Try this step in RBG CAN Insight"
+                      ToolTip="Load the bundled demo if needed and jump the workspace behind this guide to this chapter"
+                      Click="OnTryStepClick" />
+              <TextBlock x:Name="ActionFeedbackText"
+                         Grid.Column="1"
+                         FontSize="12.5"
+                         LineHeight="18"
+                         TextWrapping="Wrap"
+                         VerticalAlignment="Center"
+                         Margin="12,0,0,0"
+                         Foreground="{DynamicResource TextPrimaryBrush}" />
+            </Grid>
+          </Border>
+
+          <!-- Pro Tip & Shortcuts Card -->
+          <Border Background="{DynamicResource SurfaceRaisedBrush}"
+                  BorderBrush="{DynamicResource BorderBrush}"
+                  BorderThickness="1"
+                  CornerRadius="8"
+                  Padding="14,10">
+            <StackPanel>
+              <TextBlock Text="PRO TIP &amp; SHORTCUTS"
+                         FontSize="10.5" FontWeight="Bold"
+                         Foreground="{DynamicResource WarningBrush}"
+                         Margin="0,0,0,4" />
+              <TextBlock x:Name="TipBody"
+                         FontSize="12.5"
+                         LineHeight="19"
+                         TextWrapping="Wrap"
+                         Foreground="{DynamicResource TextSecondaryBrush}" />
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+    </Grid>
+
+    <!-- Persistent bottom bar -->
+    <Border Grid.Row="1"
+            Background="{DynamicResource SurfaceBrush}"
+            BorderBrush="{DynamicResource BorderBrush}"
+            BorderThickness="0,1,0,0"
+            Padding="16,10">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+          <Button x:Name="SkipButton"
+                  Content="Skip"
+                  MinWidth="76"
+                  Margin="0,0,8,0"
+                  Style="{StaticResource SubtleButton}"
+                  AutomationProperties.AutomationId="welcome.skip"
+                  AutomationProperties.Name="Skip interactive guide"
+                  Click="OnSkipClick"
+                  ToolTip="Close this guide (Esc). Reopen anytime with F1 or Interactive guide." />
+          <Button x:Name="OpenFileButton"
+                  Content="Open my file…"
+                  MinWidth="118"
+                  Margin="0,0,8,0"
+                  AutomationProperties.AutomationId="welcome.openFile"
+                  AutomationProperties.Name="Open my trace file"
+                  Click="OnOpenFileClick" />
+          <Button x:Name="OpenDemoButton"
+                  Content="Open demo"
+                  MinWidth="104"
+                  AutomationProperties.AutomationId="welcome.openDemo"
+                  AutomationProperties.Name="Close guide and open demo"
+                  ToolTip="Close this guide and load demo.asc, demo.dbc and demo.cdd"
+                  Click="OnOpenDemoClick" />
+        </StackPanel>
+
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+          <Button x:Name="BackButton"
+                  Content="◀ Back"
+                  MinWidth="92"
+                  Margin="0,0,8,0"
+                  AutomationProperties.AutomationId="tour.back"
+                  AutomationProperties.Name="Previous chapter"
+                  ToolTip="Previous chapter (Alt+Left or PageUp)"
+                  Click="OnBackClick" />
+          <Button x:Name="NextButton"
+                  Content="Next ▶"
+                  MinWidth="104"
+                  Style="{StaticResource AccentButton}"
+                  AutomationProperties.AutomationId="tour.next"
+                  AutomationProperties.Name="Next chapter"
+                  ToolTip="Next chapter (Alt+Right or PageDown)"
+                  Click="OnNextClick" />
+        </StackPanel>
+      </DockPanel>
+    </Border>
+  </Grid>
 </Window>

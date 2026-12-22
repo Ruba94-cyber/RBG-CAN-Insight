@@ -143,7 +143,7 @@ public static class ResponseOnEventTracker
                 }
                 case 0x05:
                     for (var i = 0; i < setups.Count; i++)
-                        if (Same(setups[i].Ecu, ecu) && setups[i].State == RoeSetupState.Configured)
+                        if (Same(setups[i].Ecu, ecu) && setups[i].State is RoeSetupState.Configured or RoeSetupState.Stopped)
                             setups[i] = setups[i] with { State = RoeSetupState.Active, StartedNanoseconds = time };
                     break;
                 case 0x00 or 0x06:

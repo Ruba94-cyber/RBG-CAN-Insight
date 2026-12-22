@@ -450,7 +450,7 @@ public sealed partial class MainViewModel
             var frames = imported.Frames;
             _frames = frames;
             _framesSnapshot = frames;
-            _sharedPrescan = null; // drops the reference to the previous frames
+            lock (_sharedPrescanLock) { _sharedPrescan = null; } // drops the reference to the previous frames
             _loadedFrames = imported;
             _importGeneration++;
             _doipDiagnostics = doipResult;
@@ -463,6 +463,7 @@ public sealed partial class MainViewModel
             BusFrames = importDiagnostics.BusFrames;
             _traceSourceFingerprint = sourceFingerprint;
             _traceSourceIndex = multiImport?.SourceIndex;
+            _analysisSourceAt = BuildAnalysisSourceAt(frames, _traceSourceIndex, path);
             OnPropertyChanged(nameof(CanShowPerLoggerStatistics));
             // Focusing one session of several keeps the summaries of all of them.
             if (!preserveWorkspace || (multiImport is not null && !promotedSingleSession))
@@ -558,7 +559,8 @@ public sealed partial class MainViewModel
         _loadedFrames = null;
         _frames = [];
         _framesSnapshot = [];
-        _sharedPrescan = null; // drops the reference to the previous frames
+        _analysisSourceAt = null;
+        lock (_sharedPrescanLock) { _sharedPrescan = null; } // drops the reference to the previous frames
         PlotEvents = [];
         _insightConversations = [];
         _doipDiagnostics = DoipDiagnosticsResult.Empty;
@@ -582,12 +584,20 @@ public sealed partial class MainViewModel
         frames?.Dispose();
     }
 
-    public async Task LoadDbcAsync(IReadOnlyList<string> paths)
+    public Task LoadDbcAsync(IReadOnlyList<string> paths) =>
+        LoadDbcAsync(paths, initialOptionsByPath: null);
+
+    public async Task LoadDbcAsync(
+        IReadOnlyList<string> paths,
+        IReadOnlyDictionary<string, (int ChannelIndex, bool MatchByPgn)>? initialOptionsByPath)
     {
         IsBusy = true;
         BusyText = "Parsing CAN database…";
         try
         {
+            var maxChannelIndex = initialOptionsByPath is not null
+                ? Math.Max(0, BuildChannelChoices().Count - 1)
+                : 0;
             foreach (var path in paths)
             {
                 try
@@ -644,6 +654,11 @@ public sealed partial class MainViewModel
 
                     _databases.Add(database);
                     _databasePaths[database.Name] = path;
+                    if (initialOptionsByPath is not null && initialOptionsByPath.TryGetValue(path, out var initialOpt))
+                    {
+                        var channelIndex = Math.Clamp(initialOpt.ChannelIndex, 0, maxChannelIndex);
+                        _dbcOptions[database.Name] = new DbcOptionsState(initialOpt.MatchByPgn, channelIndex);
+                    }
                     AddRecent(path, "dbc");
                 }
                 catch (Exception exception)
@@ -691,6 +706,17 @@ public sealed partial class MainViewModel
         await ApplyRememberedDbcAsync();
     }
 
+    /// <summary>Opens several traces as one session and, when no DBC is loaded yet, restores unique remembered
+    /// DBCs across every distinct folder represented by <paramref name="paths"/>.</summary>
+    public async Task LoadTraceSessionWithRememberedDbcAsync(IReadOnlyList<string> paths, TraceMergeMode mode)
+    {
+        if (paths.Count == 0) return;
+        var distinct = paths.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        await LoadTraceSessionAsync(distinct, mode);
+        if (_loadedFrames is null || !string.Equals(_tracePath, distinct[0], StringComparison.OrdinalIgnoreCase)) return;
+        await ApplyRememberedDbcAsync();
+    }
+
     /// <summary>Opens one or more log sessions (keys from the session picker) as one workspace, restores the DBCs last used with
     /// the session root folder and shows the session warnings (no absolute time, skipped splits) in the notice banner.</summary>
     public async Task LoadSessionsWithRememberedDbcAsync(IReadOnlyList<string> sessionKeys, TraceMergeMode mode)
@@ -700,6 +726,33 @@ public sealed partial class MainViewModel
         if (_loadedFrames is null || !string.Equals(_tracePath, sessionKeys[0], StringComparison.OrdinalIgnoreCase)) return;
         await ApplyRememberedDbcAsync();
         ShowSessionWarnings();
+    }
+
+    /// <summary>Collects unique remembered DBCs across all distinct trace folders, preserving first-seen order
+    /// and skipping duplicate paths.</summary>
+    internal static DbcMemoryResolution ResolveRememberedDbcsForFolders(
+        DbcFolderMemory memory,
+        IEnumerable<string> tracePaths,
+        Func<string, bool> fileExists)
+    {
+        var existing = new List<RememberedDbc>();
+        var missing = new List<string>();
+        var seenFolders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenExisting = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenMissing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var path in tracePaths)
+        {
+            var folder = SourceDisplayName.Folder(path);
+            if (string.IsNullOrWhiteSpace(folder) || !seenFolders.Add(folder)) continue;
+            var resolved = memory.Resolve(folder, fileExists);
+            foreach (var dbc in resolved.Existing)
+                if (seenExisting.Add(dbc.Path)) existing.Add(dbc);
+            foreach (var miss in resolved.Missing)
+                if (seenMissing.Add(miss)) missing.Add(miss);
+        }
+
+        return new DbcMemoryResolution(existing, missing);
     }
 
     /// <summary>Remembers the display name of every imported session so the UI never shows its key.</summary>
@@ -728,44 +781,15 @@ public sealed partial class MainViewModel
             return;
         }
 
-        var folder = DbcMemoryFolder;
-        var resolution = DbcMemory.Resolve(folder, File.Exists);
+        IEnumerable<string> paths = _traceWorkspacePaths.Count > 0 ? _traceWorkspacePaths : [_tracePath];
+        var resolution = ResolveRememberedDbcsForFolders(DbcMemory, paths, File.Exists);
         if (resolution.Existing.Count == 0 && resolution.Missing.Count == 0) return;
         if (resolution.Existing.Count > 0)
         {
-            await LoadDbcAsync(resolution.Existing.Select(d => d.Path).ToArray());
-            // Restore the per-DBC options without one rebuild per property, then rebuild once.
-            var optionsChanged = false;
-            _restoringDbcOptions = true;
-            try
-            {
-                foreach (var remembered in resolution.Existing)
-                {
-                    var row = DbcDatabases.FirstOrDefault(r =>
-                        string.Equals(r.Path, remembered.Path, StringComparison.OrdinalIgnoreCase));
-                    if (row is null) continue;
-                    if (remembered.ChannelIndex > 0 && remembered.ChannelIndex < row.ChannelChoices.Count)
-                    {
-                        row.ChannelIndex = remembered.ChannelIndex;
-                        optionsChanged = true;
-                    }
-                    if (remembered.MatchByPgn)
-                    {
-                        row.MatchByPgn = true;
-                        optionsChanged = true;
-                    }
-                }
-            }
-            finally
-            {
-                _restoringDbcOptions = false;
-            }
-
-            if (optionsChanged)
-            {
-                await RebuildAnalysisAsync();
-                RecordDbcMemory();
-            }
+            var initialOptions = new Dictionary<string, (int ChannelIndex, bool MatchByPgn)>(StringComparer.OrdinalIgnoreCase);
+            foreach (var remembered in resolution.Existing)
+                initialOptions[remembered.Path] = (remembered.ChannelIndex, remembered.MatchByPgn);
+            await LoadDbcAsync(resolution.Existing.Select(d => d.Path).ToArray(), initialOptions);
         }
 
         var applied = DbcDatabases
@@ -798,7 +822,36 @@ public sealed partial class MainViewModel
         _traceImportRunning = true;
         OnPropertyChanged(nameof(IsAiExporting));
         OnPropertyChanged(nameof(CanExportForAi));
+        OnPropertyChanged(nameof(CanCancelAiExport));
+        _cancelAiExportCommand?.RaiseCanExecuteChanged();
         return input;
+    }
+
+    /// <summary>Claims the loaded frames and captures lightweight UI-thread state for background AI export prep.
+    /// Pair every successful call with <see cref="EndAiExport"/>.</summary>
+    public (AiExportSnapshot Snapshot, CancellationTokenSource Cancellation)? TryBeginAiExportBackground()
+    {
+        if (_traceImportRunning || _frames.Count == 0) return null;
+        var snapshot = CaptureAiExportSnapshot();
+        var cancellation = new CancellationTokenSource();
+        _aiExportCancellation = cancellation;
+        IsAiExporting = true;
+        _traceImportRunning = true;
+        BusyText = "Preparing AI context document…";
+        BusyProgressPercent = null;
+        IsBusy = true;
+        OnPropertyChanged(nameof(IsAiExporting));
+        OnPropertyChanged(nameof(CanExportForAi));
+        OnPropertyChanged(nameof(CanCancelAiExport));
+        _cancelAiExportCommand?.RaiseCanExecuteChanged();
+        return (snapshot, cancellation);
+    }
+
+    public void ReportAiExportProgress(string stage, double? percent)
+    {
+        if (!IsAiExporting) return;
+        BusyText = string.IsNullOrWhiteSpace(stage) ? "Writing AI context document…" : $"Export for AI: {stage}…";
+        BusyProgressPercent = percent is { } value ? Math.Clamp(value, 0, 100) : null;
     }
 
 }

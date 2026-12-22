@@ -25,30 +25,87 @@ namespace RbgCanInsight.App.ViewModels;
 
 public sealed partial class MainViewModel
 {
+    public sealed record AiExportSnapshot(
+        IReadOnlyList<CanFrame> Frames,
+        TraceImportHealthSnapshot? Health,
+        IReadOnlyList<string> Paths,
+        IReadOnlyList<TraceSessionSourceSummary> SourceSummaries,
+        IReadOnlyList<AiDbcInfo> Databases,
+        DbcDatabase[] RawDatabases,
+        IReadOnlyList<DidCatalog> Catalogs,
+        RbgCanInsight.Analysis.Events.VehicleEventSettings VehicleEventSettings,
+        IReadOnlyList<SignalTimeline> Timelines,
+        Func<int, int>? SourceAt,
+        string Version,
+        DateTime GeneratedUtc);
+
     public void EndAiExport()
     {
         if (!IsAiExporting) return;
+        var cts = _aiExportCancellation;
+        _aiExportCancellation = null;
+        cts?.Dispose();
         IsAiExporting = false;
         _traceImportRunning = false;
+        IsBusy = false;
+        BusyProgressPercent = null;
         OnPropertyChanged(nameof(IsAiExporting));
         OnPropertyChanged(nameof(CanExportForAi));
+        OnPropertyChanged(nameof(CanCancelAiExport));
+        _cancelAiExportCommand?.RaiseCanExecuteChanged();
     }
 
-    /// <summary>Snapshot of the loaded trace and databases for the "Export for AI" document.
-    /// File names only are passed on; the builder never receives full paths into its output.</summary>
-    public AiTraceContextInput CreateAiTraceContextInput()
+    /// <summary>Captures lightweight UI-thread state for background AI context preparation so no frame scan,
+    /// prescan or event composition runs on the UI thread.</summary>
+    public AiExportSnapshot CaptureAiExportSnapshot()
     {
         var frames = _framesSnapshot;
         var health = _traceImportHealth;
         var paths = _traceSourceIndex?.Paths ??
             (_traceWorkspacePaths.Count > 0 ? _traceWorkspacePaths.ToArray() : [CurrentTracePhysicalPath]);
+        var summaries = _traceSourceSummaries.ToArray();
+        var rawDatabases = _databases.ToArray();
+        var dbcs = rawDatabases.Select(database => new AiDbcInfo(
+            System.IO.Path.GetFileName(DbcDatabases.FirstOrDefault(r => r.Name == database.Name)?.Path ?? database.Name),
+            database, OptionsFor(database))).ToList();
+        var version = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "";
+        var sourceAt = _analysisSourceAt ?? BuildAnalysisSourceAt(frames, _traceSourceIndex, CurrentTracePhysicalPath);
+        return new AiExportSnapshot(
+            frames, health, paths, summaries, dbcs, rawDatabases,
+            Mapping.Catalogs, VehicleEventSettings, _timelines, sourceAt, version, DateTime.UtcNow);
+    }
+
+    /// <summary>Builds the full AI export input from a captured snapshot. Call off the UI thread.</summary>
+    public AiTraceContextInput BuildAiTraceContextInput(
+        AiExportSnapshot snapshot,
+        CancellationToken cancellationToken = default,
+        IProgress<(string Stage, double? Percent)>? progress = null)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        progress?.Report(("Scanning trace bounds", 2));
+        var frames = snapshot.Frames;
+        var health = snapshot.Health;
         var channels = health?.Channels.Select(c => $"CAN {c.Channel + 1}").ToArray() ?? [];
         var problems = health?.IssueExamples.Select(i => $"{i.Code}: {i.Explanation}").ToArray() ?? [];
-        var multi = paths.Count > 1;
-        var sources = paths.Where(p => !string.IsNullOrWhiteSpace(p)).Select(path =>
+        var multi = snapshot.Paths.Count > 1;
+        double? singleDurationSeconds = null;
+        if (!multi && frames.Count > 0)
+        {
+            var minTs = long.MaxValue;
+            var maxTs = long.MinValue;
+            for (var i = 0; i < frames.Count; i++)
+            {
+                if ((i & 0xFFFF) == 0) cancellationToken.ThrowIfCancellationRequested();
+                var ts = frames[i].TimestampNanoseconds;
+                if (ts < minTs) minTs = ts;
+                if (ts > maxTs) maxTs = ts;
+            }
+            singleDurationSeconds = (maxTs - minTs) / 1e9;
+        }
+        var sources = snapshot.Paths.Where(p => !string.IsNullOrWhiteSpace(p)).Select(path =>
         {
             var summary = multi
-                ? _traceSourceSummaries.FirstOrDefault(i => string.Equals(i.Path, path, StringComparison.OrdinalIgnoreCase))
+                ? snapshot.SourceSummaries.FirstOrDefault(i => string.Equals(i.Path, path, StringComparison.OrdinalIgnoreCase))
                 : null;
             if (multi)
                 return new AiTraceSourceInfo(
@@ -58,22 +115,25 @@ public sealed partial class MainViewModel
                     summary is { Channels: > 0 } ? [$"{summary.Channels} channel(s)"] : null, 0, null);
             return new AiTraceSourceInfo(
                 SourceDisplayName.Label(path), health?.Format ?? "unknown", frames.Count,
-                frames.Count > 0
-                    ? (frames.Max(f => f.TimestampNanoseconds) - frames.Min(f => f.TimestampNanoseconds)) / 1e9 : null,
-                null, channels, health?.RejectedRecords ?? 0, problems);
+                singleDurationSeconds, null, channels, health?.RejectedRecords ?? 0, problems);
         }).ToList();
-        var dbcs = _databases.Select(database => new AiDbcInfo(
-            System.IO.Path.GetFileName(DbcDatabases.FirstOrDefault(r => r.Name == database.Name)?.Path ?? database.Name),
-            database, OptionsFor(database))).ToList();
-        var version = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "";
-        var catalogs = Mapping.Catalogs;
-        var seedPrescan = SharedPrescan(frames, catalogs);
-        var seed = new AiDiagnosticsSeed(catalogs,
-            RbgCanInsight.Analysis.Events.VehicleEventServicesComposer.Compose(VehicleEventSettings, _databases.ToArray(), catalogs, _timelines).With(seedPrescan),
+
+        cancellationToken.ThrowIfCancellationRequested();
+        progress?.Report(("Preparing diagnostic prescan", 5));
+        var seedPrescan = SharedPrescan(frames, snapshot.Catalogs, snapshot.SourceAt);
+        var seed = new AiDiagnosticsSeed(
+            snapshot.Catalogs,
+            RbgCanInsight.Analysis.Events.VehicleEventServicesComposer.Compose(
+                snapshot.VehicleEventSettings, snapshot.RawDatabases, snapshot.Catalogs, snapshot.Timelines).With(seedPrescan),
             seedPrescan);
-        return new AiTraceContextInput(frames, sources, dbcs, "RBG CAN Insight", version, DateTime.UtcNow,
-            DiagnosticsSeed: seed);
+        return new AiTraceContextInput(frames, sources, snapshot.Databases, "RBG CAN Insight", snapshot.Version,
+            snapshot.GeneratedUtc, DiagnosticsSeed: seed);
     }
+
+    /// <summary>Snapshot of the loaded trace and databases for the "Export for AI" document.
+    /// File names only are passed on; the builder never receives full paths into its output.</summary>
+    public AiTraceContextInput CreateAiTraceContextInput() =>
+        BuildAiTraceContextInput(CaptureAiExportSnapshot());
 
     /// <summary>Stores the confirmed J1939 UDS PGNs and re-runs the diagnostic analysis when they changed.</summary>
     public async Task ApplyJ1939UdsPgnsAsync(IReadOnlyList<uint> pgns)
@@ -86,15 +146,21 @@ public sealed partial class MainViewModel
         if (_framesSnapshot.Count > 0) await ApplyAnalysisInvalidationAsync(RbgCanInsight.Analysis.Insight.AnalysisSettingsSection.J1939UdsPgns);
     }
 
-    /// <summary>One prescan per frame list and catalog set, so the UDS, OBD and identity passes run once for the
-    /// analysis, the event services and the AI export.</summary>
-    private DiagnosticPrescan SharedPrescan(IReadOnlyList<CanFrame> frames, IReadOnlyList<DidCatalog> catalogs)
+    /// <summary>One prescan per frame list, catalog set and source map, so the UDS, OBD and identity passes run
+    /// once for the analysis, the event services and the AI export.</summary>
+    private DiagnosticPrescan SharedPrescan(
+        IReadOnlyList<CanFrame> frames,
+        IReadOnlyList<DidCatalog> catalogs,
+        Func<int, int>? sourceAt = null)
     {
-        var current = _sharedPrescan;
-        if (current is not null && current.IsFor(frames, catalogs)) return current;
-        current = new DiagnosticPrescan(frames, catalogs);
-        _sharedPrescan = current;
-        return current;
+        lock (_sharedPrescanLock)
+        {
+            var current = _sharedPrescan;
+            if (current is not null && current.IsFor(frames, catalogs, sourceAt)) return current;
+            current = new DiagnosticPrescan(frames, catalogs, sourceAt);
+            _sharedPrescan = current;
+            return current;
+        }
     }
 
     private DbcDecoder[] BuildDecoders() =>
@@ -133,7 +199,7 @@ public sealed partial class MainViewModel
         // by an older background UDS run.
         var sourceIndex = _traceSourceIndex;
         var singleSourcePath = CurrentTracePhysicalPath;
-        var physicalSourceAt = BuildAnalysisSourceAt(frames, sourceIndex, singleSourcePath);
+        var physicalSourceAt = _analysisSourceAt ?? BuildAnalysisSourceAt(frames, sourceIndex, singleSourcePath);
         IReadOnlyList<string> physicalSourcePaths = sourceIndex?.Paths ??
             (string.IsNullOrWhiteSpace(singleSourcePath) ? [] : [singleSourcePath]);
         var databases = _databases.ToArray();
@@ -142,7 +208,6 @@ public sealed partial class MainViewModel
         var j1939UdsPgns = J1939UdsPgns;
 
         _analysisCancellation?.Cancel();
-        _analysisCancellation?.Dispose();
         var cancellation = new System.Threading.CancellationTokenSource();
         _analysisCancellation = cancellation;
         _fullAnalysis = cancellation;
@@ -211,16 +276,14 @@ public sealed partial class MainViewModel
                         sourcePaths: physicalSourcePaths);
                 }
 
+                // One shared prescan: UDS transactions, OBD decoding and ECU identities are computed once
+                // for the analysis, conversations, insight report, event services and AI export.
+                var prescan = SharedPrescan(frames, diagnosticCatalogs, physicalSourceAt);
                 var builtUdsTransactions = frames.Count > 0
-                    ? UdsTransactionAnalyzer.Analyze(
-                        frames, diagnosticCatalogs, udsProgress, token,
-                        physicalSourceAt)
+                    ? prescan.UdsTransactions(token, udsProgress)
                     : [];
                 var builtUdsInsight = DiagnosticInsightAnalyzer.Analyze(builtUdsTransactions, diagnosticCatalogs, frames,
                         sourceAt: physicalSourceAt);
-                // One shared prescan: the OBD decoding and the ECU identities are computed once for the conversations
-                // and the insight report instead of once per consumer.
-                var prescan = SharedPrescan(frames, diagnosticCatalogs);
                 var prescanObd = frames.Count > 0 ? prescan.ObdTransactions(token) : [];
                 builtConversations = frames.Count > 0
                     ? DiagnosticConversationBuilder.Build(frames, builtUdsTransactions, physicalSourceAt, token, prescanObd, diagnosticCatalogs)
@@ -350,9 +413,11 @@ public sealed partial class MainViewModel
             // A canceled run must not hide the progress indicator of the run that replaced it.
             if (ReferenceEquals(_analysisCancellation, cancellation))
             {
+                _analysisCancellation = null;
                 IsBusy = false;
                 BusyProgressPercent = null;
             }
+            cancellation.Dispose();
         }
     }
 
@@ -382,7 +447,7 @@ public sealed partial class MainViewModel
         var frames = _framesSnapshot;
         var sourceIndex = _traceSourceIndex;
         var singleSourcePath = CurrentTracePhysicalPath;
-        var physicalSourceAt = BuildAnalysisSourceAt(frames, sourceIndex, singleSourcePath);
+        var physicalSourceAt = _analysisSourceAt ?? BuildAnalysisSourceAt(frames, sourceIndex, singleSourcePath);
         IReadOnlyList<string> physicalSourcePaths = sourceIndex?.Paths ??
             (string.IsNullOrWhiteSpace(singleSourcePath) ? [] : [singleSourcePath]);
         var catalogs = Mapping.Catalogs;
@@ -392,7 +457,6 @@ public sealed partial class MainViewModel
         var refreshJ1939UdsPgns = J1939UdsPgns;
 
         _analysisCancellation?.Cancel();
-        _analysisCancellation?.Dispose();
         var cancellation = new System.Threading.CancellationTokenSource();
         _analysisCancellation = cancellation;
         var token = cancellation.Token;
@@ -400,32 +464,54 @@ public sealed partial class MainViewModel
         var refreshPlan = DoipDiagnostics.PlanRefresh(frames.Count, _doipMessages.Count);
         if (refreshPlan == DoipDiagnostics.RefreshPlan.DoipOnly)
         {
-            // A DoIP-only capture has no CAN frames; keep and re-analyze its messages with the new catalogs.
-            var doipMessages = _doipMessages;
-            var doipWindow = _doipWindow;
-            var (doip, doipConversations) = await Task.Run(() =>
-                DoipDiagnostics.Refresh([], doipMessages, catalogs, doipWindow, token), token);
-            if (token.IsCancellationRequested || !ReferenceEquals(_analysisCancellation, cancellation)) return;
-            _doipDiagnostics = doip;
-            Uds.SetAnalysis(DiagnosticInsightSnapshot.Empty, [], OfflineAnalysisSnapshot.Empty,
-                conversations: doipConversations);
-            PlotEvents = [];
-            _insightConversations = doipConversations;
-            _insightTransactions = [];
-            Insight.Clear();
-            DataStudio.RefreshDiagnosticWorkbench();
+            try
+            {
+                // A DoIP-only capture has no CAN frames; keep and re-analyze its messages with the new catalogs.
+                var doipMessages = _doipMessages;
+                var doipWindow = _doipWindow;
+                var (doip, doipConversations) = await Task.Run(() =>
+                    DoipDiagnostics.Refresh([], doipMessages, catalogs, doipWindow, token), token);
+                if (token.IsCancellationRequested || !ReferenceEquals(_analysisCancellation, cancellation)) return;
+                _doipDiagnostics = doip;
+                Uds.SetAnalysis(DiagnosticInsightSnapshot.Empty, [], OfflineAnalysisSnapshot.Empty,
+                    conversations: doipConversations);
+                PlotEvents = [];
+                _insightConversations = doipConversations;
+                _insightTransactions = [];
+                Insight.Clear();
+                DataStudio.RefreshDiagnosticWorkbench();
+            }
+            catch (OperationCanceledException)
+            {
+                // Superseded by a newer request.
+            }
+            finally
+            {
+                if (ReferenceEquals(_analysisCancellation, cancellation))
+                    _analysisCancellation = null;
+                cancellation.Dispose();
+            }
             return;
         }
         if (refreshPlan == DoipDiagnostics.RefreshPlan.Clear)
         {
-            Uds.SetAnalysis(DiagnosticInsightSnapshot.Empty, [], OfflineAnalysisSnapshot.Empty);
-            PlotEvents = [];
-            _insightConversations = [];
-            _insightTransactions = [];
-            Insight.Clear();
-            DataStudio.RefreshDiagnosticWorkbench();
-            _nextStepsFramesRef = null;
-            NextSteps.OnTraceClosed();
+            try
+            {
+                Uds.SetAnalysis(DiagnosticInsightSnapshot.Empty, [], OfflineAnalysisSnapshot.Empty);
+                PlotEvents = [];
+                _insightConversations = [];
+                _insightTransactions = [];
+                Insight.Clear();
+                DataStudio.RefreshDiagnosticWorkbench();
+                _nextStepsFramesRef = null;
+                NextSteps.OnTraceClosed();
+            }
+            finally
+            {
+                if (ReferenceEquals(_analysisCancellation, cancellation))
+                    _analysisCancellation = null;
+                cancellation.Dispose();
+            }
             return;
         }
 
@@ -442,12 +528,13 @@ public sealed partial class MainViewModel
             IReadOnlyList<ConformanceRow> refreshedSpec = [];
             var analysis = await Task.Run(() =>
             {
-                var transactions = UdsTransactionAnalyzer.Analyze(
-                    frames, catalogs, progress, token, physicalSourceAt);
+                var prescan = SharedPrescan(frames, catalogs, physicalSourceAt);
+                var transactions = prescan.UdsTransactions(token, progress);
                 var insight = DiagnosticInsightAnalyzer.Analyze(transactions, catalogs, frames,
                     sourceAt: physicalSourceAt);
+                var prescanObd = prescan.ObdTransactions(token);
                 refreshedConversations = DiagnosticConversationBuilder.Build(
-                    frames, transactions, physicalSourceAt, token, null, catalogs);
+                    frames, transactions, physicalSourceAt, token, prescanObd, catalogs);
                 if (_doipMessages.Count > 0)
                 {
                     _doipDiagnostics = DoipDiagnostics.Analyze(_doipMessages, catalogs, _doipWindow, token);
@@ -457,8 +544,8 @@ public sealed partial class MainViewModel
                     J1939UdsDiagnostics.Analyze(frames, refreshJ1939UdsPgns, catalogs, physicalSourceAt, token));
                 refreshedInsight = DiagnosticInsightBuilder.Build(frames, refreshedConversations, transactions,
                     RbgCanInsight.Analysis.Events.VehicleEventServicesComposer.Compose(
-                        refreshSettings, refreshDatabases, catalogs, refreshTimelines).With(SharedPrescan(frames, catalogs)),
-                    token, catalogs: catalogs);
+                        refreshSettings, refreshDatabases, catalogs, refreshTimelines).With(prescan),
+                    token, prescanObd, prescan.Identities(token), catalogs: catalogs);
                 refreshedSpec = DiagnosticInsightBuilder.SpecRows(transactions, catalogs, token, refreshedInsight.Catalog);
                 refreshedPlotEvents = PlotEventBuilder.ToPlotEvents(refreshedInsight.Events);
                 var offline = OfflineAnalysisAnalyzer.Analyze(
@@ -495,9 +582,11 @@ public sealed partial class MainViewModel
             // progress indicator when both continuations return on the UI.
             if (ReferenceEquals(_analysisCancellation, cancellation))
             {
+                _analysisCancellation = null;
                 IsBusy = false;
                 BusyProgressPercent = null;
             }
+            cancellation.Dispose();
         }
     }
 
@@ -806,7 +895,6 @@ public sealed partial class MainViewModel
             }
 
             _dbcOptions[row.Name] = new DbcOptionsState(row.MatchByPgn, row.ChannelIndex);
-            if (_restoringDbcOptions) return; // the restore path rebuilds once afterwards
             await RebuildAnalysisAsync();
             RecordDbcMemory();
         };

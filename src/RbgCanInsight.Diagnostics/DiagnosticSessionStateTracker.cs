@@ -153,9 +153,12 @@ public sealed class DiagnosticSessionStateTracker
                     if (sub == 0x01) dtcOff.Remove(ecu); else dtcOff.Add(ecu);
                     break;
                 case 0x86:
-                    changes.Add(new(ecu, DiagnosticStateChangeKind.ResponseOnEventChanged, time, sub,
-                        transaction.FrameIndices, $"ResponseOnEvent sub-function 0x{sub:X2} confirmed."));
+                {
+                    var eventType = sub & 0x3F;
+                    changes.Add(new(ecu, DiagnosticStateChangeKind.ResponseOnEventChanged, time, eventType,
+                        transaction.FrameIndices, $"ResponseOnEvent sub-function 0x{eventType:X2} confirmed."));
                     break;
+                }
             }
         }
 
@@ -188,7 +191,8 @@ public sealed class DiagnosticSessionStateTracker
         DiagnosticStateOptions options)
     {
         var inferred = new List<DiagnosticStateChange>();
-        var s3 = (long)(options.S3ServerMilliseconds * 1e6);
+        var s3 = (long)(Math.Max(0, options.S3ServerMilliseconds) * 1e6);
+        var s3Span = (ulong)s3;
         var requests = transactions.Where(t => t.Request is not null).OrderBy(t => t.Request!.StartTimestampNanoseconds).ToArray();
         var functional = requests.Where(t => IsFunctional(t.Request!)).ToArray();
         foreach (var group in provenChanges.GroupBy(c => c.Ecu, StringComparer.OrdinalIgnoreCase))
@@ -200,6 +204,7 @@ public sealed class DiagnosticSessionStateTracker
                 .Concat(functional).OrderBy(t => t.Request!.StartTimestampNanoseconds).ThenBy(t => t.Sequence).ToArray();
 
             var nonDefault = false;
+            var hasLastActivity = false;
             long lastActivity = 0;
             IReadOnlyList<int> lastFrames = [];
             var si = 0;
@@ -211,29 +216,49 @@ public sealed class DiagnosticSessionStateTracker
                 {
                     var c = sessionChanges[si++];
                     nonDefault = c.Kind == DiagnosticStateChangeKind.SessionChanged && c.Value != 0x01;
-                    if (nonDefault) { lastActivity = Math.Max(lastActivity, c.TimestampNanoseconds); lastFrames = c.FrameIndices; }
+                    if (nonDefault)
+                    {
+                        lastActivity = hasLastActivity ? Math.Max(lastActivity, c.TimestampNanoseconds) : c.TimestampNanoseconds;
+                        hasLastActivity = true;
+                        lastFrames = c.FrameIndices;
+                    }
                 }
-                if (nonDefault && start - lastActivity > s3)
+                if (nonDefault && DiagnosticTimestampMath.TryElapsed(start, lastActivity, out var silence) && silence > s3Span)
                 {
-                    inferred.AddRange(Fallback(ecu, lastActivity + s3, lastFrames, options.S3ServerMilliseconds, start - lastActivity));
+                    var fallbackTime = s3 > 0 && lastActivity > long.MaxValue - s3 ? long.MaxValue : lastActivity + s3;
+                    inferred.AddRange(Fallback(ecu, fallbackTime, lastFrames, options.S3ServerMilliseconds, silence));
                     nonDefault = false;
                 }
-                if (nonDefault) { lastActivity = Math.Max(lastActivity, item.EndTimestampNanoseconds); lastFrames = item.FrameIndices; }
+                if (nonDefault)
+                {
+                    lastActivity = hasLastActivity ? Math.Max(lastActivity, item.EndTimestampNanoseconds) : item.EndTimestampNanoseconds;
+                    hasLastActivity = true;
+                    lastFrames = item.FrameIndices;
+                }
             }
             while (si < sessionChanges.Length)
             {
                 var c = sessionChanges[si++];
                 nonDefault = c.Kind == DiagnosticStateChangeKind.SessionChanged && c.Value != 0x01;
-                if (nonDefault) { lastActivity = Math.Max(lastActivity, c.TimestampNanoseconds); lastFrames = c.FrameIndices; }
+                if (nonDefault)
+                {
+                    lastActivity = hasLastActivity ? Math.Max(lastActivity, c.TimestampNanoseconds) : c.TimestampNanoseconds;
+                    hasLastActivity = true;
+                    lastFrames = c.FrameIndices;
+                }
             }
-            if (nonDefault && options.TraceEndNanoseconds is { } end && end - lastActivity > s3)
-                inferred.AddRange(Fallback(ecu, lastActivity + s3, lastFrames, options.S3ServerMilliseconds, end - lastActivity));
+            if (nonDefault && options.TraceEndNanoseconds is { } end &&
+                DiagnosticTimestampMath.TryElapsed(end, lastActivity, out var endSilence) && endSilence > s3Span)
+            {
+                var fallbackTime = s3 > 0 && lastActivity > long.MaxValue - s3 ? long.MaxValue : lastActivity + s3;
+                inferred.AddRange(Fallback(ecu, fallbackTime, lastFrames, options.S3ServerMilliseconds, endSilence));
+            }
         }
         return inferred;
     }
 
     private static IEnumerable<DiagnosticStateChange> Fallback(
-        string ecu, long time, IReadOnlyList<int> frames, double s3Ms, long silenceNs)
+        string ecu, long time, IReadOnlyList<int> frames, double s3Ms, ulong silenceNs)
     {
         yield return new DiagnosticStateChange(ecu, DiagnosticStateChangeKind.SessionFallbackInferred, time, 0x01, frames,
             string.Create(CultureInfo.InvariantCulture,

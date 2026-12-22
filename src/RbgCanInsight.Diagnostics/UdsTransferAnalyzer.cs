@@ -421,7 +421,7 @@ public static class UdsTransferAnalyzer
     private static void FlushData(Active a)
     {
         if (a.DataCount == 0) return;
-        var seconds = Math.Max(0, a.DataLast - a.DataFirst) / 1e9;
+        var seconds = DiagnosticTimestampMath.TryElapsed(a.DataLast, a.DataFirst, out var dataSpan) ? dataSpan / 1e9 : 0;
         a.Steps.Add(new(UdsTransferStepKind.TransferData, a.DataFirst,
             Fmt($"TransferData: {a.DataCount} accepted block(s) over {seconds:F3} s"), a.DataFrames.ToArray(), true));
         a.DataCount = 0;
@@ -448,12 +448,12 @@ public static class UdsTransferAnalyzer
         if (a.Retries > 0)
             findings.Add(Finding(Retried, a.Ecu, Fmt($"{a.Retries} block retr{(a.Retries == 1 ? "y" : "ies")} before the transfer ended."),
                 a.Start, evidence.Length > 0 ? evidence : anchor));
-        if (outcome == UdsTransferOutcome.Completed && a.Size is { } size && (a.Dfi & 0xF0) == 0 && (ulong)a.Bytes != size)
+        if (outcome == UdsTransferOutcome.Completed && a.Size is { } size && a.Dfi == 0 && (ulong)a.Bytes != size)
             findings.Add(Finding(SizeMismatch, a.Ecu, Fmt($"{a.Bytes} data byte(s) accepted, request announced {size}."), time, anchor));
 
         double? throughput = null;
-        if (a.Accepted > 0 && a.LastBlockEnd > a.FirstBlockStart)
-            throughput = a.Bytes / ((a.LastBlockEnd - a.FirstBlockStart) / 1e9);
+        if (a.Accepted > 0 && DiagnosticTimestampMath.TryElapsed(a.LastBlockEnd, a.FirstBlockStart, out var blockSpan) && blockSpan > 0)
+            throughput = a.Bytes / (blockSpan / 1e9);
         var frameList = a.Frames.Distinct().ToList();
         sessions.Add(new UdsTransferSession(a.Ecu, a.Direction, a.Start, Math.Max(a.End, time), a.Address, a.Size, a.Dfi,
             a.MaxBlock, a.Accepted, a.Retries, a.Wraps, a.Bytes, throughput, outcome, reason, a.Steps, frameList, a.File));
@@ -479,8 +479,8 @@ public static class UdsTransferAnalyzer
     {
         if (resp.Length < 3) return null;
         var len = resp[1] >> 4;
-        if (len is < 1 or > 4 || resp.Length < 2 + len) return null;
-        long value = 0;
+        if (len is < 1 or > 8 || resp.Length < 2 + len) return null;
+        ulong value = 0;
         for (var i = 0; i < len; i++) value = (value << 8) | resp[2 + i];
         return value is > 0 and <= int.MaxValue ? (int)value : null;
     }

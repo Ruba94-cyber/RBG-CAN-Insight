@@ -135,7 +135,7 @@ public static partial class CliCommands
         }
     }
 
-    /// <summary>The product version (without any build metadata after '+'), e.g. "rbgcan 5.4.0".</summary>
+    /// <summary>The product version (without any build metadata after '+'), e.g. "rbgcan 6.0.0".</summary>
     public static string VersionText()
     {
         var info = typeof(CliCommands).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion

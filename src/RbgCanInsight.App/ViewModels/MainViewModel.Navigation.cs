@@ -118,7 +118,8 @@ public sealed partial class MainViewModel
     /// Reports and the AI export are built on demand from the current state, so there is no cached copy to drop.</summary>
     private async Task ApplyAnalysisInvalidationAsync(RbgCanInsight.Analysis.Insight.AnalysisSettingsSection section)
     {
-        var plan = RbgCanInsight.Analysis.Insight.AnalysisInvalidation.PlanFor(section, IsBusy);
+        var plan = RbgCanInsight.Analysis.Insight.AnalysisInvalidation.PlanFor(
+            section, IsBusy, _fullAnalysis is not null);
         // Both lighter runs would cancel a running full analysis, and the trace, signal and statistics results of
         // that trace would then never be published. Restart it instead: it reads the new settings itself.
         if (_fullAnalysis is not null && (plan.FullRefresh || plan.RebuildEvents)) await RebuildAnalysisAsync();
@@ -138,9 +139,9 @@ public sealed partial class MainViewModel
         var databases = _databases.ToArray();
         var timelines = _timelines;
         var settings = VehicleEventSettings;
+        var sourceAt = _analysisSourceAt ?? BuildAnalysisSourceAt(frames, _traceSourceIndex, CurrentTracePhysicalPath);
 
         _analysisCancellation?.Cancel();
-        _analysisCancellation?.Dispose();
         var cancellation = new System.Threading.CancellationTokenSource();
         _analysisCancellation = cancellation;
         var token = cancellation.Token;
@@ -153,7 +154,8 @@ public sealed partial class MainViewModel
             var (report, spec) = await Task.Run(() =>
             {
                 var built = DiagnosticInsightBuilder.Build(frames, conversations, transactions,
-                    RbgCanInsight.Analysis.Events.VehicleEventServicesComposer.Compose(settings, databases, catalogs, timelines).With(SharedPrescan(frames, catalogs)), token);
+                    RbgCanInsight.Analysis.Events.VehicleEventServicesComposer.Compose(settings, databases, catalogs, timelines)
+                        .With(SharedPrescan(frames, catalogs, sourceAt)), token);
                 return (built, DiagnosticInsightBuilder.SpecRows(transactions, catalogs, token, built.Catalog));
             }, token);
             token.ThrowIfCancellationRequested();
@@ -174,9 +176,11 @@ public sealed partial class MainViewModel
         {
             if (ReferenceEquals(_analysisCancellation, cancellation))
             {
+                _analysisCancellation = null;
                 IsBusy = false;
                 BusyProgressPercent = null;
             }
+            cancellation.Dispose();
         }
     }
 

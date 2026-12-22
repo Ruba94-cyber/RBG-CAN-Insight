@@ -126,7 +126,37 @@ public static class AppSettingsStore
     /// <summary>Reorderable/resizable panel layout of the Trace, Signals and DBC Manager views. Corrupt or missing data gives defaults.</summary>
     public static PanelLayoutSet LoadPanelLayouts() => PanelLayoutSet.FromJson(Load().PanelLayoutJson);
     public static void SavePanelLayouts(PanelLayoutSet layouts) =>
-        Save(Load() with { PanelLayoutJson = layouts.Count == 0 ? null : layouts.ToJson() });
+        Update(s => s with { PanelLayoutJson = layouts.Count == 0 ? null : layouts.ToJson() });
+
+    /// <summary>Persists both the preferred trace density-strip height and the panel layout set in one atomic write.</summary>
+    public static void SaveTraceOverviewAndPanelLayouts(double traceOverviewHeight, PanelLayoutSet layouts) =>
+        Update(s => s with
+        {
+            TraceOverviewHeight = Math.Clamp(traceOverviewHeight, 36, 520),
+            PanelLayoutJson = layouts.Count == 0 ? null : layouts.ToJson()
+        });
+
+    /// <summary>Persists all window-close preferences in a single atomic write instead of separate read-modify-write passes.</summary>
+    public static void SaveWindowCloseState(
+        bool utilityPanelExpanded,
+        double traceOverviewHeight,
+        double byteMatrixOverviewHeight,
+        int selectedNavIndex,
+        bool linear,
+        int yAxisMode,
+        bool legend,
+        bool cumulative) =>
+        Update(s => s with
+        {
+            UtilityPanelExpanded = utilityPanelExpanded,
+            TraceOverviewHeight = Math.Clamp(traceOverviewHeight, 36, 520),
+            ByteMatrixOverviewHeight = Math.Clamp(byteMatrixOverviewHeight, 70, 420),
+            SelectedNavIndex = selectedNavIndex,
+            SignalsLinearInterpolation = linear,
+            SignalsYAxisModeIndex = Math.Clamp(yAxisMode, 0, 2),
+            SignalsInlineLegend = legend,
+            SignalsCumulativeReveal = cumulative
+        });
 
     /// <summary>Per-folder DBC memory (file paths, local to this user only). Corrupt or missing data gives an empty memory.</summary>
     public static DbcFolderMemory LoadDbcFolderMemory() => DbcFolderMemory.FromJson(Load().DbcFolderMemoryJson);
@@ -178,23 +208,33 @@ public static class AppSettingsStore
     private static readonly object CacheLock = new();
     private static (string Path, long Ticks, Settings Value)? _cache;
 
+    private static void Update(Func<Settings, Settings> mutate)
+    {
+        lock (CacheLock)
+        {
+            Save(mutate(LoadUnlocked()));
+        }
+    }
+
     private static Settings Load()
+    {
+        lock (CacheLock)
+        {
+            return LoadUnlocked();
+        }
+    }
+
+    private static Settings LoadUnlocked()
     {
         try
         {
             var path = SettingsPath;
             if (!File.Exists(path)) return new Settings(0);
             var ticks = File.GetLastWriteTimeUtc(path).Ticks;
-            lock (CacheLock)
-            {
-                if (_cache is { } hit && string.Equals(hit.Path, path, StringComparison.OrdinalIgnoreCase) && hit.Ticks == ticks)
-                    return hit.Value;
-            }
+            if (_cache is { } hit && string.Equals(hit.Path, path, StringComparison.OrdinalIgnoreCase) && hit.Ticks == ticks)
+                return hit.Value;
             var loaded = JsonSerializer.Deserialize<Settings>(File.ReadAllText(path)) ?? new Settings(0);
-            lock (CacheLock)
-            {
-                _cache = (path, ticks, loaded);
-            }
+            _cache = (path, ticks, loaded);
             return loaded;
         }
         catch
@@ -203,13 +243,39 @@ public static class AppSettingsStore
         }
     }
 
+    /// <summary>Writes <paramref name="content"/> to a sibling temp file and replaces <paramref name="path"/>
+    /// atomically so a crash or power loss never leaves a truncated settings file.</summary>
+    internal static void WriteAtomic(string path, string content)
+    {
+        var directory = Path.GetDirectoryName(path);
+        if (!string.IsNullOrEmpty(directory))
+            Directory.CreateDirectory(directory);
+        var tempPath = $"{path}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            File.WriteAllText(tempPath, content);
+            File.Move(tempPath, path, overwrite: true);
+        }
+        finally
+        {
+            try
+            {
+                if (File.Exists(tempPath))
+                    File.Delete(tempPath);
+            }
+            catch
+            {
+                // Best effort cleanup of leftover temp file.
+            }
+        }
+    }
+
     private static void Save(Settings settings)
     {
         try
         {
             var path = SettingsPath;
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllText(path, JsonSerializer.Serialize(settings));
+            WriteAtomic(path, JsonSerializer.Serialize(settings));
             var ticks = File.GetLastWriteTimeUtc(path).Ticks;
             lock (CacheLock)
             {

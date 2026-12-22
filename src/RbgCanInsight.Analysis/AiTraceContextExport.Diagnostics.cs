@@ -48,20 +48,66 @@ public sealed record AiDiagnosticsInput(
 
 public static partial class AiTraceContextExport
 {
-    private readonly record struct DiagContext(long T0, long WinLo, long WinHi, AiTraceContextOptions Options, List<string> Notes)
+    private readonly record struct DiagContext(
+        long T0,
+        long WinLo,
+        long WinHi,
+        AiTraceContextOptions Options,
+        List<string> Notes,
+        CancellationToken CancellationToken = default)
     {
         public double Sec(long ns) => (ns - T0) / 1e9;
         public bool InWindow(long ns) => ns >= WinLo && ns <= WinHi;
         public string Time(long ns) => FormatNumber(Sec(ns));
     }
 
+    private static void WriteE2eSummary(StringBuilder sb, IReadOnlyList<VehicleEvent> e2eEvents, DiagContext c)
+    {
+        c.CancellationToken.ThrowIfCancellationRequested();
+        sb.AppendLine("### E2E / Counter & Checksum summary").AppendLine();
+        var ordered = Ordered(e2eEvents).ToList();
+        var crcErrors = ordered.Count(e => e.KindId == E2eEventDetector.CrcKind);
+        var counterAnomalies = ordered.Count(e => e.KindId is
+            E2eEventDetector.CounterJumpKind or E2eEventDetector.CounterRepeatKind or
+            E2eEventDetector.InvalidCounterKind or E2eEventDetector.FramesLostKind);
+        var timeouts = ordered.Count(e => e.KindId == E2eEventDetector.TimeoutKind);
+        var other = ordered.Count - crcErrors - counterAnomalies - timeouts;
+        var streams = ordered.Select(e => e.Source).Distinct(StringComparer.Ordinal).Count();
+        sb.AppendLine($"- E2E events in scope: {ordered.Count:N0} across {streams:N0} stream(s) " +
+                      $"(CRC errors: {crcErrors:N0}, counter anomalies: {counterAnomalies:N0}, timeouts: {timeouts:N0}, other: {other:N0}).")
+          .AppendLine();
+        var groups = ordered
+            .GroupBy(e => (e.Source, e.KindId), (key, items) => (key.Source, key.KindId, Items: items.ToList()))
+            .OrderBy(g => g.Source, StringComparer.Ordinal)
+            .ThenBy(g => g.KindId, StringComparer.Ordinal)
+            .ToArray();
+        sb.AppendLine("| Stream | Kind | Severity | Events | First at s | Frame | Sample description |");
+        sb.AppendLine("|---|---|---|---|---|---|---|");
+        foreach (var g in groups.Take(c.Options.MaxDiagnosticRows))
+        {
+            var first = g.Items[0];
+            var severity = g.Items.Max(e => e.Severity);
+            sb.AppendLine($"| {Md(g.Source)} | {Md(g.KindId)} | {severity} | {g.Items.Count:N0} | " +
+                          $"{c.Time(first.TimestampNanoseconds)} | {(first.PrimaryFrameIndex >= 0 ? (first.PrimaryFrameIndex + 1).ToString(Inv) : "-")} | {Md(first.Description)} |");
+        }
+        sb.AppendLine();
+        if (groups.Length > c.Options.MaxDiagnosticRows)
+            c.Notes.Add($"E2E summary lists {c.Options.MaxDiagnosticRows} of {groups.Length} stream/kind groups.");
+    }
+
     private static void WriteDiagnostics(StringBuilder sb, AiDiagnosticsInput d, DiagContext c)
     {
+        c.CancellationToken.ThrowIfCancellationRequested();
         WriteEventTimeline(sb, d, c);
+        c.CancellationToken.ThrowIfCancellationRequested();
         WriteConversationSummary(sb, d, c);
+        c.CancellationToken.ThrowIfCancellationRequested();
         WriteDtcStories(sb, d, c);
+        c.CancellationToken.ThrowIfCancellationRequested();
         WriteEcuIdentity(sb, d, c);
+        c.CancellationToken.ThrowIfCancellationRequested();
         WriteConformanceFindings(sb, d, c);
+        c.CancellationToken.ThrowIfCancellationRequested();
         WriteCatalogSummary(sb, d);
     }
 
@@ -186,7 +232,9 @@ public static partial class AiTraceContextExport
     {
         if (!redactIdentifiers || !text.Contains("DID 0xF18", StringComparison.Ordinal) && !text.Contains("DID 0xF19", StringComparison.Ordinal))
             return text;
-        return System.Text.RegularExpressions.Regex.Replace(text, @" = [^\u00B7\[]*?(?= \[source:| \u00B7|$)", " = [redacted]");
+        return System.Text.RegularExpressions.Regex.Replace(
+            text, @" = [^\u00B7\[]*?(?= \[source:| \u00B7|$)", " = [redacted]",
+            RegexOptions.None, TimeSpan.FromSeconds(1));
     }
 
     private static void WriteCatalogReadings(StringBuilder sb, IReadOnlyList<DiagnosticConversation> list, DiagContext c)
@@ -221,12 +269,12 @@ public static partial class AiTraceContextExport
         sb.AppendLine("What the trace shows about each DTC of each ECU. \"Cleared\" means a clear command was acknowledged, not that the fault is gone.").AppendLine();
         if (stories.Count > c.Options.MaxDtcStories)
             c.Notes.Add($"DTC stories list {c.Options.MaxDtcStories} of {stories.Count} DTCs (earliest first).");
+        var catalogInterpreter = d.Catalogs.Count > 0 ? new CatalogUdsInterpreter(d.Catalogs) : null;
         foreach (var s in stories.Take(c.Options.MaxDtcStories))
         {
             sb.AppendLine($"### {Md(s.CodeText)} on {Md(s.Ecu)} ({s.Protocol})").AppendLine();
             sb.AppendLine($"- Summary: {Md(s.Summary)}");
-            if (s.Protocol == DtcProtocol.Uds && d.Catalogs.Count > 0 &&
-                new CatalogUdsInterpreter(d.Catalogs).DtcText(s.Code) is { IsCatalog: true } dtcText)
+            if (s.Protocol == DtcProtocol.Uds && catalogInterpreter?.DtcText(s.Code) is { IsCatalog: true } dtcText)
                 sb.AppendLine($"- Catalog description: {Md(dtcText.Tagged)}");
             sb.AppendLine($"- First seen: {c.Time(s.FirstSeenNanoseconds)} s; last seen: {c.Time(s.LastSeenNanoseconds)} s");
             if (s.LastStatus is { } status) sb.AppendLine($"- Last reported status byte: 0x{status:X2}");
@@ -253,12 +301,13 @@ public static partial class AiTraceContextExport
             : "Identification values read with service 0x22. Redaction is OFF: this section may contain a VIN and serial numbers; review before sharing.").AppendLine();
         sb.AppendLine("| ECU | DID | Name | Value | Reads | Note |");
         sb.AppendLine("|---|---|---|---|---|---|");
+        var catalogInterpreter = d.Catalogs.Count > 0 ? new CatalogUdsInterpreter(d.Catalogs) : null;
         foreach (var ecu in d.EcuIdentities.OrderBy(e => e.Channel).ThenBy(e => e.ResponseIdentifier).ThenBy(e => e.IsExtended))
             foreach (var entry in ecu.Entries.Values.OrderBy(e => e.Did))
             {
                 var values = string.Join("; ", entry.Values.Select(v => IdentityText(v, c.Options)));
                 var note = entry.Changed ? $"Value changed between reads ({entry.Values.Count} distinct values)" : "";
-                var name = d.Catalogs.Count > 0 && new CatalogUdsInterpreter(d.Catalogs).DidName(entry.Did) is { IsCatalog: true } named
+                var name = catalogInterpreter?.DidName(entry.Did) is { IsCatalog: true } named
                     ? named.Tagged : entry.Name;
                 sb.AppendLine($"| {Md(ecu.Label)} | 0x{entry.Did:X4} | {Md(name)} | {Md(values)} | {entry.ReadCount:N0} | {Md(note)} |");
             }

@@ -17,6 +17,11 @@
             AutoGenerateColumns="False"
             RowHeight="28"
             MaxHeight="{Binding MaxRowsHeight, ElementName=Root}"
+            ScrollViewer.CanContentScroll="True"
+            EnableRowVirtualization="True"
+            VirtualizingPanel.IsVirtualizing="True"
+            VirtualizingPanel.ScrollUnit="Pixel"
+            VirtualizingPanel.VirtualizationMode="Recycling"
             MouseDoubleClick="OnRowDoubleClick">
     <DataGrid.RowStyle>
       <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">

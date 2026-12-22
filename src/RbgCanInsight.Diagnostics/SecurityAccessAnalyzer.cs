@@ -169,7 +169,7 @@ public static class SecurityAccessAnalyzer
                 var zero = seed.Length > 0 && !seed.ContainsAnyExcept((byte)0);
                 if (st.LockTime is { } lockTime)
                 {
-                    st.Delay = (time - lockTime) / 1e6;
+                    st.Delay = DiagnosticTimestampMath.ElapsedMilliseconds(time, lockTime);
                     findings.Add(Find(DelayObserved, ecu, level,
                         Fmt($"Level 0x{level:X2} seed accepted again {st.Delay.Value / 1000.0:F1} s after the first lockout/delay refusal."), time, frames));
                     st.LockTime = null;
@@ -266,7 +266,7 @@ public static class SecurityAccessAnalyzer
                 ? new SecurityAttempt(ecu, keyLevel, time, 0, false, time, keyLength, outcome, nrc, null,
                     t.ResponseTimeMilliseconds, ks.Failures, frames)
                 : Attempt(ecu, seedInfo, time, keyLength, outcome, nrc,
-                    (time - seedInfo.End) / 1e6, t.ResponseTimeMilliseconds, ks.Failures, frames));
+                    DiagnosticTimestampMath.ElapsedMilliseconds(time, seedInfo.End), t.ResponseTimeMilliseconds, ks.Failures, frames));
         }
 
         foreach (var open in pending.OrderBy(p => p.Value.Time))
@@ -288,7 +288,9 @@ public static class SecurityAccessAnalyzer
             keyFrames is null ? seed.Frames : seed.Frames.Concat(keyFrames).Distinct().ToArray());
 
     private static string SinceLock(LevelState s, long time) =>
-        s.LockTime is { } l && time > l ? Fmt($" ({(time - l) / 1e9:F1} s after the lockout started)") : "";
+        s.LockTime is { } l && time > l
+            ? Fmt($" ({DiagnosticTimestampMath.ElapsedMilliseconds(time, l) / 1000.0:F1} s after the lockout started)")
+            : "";
 
     private static SecurityFinding Find(SecurityRule rule, string ecu, int? level, string message, long time,
         IReadOnlyList<int> frames) => new(rule, rule.DefaultSeverity, ecu, level, message, time, frames);

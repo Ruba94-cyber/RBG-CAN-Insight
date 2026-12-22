@@ -107,7 +107,7 @@ public sealed class TrcStatusRowTests
     public async Task BusErrorDetectorFiresFromTrcErrorRows()
     {
         var text = Columns2 + string.Concat(Enumerable.Range(0, 12).Select(i =>
-            $"{i + 1} {10 + i * 0.5:F3} ER 1 Rx\n")) + "13 30.000 DT 1 0100 Rx - 1 AA\n";
+            FormattableString.Invariant($"{i + 1} {10 + i * 0.5:F3} ER 1 Rx\n"))) + "13 30.000 DT 1 0100 Rx - 1 AA\n";
         var (frames, _) = await Import(text);
         var context = new VehicleEventContext(frames, [], null, VehicleEventContext.DefaultGapThresholdNanoseconds);
         var events = new BusErrorDetector().Detect(context, CancellationToken.None).ToList();

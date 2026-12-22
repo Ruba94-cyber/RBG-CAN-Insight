@@ -13,13 +13,20 @@ public static partial class AiTraceContextExport
     /// <see cref="AiTraceContextOptions.MaxBytesPerPart"/> or no limit is set; otherwise every part is at most that many
     /// UTF-8 bytes, starts with a "Part i of n" header and contents list, and repeats the table header of a table that
     /// continues from the previous part.</summary>
-    public static IReadOnlyList<string> BuildParts(AiTraceContextInput input, AiTraceContextOptions? options = null)
+    public static IReadOnlyList<string> BuildParts(
+        AiTraceContextInput input,
+        AiTraceContextOptions? options = null,
+        CancellationToken cancellationToken = default,
+        IProgress<(string Stage, double? Percent)>? progress = null)
     {
         options ??= new AiTraceContextOptions();
-        var text = Build(input, options);
+        var text = Build(input, options, cancellationToken, progress);
         if (options.MaxBytesPerPart <= 0) return [text];
         var max = Math.Max(MinBytesPerPart, options.MaxBytesPerPart);
-        return Utf8.GetByteCount(text) <= max ? [text] : Split(text, max);
+        if (Utf8.GetByteCount(text) <= max) return [text];
+        cancellationToken.ThrowIfCancellationRequested();
+        progress?.Report(("Splitting parts", 95));
+        return Split(text, max, cancellationToken);
     }
 
     /// <summary>The file path of part <paramref name="part"/> (1-based) of <paramref name="count"/>: the path itself for a
@@ -37,16 +44,31 @@ public static partial class AiTraceContextExport
     /// <summary>Builds the document and writes it to <paramref name="path"/> (one part) or to
     /// <c>-part1.md</c>, <c>-part2.md</c>, ... next to it. Every file is staged under a temporary name first, so a failure
     /// leaves no partial export. Returns the written paths in part order.</summary>
-    public static IReadOnlyList<string> WriteParts(string path, AiTraceContextInput input, AiTraceContextOptions? options = null)
+    public static IReadOnlyList<string> WriteParts(
+        string path,
+        AiTraceContextInput input,
+        AiTraceContextOptions? options = null,
+        CancellationToken cancellationToken = default,
+        IProgress<(string Stage, double? Percent)>? progress = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        var parts = BuildParts(input, options);
+        var parts = BuildParts(input, options, cancellationToken, progress);
         var targets = Enumerable.Range(1, parts.Count).Select(i => PartPath(path, i, parts.Count)).ToArray();
         var temps = targets.Select(t => t + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp").ToArray();
         try
         {
-            for (var i = 0; i < parts.Count; i++) File.WriteAllText(temps[i], parts[i], Utf8);
-            for (var i = 0; i < parts.Count; i++) File.Move(temps[i], targets[i], overwrite: true);
+            progress?.Report(("Writing files", 98));
+            for (var i = 0; i < parts.Count; i++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                File.WriteAllText(temps[i], parts[i], Utf8);
+            }
+            for (var i = 0; i < parts.Count; i++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                File.Move(temps[i], targets[i], overwrite: true);
+            }
+            progress?.Report(("Complete", 100));
             return targets;
         }
         finally
@@ -64,7 +86,7 @@ public static partial class AiTraceContextExport
 
     private static int Bytes(string line) => Utf8.GetByteCount(line) + 1;
 
-    private static IReadOnlyList<string> Split(string text, long max)
+    private static IReadOnlyList<string> Split(string text, long max, CancellationToken cancellationToken = default)
     {
         var lines = text.Split('\n');
         if (lines.Length > 0 && lines[^1].Length == 0) lines = lines[..^1];
@@ -81,6 +103,7 @@ public static partial class AiTraceContextExport
         var count = 1;
         for (var attempt = 0; attempt < 12; attempt++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var budget = Math.Max(256, max - HeaderReserve(count));
             chunks = Pack(sections, budget);
             if (chunks.Count <= count) break;
@@ -91,6 +114,7 @@ public static partial class AiTraceContextExport
         var result = new List<string>(chunks.Count);
         for (var i = 0; i < chunks.Count; i++)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var sb = new StringBuilder();
             var body = chunks[i];
             if (i == 0 && body.Count > 0 && body[0].StartsWith("# ", StringComparison.Ordinal))

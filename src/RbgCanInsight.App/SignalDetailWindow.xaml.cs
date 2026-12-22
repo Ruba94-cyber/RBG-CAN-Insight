@@ -85,6 +85,12 @@ public partial class SignalDetailWindow : Window
     private bool _updatingTimeline;
     private bool _updatingSpeedFromStore;
     private bool _applyingCursorFromBroker;
+    private bool _isClosed;
+    private bool _pendingBrokerCursorUpdate;
+    private long _pendingBrokerCursorNs;
+    private bool _pendingBrokerZoomUpdate;
+    private long _pendingBrokerZoomStartNs;
+    private long _pendingBrokerZoomEndNs;
 
     /// <summary>Raised with the source frame index of the sample at the current cursor position
     /// so the owner (MainWindow) can switch to Trace and select the exact frame.</summary>
@@ -93,7 +99,7 @@ public partial class SignalDetailWindow : Window
     public SignalDetailWindow(PlotSeriesViewModel series, long initialTimestampNanoseconds = -1)
     {
         _series = series;
-        _playTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(180) };
+        _playTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(33) };
         _playTimer.Tick += (_, _) => AdvancePlayback();
         DetailsExpanded = AppSettingsStore.LoadQuickPlotDetailsExpanded();
         SetSpeedFromStore();
@@ -127,6 +133,7 @@ public partial class SignalDetailWindow : Window
         PlotSyncBroker.CursorChanged += OnBrokerCursorChanged;
         Closed += (_, _) =>
         {
+            _isClosed = true;
             _playTimer.Stop();
             Plot.ZoomChanged -= OnPlotZoomChanged;
             Plot.CursorSelected -= OnPlotCursorSelected;
@@ -146,10 +153,29 @@ public partial class SignalDetailWindow : Window
 
     private void OnBrokerZoomChanged(long startNs, long endNs, object? source)
     {
-        if (!ReferenceEquals(source, Plot))
+        if (ReferenceEquals(source, Plot) || _isClosed)
         {
-            Plot.SetViewRange(startNs, endNs);
+            return;
         }
+
+        _pendingBrokerZoomStartNs = startNs;
+        _pendingBrokerZoomEndNs = endNs;
+        if (_pendingBrokerZoomUpdate)
+        {
+            return;
+        }
+
+        _pendingBrokerZoomUpdate = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Render, () =>
+        {
+            _pendingBrokerZoomUpdate = false;
+            if (_isClosed)
+            {
+                return;
+            }
+
+            Plot.SetViewRange(_pendingBrokerZoomStartNs, _pendingBrokerZoomEndNs);
+        });
     }
 
     private void OnPlotCursorSelected(object? sender, long timestampNanoseconds)
@@ -178,28 +204,46 @@ public partial class SignalDetailWindow : Window
 
     private void OnBrokerCursorChanged(long timestampNanoseconds, object? source)
     {
-        if (ReferenceEquals(source, Plot))
+        if (ReferenceEquals(source, Plot) || _isClosed)
             return;
 
-        _applyingCursorFromBroker = true;
-        try
+        _pendingBrokerCursorNs = timestampNanoseconds;
+        if (_pendingBrokerCursorUpdate)
+            return;
+
+        _pendingBrokerCursorUpdate = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Render, () =>
         {
-            // Keep playback and crosshair at the same absolute trace time.
-            // Do not clamp other CAN signals to this signal's first/last
-            // sample: that would make different channels appear simultaneous.
-            Plot.CursorTimestampNanoseconds = timestampNanoseconds;
-            if (_series.Samples.Count > 0 &&
-                timestampNanoseconds >= FirstTimestamp &&
-                timestampNanoseconds <= LastTimestamp)
+            _pendingBrokerCursorUpdate = false;
+            if (_isClosed)
+                return;
+
+            var targetNs = _pendingBrokerCursorNs;
+            _applyingCursorFromBroker = true;
+            try
             {
-                DetailWindowEndNanoseconds = timestampNanoseconds;
+                // Keep playback and crosshair at the same absolute trace time.
+                // Do not clamp other CAN signals to this signal's first/last
+                // sample: that would make different channels appear simultaneous.
+                var inRange = _series.Samples.Count > 0 &&
+                              targetNs >= FirstTimestamp &&
+                              targetNs <= LastTimestamp;
+                if (inRange && DetailWindowEndNanoseconds != targetNs)
+                {
+                    // OnTimelinePropertyChanged sets Plot.CursorTimestampNanoseconds and refreshes readouts once.
+                    DetailWindowEndNanoseconds = targetNs;
+                }
+                else if (Plot.CursorTimestampNanoseconds != targetNs)
+                {
+                    Plot.CursorTimestampNanoseconds = targetNs;
+                    UpdateCursorValueText();
+                }
             }
-            UpdateCursorValueText();
-        }
-        finally
-        {
-            _applyingCursorFromBroker = false;
-        }
+            finally
+            {
+                _applyingCursorFromBroker = false;
+            }
+        });
     }
 
     private void SetSpeedFromStore()

@@ -30,11 +30,35 @@ public static partial class CliCommands
 
     private static DiagnosticReportData ComputeWithJ1939Uds(LoadedTrace trace, Dictionary<string, List<string>> opts, CancellationToken ct)
     {
-        var data = DiagnosticReportData.Compute(trace.Frames, trace.Catalogs, ComposeServices(trace), ct);
+        var services = ComposeServices(trace);
         var pgns = ResolveJ1939UdsPgns(trace.Frames, opts);
-        if (pgns.Count == 0) return data;
-        var extra = J1939UdsDiagnostics.Analyze(trace.Frames, pgns, trace.Catalogs, null, ct);
-        return extra.Count == 0 ? data : data with { Conversations = J1939UdsDiagnostics.Merge(data.Conversations, extra) };
+        if (pgns.Count == 0)
+            return DiagnosticReportData.Compute(trace.Frames, trace.Catalogs, services, ct);
+        var messages = J1939UdsAdapter.ToIsoTpMessages(J1939TransportAnalyzer.Reassemble(trace.Frames, null), pgns);
+        if (messages.Count == 0)
+            return DiagnosticReportData.Compute(trace.Frames, trace.Catalogs, services, ct);
+        var extraTransactions = UdsTransactionAnalyzer.AnalyzeMessages(messages, trace.Catalogs, ct)
+            .Select(t => t with { Endpoint = t.Endpoint with { Ecu = J1939UdsDiagnostics.LabelEcu(t.Endpoint.Ecu) } })
+            .ToArray();
+        if (extraTransactions.Length == 0)
+            return DiagnosticReportData.Compute(trace.Frames, trace.Catalogs, services, ct);
+        var prescan = new DiagnosticPrescan(trace.Frames, trace.Catalogs);
+        var baseTransactions = prescan.UdsTransactions(ct);
+        var baseConversations = prescan.Conversations(ct);
+        var extraConversations = DiagnosticConversationBuilder.Build([], extraTransactions, null, ct, null, trace.Catalogs)
+            .Select(c => c with { Ecu = J1939UdsDiagnostics.LabelEcu(c.Ecu) })
+            .ToArray();
+        var mergedConversations = J1939UdsDiagnostics.Merge(baseConversations, extraConversations);
+        var mergedTransactions = baseTransactions.Concat(extraTransactions)
+            .OrderBy(t => t.StartTimestampNanoseconds)
+            .Select((t, i) => t with { Sequence = i + 1 })
+            .ToArray();
+        var allMessages = IsoTpReassembler.Reassemble(trace.Frames, ct).Concat(messages).ToArray();
+        var identities = EcuIdentityBuilder.Build(allMessages);
+        var insight = DiagnosticInsightBuilder.Build(trace.Frames, mergedConversations, mergedTransactions,
+            services, ct, prescan.ObdTransactions(ct), identities, trace.Catalogs);
+        var spec = DiagnosticInsightBuilder.SpecRows(mergedTransactions, trace.Catalogs, ct, insight.Catalog);
+        return new DiagnosticReportData(mergedConversations, insight, spec, trace.Catalogs);
     }
 
     private static async Task<int> WorkflowAsync(string command, string[] rest, TextWriter o, CancellationToken ct)

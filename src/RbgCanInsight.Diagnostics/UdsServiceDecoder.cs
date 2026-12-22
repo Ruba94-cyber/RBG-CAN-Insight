@@ -946,7 +946,7 @@ public static class UdsServiceDecoder
             for (var index = 2; index + 3 < data.Length; index += 4)
             {
                 var code = (data[index] << 16) | (data[index + 1] << 8) | data[index + 2];
-                var counter = data[index + 3];
+                var counter = unchecked((sbyte)data[index + 3]);
                 var definition = FindUniqueDtc(code, catalogs, ecu);
                 dtcs.Add(new DecodedDtc(code, CodeText(code, format), definition?.DisplayName ?? string.Empty,
                     null, "fault detection counter", counter.ToString(CultureInfo.InvariantCulture)));

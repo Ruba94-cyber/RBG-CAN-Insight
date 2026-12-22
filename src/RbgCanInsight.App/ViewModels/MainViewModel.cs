@@ -814,11 +814,19 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         // response frame reads "DID 0xF190 (VIN)" instead of just the raw identifier.
         Mapping.CatalogsChanged += async (_, _) =>
         {
-            Trace.SetCatalogInterpreter(Mapping.Catalogs.Count > 0
-                ? new RbgCanInsight.Diagnostics.CatalogUdsInterpreter(Mapping.Catalogs) : null);
-            Trace.SetDidNameResolver(Mapping.ResolveDidName);
-            CatalogExplorer.SetCatalogs(Mapping.Catalogs);
-            await ApplyAnalysisInvalidationAsync(RbgCanInsight.Analysis.Insight.AnalysisSettingsSection.Catalogs);
+            try
+            {
+                Trace.SetCatalogInterpreter(Mapping.Catalogs.Count > 0
+                    ? new RbgCanInsight.Diagnostics.CatalogUdsInterpreter(Mapping.Catalogs) : null);
+                Trace.SetDidNameResolver(Mapping.ResolveDidName);
+                CatalogExplorer.SetCatalogs(Mapping.Catalogs);
+                await ApplyAnalysisInvalidationAsync(RbgCanInsight.Analysis.Insight.AnalysisSettingsSection.Catalogs);
+            }
+            catch (Exception exception)
+            {
+                StatusText = StatusFormat.Failure("Refreshing diagnostic catalogs", exception);
+                FileLog.Error("CatalogsChanged", exception);
+            }
         };
         Insight.MaskIdentityChanged += async (_, _) =>
             await ApplyAnalysisInvalidationAsync(RbgCanInsight.Analysis.Insight.AnalysisSettingsSection.Redaction);
@@ -2334,15 +2342,23 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     /// <summary>True while an "Export for AI" run holds the loaded frames; imports and removals are refused meanwhile.</summary>
     public bool IsAiExporting { get; private set; }
 
+    private CancellationTokenSource? _aiExportCancellation;
+    private RelayCommand? _cancelAiExportCommand;
 
+    public bool CanCancelAiExport => IsAiExporting && _aiExportCancellation is not null;
 
+    public RelayCommand CancelAiExportCommand => _cancelAiExportCommand ??= new RelayCommand(
+        () => _aiExportCancellation?.Cancel(),
+        () => CanCancelAiExport);
 
     /// <summary>PGNs the analyst confirmed as UDS carriers on J1939 (empty by default; no PGN is assumed).</summary>
     public IReadOnlyList<uint> J1939UdsPgns =>
         J1939UdsPgnList.Parse(RbgCanInsight.App.Common.AppSettingsStore.LoadJ1939UdsPgns()).Pgns;
 
 
+    private readonly object _sharedPrescanLock = new();
     private DiagnosticPrescan? _sharedPrescan;
+    private Func<int, int>? _analysisSourceAt;
 
 
 
@@ -2357,7 +2373,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
 
 
-    private bool _restoringDbcOptions;
+
 
 
 

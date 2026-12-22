@@ -721,8 +721,47 @@ public sealed partial class MainViewModel
         var data = new DiagnosticReportData(_insightConversations, Insight.CurrentReport, Insight.CurrentSpecFindings, Insight.CurrentCatalogs);
         var health = new List<KeyValuePair<string, string>> { new("Summary", ImportHealthSummary) };
         if (PartialLoadBanner.Length > 0) health.Add(new("Partial load", PartialLoadBanner));
+
+        var markers = new List<ProjectMarker>(Trace.MarkedFrames.Count);
+        foreach (var (timestampNs, category) in Trace.MarkedFrames)
+        {
+            var lo = 0;
+            var hi = _frames.Count;
+            while (lo < hi)
+            {
+                var mid = lo + (hi - lo) / 2;
+                if (_frames[mid].TimestampNanoseconds < timestampNs) lo = mid + 1;
+                else hi = mid;
+            }
+            markers.Add(new ProjectMarker
+            {
+                FrameIndex = lo,
+                TimestampSeconds = timestampNs / 1e9,
+                Category = category.ToString(),
+                Text = ""
+            });
+        }
+
+        var annotations = Projects.ProjectSession.Current.Annotations.ToArray();
+        var settings = new List<KeyValuePair<string, string>>
+        {
+            new("DBC databases", _databases.Count == 0
+                ? "None"
+                : string.Join("; ", _databases.OrderBy(db => db.Name, StringComparer.OrdinalIgnoreCase).Select(db =>
+                {
+                    var opt = _dbcOptions.GetValueOrDefault(db.Name, new DbcOptionsState(false, 0));
+                    var channel = opt.ChannelIndex > 0 ? $"Ch {opt.ChannelIndex}" : "All channels";
+                    var pgn = opt.MatchByPgn ? ", PGN" : "";
+                    return $"{db.Name} ({channel}{pgn})";
+                }))),
+            new("J1939 UDS PGNs", J1939UdsPgns.Count == 0 ? "None" : J1939UdsPgnList.Format(J1939UdsPgns)),
+            new("Decode coverage", DecodeCoverageSummary)
+        };
+        if (!string.IsNullOrWhiteSpace(Trace.SearchText)) settings.Add(new("Trace filter", Trace.SearchText));
+        if (!string.IsNullOrWhiteSpace(Trace.RuleText)) settings.Add(new("Trace rule filter", Trace.RuleText));
+
         return DiagnosticReportBuilder.Build(
-            new DiagnosticReportInput(TraceName, _frames, data, health),
+            new DiagnosticReportInput(TraceName, _frames, data, health, markers, annotations, settings),
             new DiagnosticReportOptions
             {
                 Title = "RBG CAN Insight diagnostic report",

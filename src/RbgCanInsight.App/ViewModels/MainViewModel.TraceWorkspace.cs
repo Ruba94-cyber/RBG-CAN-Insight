@@ -239,7 +239,7 @@ public sealed partial class MainViewModel
             if (dialog.FileNames.Length > 1)
             {
                 if (TraceMergeModeDialog.Ask(System.Windows.Application.Current?.MainWindow, dialog.FileNames.Length) is { } mode)
-                    await LoadTraceSessionAsync(dialog.FileNames, mode);
+                    await LoadTraceSessionWithRememberedDbcAsync(dialog.FileNames, mode);
                 return;
             }
 
@@ -286,7 +286,7 @@ public sealed partial class MainViewModel
                 ? TraceMergeModeDialog.Ask(System.Windows.Application.Current?.MainWindow, paths.Length)
                 : TraceMergeMode.ByTime;
         if (mode is not { } chosen) return;
-        await LoadTraceSessionAsync(paths, chosen);
+        await LoadTraceSessionWithRememberedDbcAsync(paths, chosen);
     });
 
     /// <summary>Prevent stale pages referencing a removed physical logger
@@ -533,7 +533,8 @@ public sealed partial class MainViewModel
             _loadedFrames = null;
             _frames = [];
             _framesSnapshot = [];
-            _sharedPrescan = null; // drops the reference to the previous frames
+            _analysisSourceAt = null;
+            lock (_sharedPrescanLock) { _sharedPrescan = null; } // drops the reference to the previous frames
             _traceImportHealth = null;
             BusFrames = new BusFrameCollection();
             _traceSourceFingerprint = null;
@@ -607,7 +608,8 @@ public sealed partial class MainViewModel
             swapped = true;
             _frames = undo.Frames;
             _framesSnapshot = undo.Frames;
-            _sharedPrescan = null; // drops the reference to the previous frames
+            _analysisSourceAt = BuildAnalysisSourceAt(undo.Frames, undo.SourceIndex, undo.TracePath);
+            lock (_sharedPrescanLock) { _sharedPrescan = null; } // drops the reference to the previous frames
             _traceImportHealth = undo.Health;
             BusFrames = undo.Bus;
             _traceSourceFingerprint = undo.Fingerprint;

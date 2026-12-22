@@ -134,11 +134,11 @@ public partial class MainWindow : Window
             }
             SaveGridLayouts();
             SaveWorkspaceOrder();
-            AppSettingsStore.SaveUtilityPanelExpanded(UtilityPanelExpander.IsExpanded);
-            AppSettingsStore.SaveTraceOverviewHeight(_traceOverviewPreferredHeight);
-            AppSettingsStore.SaveByteMatrixOverviewHeight(ByteMatrixOverviewRow.ActualHeight);
-            AppSettingsStore.SaveSelectedNavIndex(_viewModel.SelectedNavIndex);
-            AppSettingsStore.SaveSignalsChartPreferences(
+            AppSettingsStore.SaveWindowCloseState(
+                UtilityPanelExpander.IsExpanded,
+                _traceOverviewPreferredHeight,
+                ByteMatrixOverviewRow.ActualHeight,
+                _viewModel.SelectedNavIndex,
                 _viewModel.Signals.LinearInterpolation,
                 _viewModel.Signals.YAxisModeIndex,
                 _viewModel.Signals.ShowInlineLegend,
@@ -185,6 +185,23 @@ public partial class MainWindow : Window
     private int _traceScrollAnchorFrame = -1;
     private bool _traceScrollAnchorHadGhosts;
     private bool _traceScrollAnchorSuperseded;
+    private bool _applyingTraceScrollAnchor;
+    private ScrollViewer? _hookedTraceScrollViewer;
+
+    private void EnsureTraceScrollHooked(ScrollViewer scroll)
+    {
+        if (ReferenceEquals(_hookedTraceScrollViewer, scroll)) return;
+        if (_hookedTraceScrollViewer is not null)
+            _hookedTraceScrollViewer.ScrollChanged -= OnTraceScrollChanged;
+        _hookedTraceScrollViewer = scroll;
+        scroll.ScrollChanged += OnTraceScrollChanged;
+    }
+
+    private void OnTraceScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        if (!_applyingTraceScrollAnchor && Math.Abs(e.VerticalChange) > 0)
+            _traceScrollAnchorSuperseded = true;
+    }
 
     private void OnTraceRowsReplacing(object? sender, VirtualRowList old)
     {
@@ -193,6 +210,7 @@ public partial class MainWindow : Window
         _traceScrollAnchorSuperseded = false;
         if (_viewModel.Trace.GhostDurationSeconds <= 0 && old.GhostCount == 0) return;
         if (FindVisualDescendant<ScrollViewer>(TraceGrid) is not { } scroll) return;
+        EnsureTraceScrollHooked(scroll);
         var offset = (int)scroll.VerticalOffset;
         if (offset <= 0 || offset >= old.DisplayCount) return;
         var top = old.DisplayRowAt(offset);
@@ -206,14 +224,21 @@ public partial class MainWindow : Window
         var rows = _viewModel.Trace.Rows;
         _traceScrollAnchorFrame = -1;
         if (!_traceScrollAnchorHadGhosts && rows.GhostCount == 0) return;
+        if (FindVisualDescendant<ScrollViewer>(TraceGrid) is { } currentScroll)
+            EnsureTraceScrollHooked(currentScroll);
         Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () =>
         {
-            // An explicit scroll-into-view (selection / playback head) takes precedence over the anchor.
+            // An explicit scroll-into-view (selection / playback head) or manual scroll takes precedence over the anchor.
             if (_traceScrollAnchorSuperseded || !ReferenceEquals(rows, _viewModel.Trace.Rows)) return;
             if (FindVisualDescendant<ScrollViewer>(TraceGrid) is not { } scroll) return;
+            EnsureTraceScrollHooked(scroll);
             var display = rows.DisplayPositionOfRealPosition(rows.PositionOfFrameIndex(frame));
             if (display >= 0 && Math.Abs(scroll.VerticalOffset - display) >= 1)
-                scroll.ScrollToVerticalOffset(display);
+            {
+                _applyingTraceScrollAnchor = true;
+                try { scroll.ScrollToVerticalOffset(display); }
+                finally { _applyingTraceScrollAnchor = false; }
+            }
         });
     }
 
@@ -426,8 +451,9 @@ public partial class MainWindow : Window
 
     private void OnTraceOverviewResized(object sender, DragCompletedEventArgs e)
     {
-        _traceOverviewPreferredHeight = TraceOverviewRow.ActualHeight - PanelHeaderAllowance;
-        AppSettingsStore.SaveTraceOverviewHeight(_traceOverviewPreferredHeight);
+        // Persistence is handled once by OnPanelSplitterDragCompleted so dragging does not double-write settings.
+        if (!IsTraceOverviewCompact && TraceOverviewRow.ActualHeight > 0)
+            _traceOverviewPreferredHeight = Math.Max(0, TraceOverviewRow.ActualHeight - PanelHeaderAllowance);
         UpdateTraceToolsMaxHeight();
     }
 
@@ -449,8 +475,8 @@ public partial class MainWindow : Window
         {
             ApplyTraceSecondaryVisibility();
         }
-        // On short windows the density strip shrinks to a thin band so the frame grid keeps its space.
-        var compact = TraceRootGrid.ActualHeight < 640;
+        // On short windows (once measured) the density strip shrinks to a thin band so the frame grid keeps its space.
+        var compact = IsTraceOverviewCompact;
         // The overview row contains its own panel header (PanelHeaderAllowance).
         TraceOverviewRow.MaxHeight = (compact ? 36 : 520) + PanelHeaderAllowance;
         var overview = compact ? 36 + PanelHeaderAllowance : Math.Max(TraceOverviewRow.MinHeight, TraceOverviewRow.ActualHeight);
@@ -671,7 +697,7 @@ public partial class MainWindow : Window
             _openWelcome.Activate();
             return;
         }
-        var window = new OnboardingWindow { Owner = this };
+        var window = new OnboardingWindow(_viewModel) { Owner = this };
         _openWelcome = window;
         window.Closed += (_, _) =>
         {
@@ -715,7 +741,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (e.Key == Key.F && Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
+        if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control)
         {
             var searchBox = _viewModel.SelectedNavIndex switch
             {
@@ -728,6 +754,7 @@ public partial class MainWindow : Window
                 7 => MappingSearchBox,
                 8 when _viewModel.Uds.SelectedViewIndex == 6 => UdsCorrelationSearchBox,
                 8 => UdsSearchBox,
+                NavigationProfile.EventsNavIndex => DiagnosticInsightHost.EventsSearchBox,
                 _ => null
             };
             if (searchBox is null)
@@ -766,7 +793,8 @@ public partial class MainWindow : Window
              ReferenceEquals(focusedSearch, ByteMatrixFilterBox) ||
              ReferenceEquals(focusedSearch, StatisticsSearchBox) ||
              ReferenceEquals(focusedSearch, MappingSearchBox) ||
-             ReferenceEquals(focusedSearch, UdsSearchBox)))
+             ReferenceEquals(focusedSearch, UdsSearchBox) ||
+             ReferenceEquals(focusedSearch, DiagnosticInsightHost.EventsSearchBox)))
         {
             focusedSearch.Clear();
             e.Handled = true;
@@ -1489,18 +1517,8 @@ public partial class MainWindow : Window
         }
 
         e.Handled = true;
-        var steps = Math.Max(1, Math.Abs(e.Delta) / 40);
-        for (var index = 0; index < steps; index++)
-        {
-            if (e.Delta > 0)
-            {
-                traceScrollViewer.LineUp();
-            }
-            else
-            {
-                traceScrollViewer.LineDown();
-            }
-        }
+        traceScrollViewer.ScrollToVerticalOffset(
+            Math.Clamp(traceScrollViewer.VerticalOffset - e.Delta * 0.6, 0, traceScrollViewer.ScrollableHeight));
     }
 
     private static T? FindVisualDescendant<T>(DependencyObject root)

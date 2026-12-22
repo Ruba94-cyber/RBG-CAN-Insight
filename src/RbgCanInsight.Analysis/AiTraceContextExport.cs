@@ -64,8 +64,9 @@ public static partial class AiTraceContextExport
         public long Count, PayloadChanges, DlcMismatches, ErrorFrames;
         public long First = long.MaxValue, Last = long.MinValue;
         public long Prev = long.MinValue;
-        public double MinPeriod = double.MaxValue, MaxPeriod, SumPeriod, SumSq;
-        public long PeriodCount;
+        public long PrevData = long.MinValue;
+        public double MinPeriod = double.MaxValue, MaxPeriod, SumPeriod, SumSq, DataSumPeriod;
+        public long PeriodCount, DataPeriodCount;
         public byte[] LastPayload = new byte[64];
         public int LastPayloadLength = -1;
         public bool Decoded;
@@ -90,40 +91,60 @@ public static partial class AiTraceContextExport
 
     private readonly record struct Change(int Signal, long Ns, double Value, double Raw);
 
-    public static void Write(Stream output, AiTraceContextInput input, AiTraceContextOptions? options = null)
+    public static void Write(
+        Stream output,
+        AiTraceContextInput input,
+        AiTraceContextOptions? options = null,
+        CancellationToken cancellationToken = default,
+        IProgress<(string Stage, double? Percent)>? progress = null)
     {
         ArgumentNullException.ThrowIfNull(output);
-        var text = Build(input, options);
+        var text = Build(input, options, cancellationToken, progress);
         using var writer = new StreamWriter(output, new UTF8Encoding(false), 4096, leaveOpen: true);
         writer.Write(text);
     }
 
-    public static string Build(AiTraceContextInput input, AiTraceContextOptions? options = null)
+    public static string Build(
+        AiTraceContextInput input,
+        AiTraceContextOptions? options = null,
+        CancellationToken cancellationToken = default,
+        IProgress<(string Stage, double? Percent)>? progress = null)
     {
         ArgumentNullException.ThrowIfNull(input);
+        cancellationToken.ThrowIfCancellationRequested();
         var saved = CultureInfo.CurrentCulture;
         CultureInfo.CurrentCulture = Inv; // interpolated numbers must be culture independent
         try
         {
-            var text = BuildCore(input, options);
+            var text = BuildCore(input, options, cancellationToken, progress);
             var effective = options ?? new AiTraceContextOptions();
             if (!effective.RedactIdentifiers) return text;
+            cancellationToken.ThrowIfCancellationRequested();
+            progress?.Report(("Redacting identifiers", 92));
             // A supplied redactor (the one the report writers use) replaces the built-in VIN masking for the whole document.
             return effective.Redactor is { } redactor ? redactor.Redact(text) : RedactVins(text, effective);
         }
         finally { CultureInfo.CurrentCulture = saved; }
     }
 
-    private static string BuildCore(AiTraceContextInput input, AiTraceContextOptions? options)
+    private static string BuildCore(
+        AiTraceContextInput input,
+        AiTraceContextOptions? options,
+        CancellationToken cancellationToken = default,
+        IProgress<(string Stage, double? Percent)>? progress = null)
     {
         options ??= new AiTraceContextOptions();
+        cancellationToken.ThrowIfCancellationRequested();
+        progress?.Report(("Scanning frames", 10));
         var notes = new List<string>();
         var all = input.Frames;
         long t0 = long.MaxValue, t1 = long.MinValue;
-        foreach (var f in all)
+        for (var i = 0; i < all.Count; i++)
         {
-            if (f.TimestampNanoseconds < t0) t0 = f.TimestampNanoseconds;
-            if (f.TimestampNanoseconds > t1) t1 = f.TimestampNanoseconds;
+            if ((i & 0xFFFF) == 0) cancellationToken.ThrowIfCancellationRequested();
+            var ts = all[i].TimestampNanoseconds;
+            if (ts < t0) t0 = ts;
+            if (ts > t1) t1 = ts;
         }
         if (all.Count == 0) { t0 = 0; t1 = 0; }
         long winLo = options.WindowStartSeconds is { } ws ? t0 + (long)(ws * 1e9) : long.MinValue;
@@ -142,9 +163,13 @@ public static partial class AiTraceContextExport
         var busLast = new Dictionary<int, long>();
         long included = 0, errorFrames = 0, changesDropped = 0;
         var payloadBuffer = new byte[64];
+        var gaps = new List<(long Ns, int Ch, uint Id, bool Ext, double Ms, double ExpMs)>();
+        long gapTotal = 0;
 
-        foreach (var f in all)
+        for (var frameIndex = 0; frameIndex < all.Count; frameIndex++)
         {
+            if ((frameIndex & 0xFFFF) == 0) cancellationToken.ThrowIfCancellationRequested();
+            var f = all[frameIndex];
             var ns = f.TimestampNanoseconds;
             if (ns < winLo || ns > winHi) continue;
             included++;
@@ -175,6 +200,22 @@ public static partial class AiTraceContextExport
             busLast[f.Channel] = Math.Max(busLast[f.Channel], ns);
 
             if (f.IsError) continue;
+            // Timing gap detection (> 3x expected period), merged into pass 1.
+            // Compare against the prior mean (before adding this interval) so a gap does not inflate its own baseline.
+            if (acc.PrevData != long.MinValue && ns >= acc.PrevData)
+            {
+                var dataMs = (ns - acc.PrevData) / 1e6;
+                var exp = acc.ExpectedMs ?? (acc.DataPeriodCount >= 3 ? acc.DataSumPeriod / acc.DataPeriodCount : 0);
+                if (exp > 0 && dataMs > GapFactor * exp)
+                {
+                    gapTotal++;
+                    gaps.Add((ns, f.Channel, f.Identifier, f.IsExtended, dataMs, exp));
+                }
+                acc.DataSumPeriod += dataMs;
+                acc.DataPeriodCount++;
+            }
+            acc.PrevData = ns;
+
             for (var d = 0; d < decoders.Length; d++)
             {
                 if (!decoders[d].TryGetMessage(f, out var msg)) continue;
@@ -221,28 +262,8 @@ public static partial class AiTraceContextExport
         if (changesDropped > 0)
             notes.Add($"Signal change storage was capped at {MaxStoredChanges:N0} entries; {changesDropped:N0} later changes are not in the sampled timeline (statistics above still cover all frames).");
 
-        // Second pass: timing gaps (> 3x expected period).
-        var gaps = new List<(long Ns, int Ch, uint Id, bool Ext, double Ms, double ExpMs)>();
-        long gapTotal = 0;
-        var prev = new Dictionary<(int, uint, bool), long>();
-        foreach (var f in all)
-        {
-            var ns = f.TimestampNanoseconds;
-            if (ns < winLo || ns > winHi || f.IsError) continue;
-            var key = (f.Channel, f.Identifier, f.IsExtended);
-            var acc = ids[key];
-            if (prev.TryGetValue(key, out var p0) && ns >= p0)
-            {
-                var exp = acc.ExpectedMs ?? (acc.PeriodCount >= 3 ? acc.SumPeriod / acc.PeriodCount : 0);
-                var ms = (ns - p0) / 1e6;
-                if (exp > 0 && ms > GapFactor * exp)
-                {
-                    gapTotal++;
-                    gaps.Add((ns, f.Channel, f.Identifier, f.IsExtended, ms, exp));
-                }
-            }
-            prev[key] = ns;
-        }
+        cancellationToken.ThrowIfCancellationRequested();
+        progress?.Report(("Writing summary", 35));
 
         var sb = new StringBuilder(8192);
         double Sec(long ns) => (ns - t0) / 1e9;
@@ -370,11 +391,18 @@ public static partial class AiTraceContextExport
         sb.AppendLine("- DLC mismatches (frame length differs from DBC): " + (mism.Length == 0 ? "none" :
             string.Join(", ", mism.Take(30).Select(x => $"{Hex(x.Key.Id, x.Key.Ext)} ({x.Value.DlcMismatches:N0} frames)"))));
         sb.AppendLine($"- Timing gaps (> {N(GapFactor)}x expected period; DBC cycle time if declared, otherwise measured average): {gapTotal:N0}");
+        cancellationToken.ThrowIfCancellationRequested();
+        progress?.Report(("Running diagnostics", 50));
         var diagnostics = input.Diagnostics ??
-            (input.DiagnosticsSeed is { } seed ? AiDiagnosticsInput.Compute(all, seed) : null);
+            (input.DiagnosticsSeed is { } seed ? AiDiagnosticsInput.Compute(all, seed, cancellationToken) : null);
+        var e2eEvents = diagnostics?.Events
+            .Where(e => e.Category == VehicleEventCategory.E2E && e.TimestampNanoseconds >= winLo && e.TimestampNanoseconds <= winHi)
+            .ToList();
         sb.AppendLine(diagnostics is null
             ? "- Counter, checksum and diagnostic (UDS) analysis are not included in this document."
-            : "- Diagnostic (UDS, ISO-TP, specification) sections follow below. Counter and checksum analysis are not included in this document.").AppendLine();
+            : e2eEvents is { Count: > 0 }
+                ? "- Diagnostic (UDS, ISO-TP, specification) and E2E (counter/checksum) summaries follow below."
+                : "- Diagnostic (UDS, ISO-TP, specification) sections follow below. No E2E (counter/checksum) findings were reported (configure E2E profiles or DBC E2E attributes to enable verification).").AppendLine();
         if (gaps.Count > 0)
         {
             sb.AppendLine("| Time s | Ch | ID | Gap ms | Expected ms |");
@@ -387,8 +415,17 @@ public static partial class AiTraceContextExport
         }
 
         if (diagnostics is not null)
-            WriteDiagnostics(sb, diagnostics, new DiagContext(t0, winLo, winHi, options, notes));
+        {
+            var diagContext = new DiagContext(t0, winLo, winHi, options, notes, cancellationToken);
+            if (e2eEvents is { Count: > 0 })
+                WriteE2eSummary(sb, e2eEvents, diagContext);
+            cancellationToken.ThrowIfCancellationRequested();
+            progress?.Report(("Writing diagnostics", 75));
+            WriteDiagnostics(sb, diagnostics, diagContext);
+        }
 
+        cancellationToken.ThrowIfCancellationRequested();
+        progress?.Report(("Writing timeline", 85));
         // 7. Sampled timeline
         sb.AppendLine("## Sampled timeline of signal value changes").AppendLine();
         var chosenIds = chosen.Select(s => s.Id).ToHashSet();
@@ -413,12 +450,12 @@ public static partial class AiTraceContextExport
 
         if (options.IncludeRawFrameExcerpt)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             sb.AppendLine("## Raw frame excerpt").AppendLine();
-            var scoped = all.Where(f => f.TimestampNanoseconds >= winLo && f.TimestampNanoseconds <= winHi).ToList();
-            var sample = EvenSample(scoped, options.MaxRawFrameRows);
-            sb.AppendLine($"SAMPLED: {sample.Count:N0} of {scoped.Count:N0} frames, evenly spaced.").AppendLine();
-            if (sample.Count < scoped.Count)
-                notes.Add($"Raw frame excerpt shows {sample.Count:N0} of {scoped.Count:N0} frames (evenly sampled).");
+            var sample = EvenSampleInWindow(all, winLo, winHi, included, options.MaxRawFrameRows);
+            sb.AppendLine($"SAMPLED: {sample.Count:N0} of {included:N0} frames, evenly spaced.").AppendLine();
+            if (sample.Count < included)
+                notes.Add($"Raw frame excerpt shows {sample.Count:N0} of {included:N0} frames (evenly sampled).");
             sb.AppendLine("| Time s | Ch | ID | Type | DLC | Data (hex) |");
             sb.AppendLine("|---|---|---|---|---|---|");
             foreach (var f in sample)
@@ -431,6 +468,53 @@ public static partial class AiTraceContextExport
         if (notes.Count == 0) sb.AppendLine("Nothing was truncated; only the sampled sections above are subsets by design when marked.");
         foreach (var n in notes) sb.AppendLine("- " + Md(n));
         return sb.ToString();
+    }
+
+    private static List<CanFrame> EvenSampleInWindow(
+        IReadOnlyList<CanFrame> source, long winLo, long winHi, long totalInWindow, int max)
+    {
+        if (max <= 0 || totalInWindow <= 0) return [];
+        var targetCount = (int)Math.Min(totalInWindow, max);
+        var result = new List<CanFrame>(targetCount);
+        if (targetCount == totalInWindow)
+        {
+            for (var i = 0; i < source.Count; i++)
+            {
+                var f = source[i];
+                var ns = f.TimestampNanoseconds;
+                if (ns >= winLo && ns <= winHi) result.Add(f);
+            }
+            return result;
+        }
+        if (targetCount == 1)
+        {
+            for (var i = 0; i < source.Count; i++)
+            {
+                var f = source[i];
+                var ns = f.TimestampNanoseconds;
+                if (ns >= winLo && ns <= winHi) { result.Add(f); break; }
+            }
+            return result;
+        }
+
+        long inWindowIndex = 0;
+        var nextSlot = 0;
+        var nextTarget = 0L;
+        for (var i = 0; i < source.Count && nextSlot < targetCount; i++)
+        {
+            var f = source[i];
+            var ns = f.TimestampNanoseconds;
+            if (ns < winLo || ns > winHi) continue;
+            if (inWindowIndex == nextTarget)
+            {
+                result.Add(f);
+                nextSlot++;
+                if (nextSlot < targetCount)
+                    nextTarget = (long)nextSlot * (totalInWindow - 1) / (targetCount - 1);
+            }
+            inWindowIndex++;
+        }
+        return result;
     }
 
     private static List<T> EvenSample<T>(IReadOnlyList<T> source, int max)

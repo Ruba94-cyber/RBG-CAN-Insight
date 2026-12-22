@@ -17,11 +17,13 @@ public static class IsoTpConformanceAnalyzer
     private enum State { WaitFlowControl, Sending, Overflowed }
 
     private readonly record struct Key(int Source, int Channel, uint Id, bool Extended);
+    private readonly record struct TransferKey(Key Key, int AddressExtension);
 
     private sealed class Transfer
     {
         public required Key Key { get; init; }
         public required int Prefix { get; init; }
+        public required int AddressExtension { get; init; }
         public required int Total { get; init; }
         public required int FrameLength { get; init; }
         public required IsoTpPairStatistics Stats { get; init; }
@@ -66,7 +68,7 @@ public static class IsoTpConformanceAnalyzer
 
         var findings = new List<IsoTpFinding>();
         var stats = new Dictionary<Key, IsoTpPairStatistics>();
-        var active = new Dictionary<Key, Transfer>();
+        var active = new Dictionary<TransferKey, Transfer>();
         var padding = new Dictionary<Key, PaddingTally>();
         var candidates = DetectCandidates(frames, options, cancellationToken);
         long traceEnd = long.MinValue;
@@ -116,15 +118,19 @@ public static class IsoTpConformanceAnalyzer
         {
             if (transfer.State == State.Overflowed) continue;
             var last = transfer.Frames[^1];
-            if (transfer.State == State.WaitFlowControl && traceEnd - transfer.FlowWaitStart > options.NBsNanoseconds)
+            if (transfer.State == State.WaitFlowControl &&
+                DiagnosticTimestampMath.TryElapsed(traceEnd, transfer.FlowWaitStart, out var waitNs) &&
+                waitNs > (ulong)Math.Max(0, options.NBsNanoseconds))
                 AddAt(findings, stats, transfer.Key, IsoTpRules.NBsTimeout, IsoTpFindingSeverity.Error,
                     transfer.FlowWaitStart, $"No flow control within {Ms(options.NBsNanoseconds)} ms of the " +
-                    $"{(transfer.FlowControlSeen ? "last block" : "first frame")}; the log shows {Ms(traceEnd - transfer.FlowWaitStart)} ms of silence (N_Bs).",
+                    $"{(transfer.FlowControlSeen ? "last block" : "first frame")}; the log shows {Ms(waitNs)} ms of silence (N_Bs).",
                     [last]);
-            else if (transfer.State == State.Sending && traceEnd - transfer.LastActivity > options.NCrNanoseconds)
+            else if (transfer.State == State.Sending &&
+                DiagnosticTimestampMath.TryElapsed(traceEnd, transfer.LastActivity, out var silenceNs) &&
+                silenceNs > (ulong)Math.Max(0, options.NCrNanoseconds))
                 AddAt(findings, stats, transfer.Key, IsoTpRules.NCrTimeout, IsoTpFindingSeverity.Error,
                     transfer.LastActivity, $"No consecutive frame within {Ms(options.NCrNanoseconds)} ms; the log shows " +
-                    $"{Ms(traceEnd - transfer.LastActivity)} ms of silence (N_Cr).", [last]);
+                    $"{Ms(silenceNs)} ms of silence (N_Cr).", [last]);
             else
                 AddAt(findings, stats, transfer.Key, IsoTpRules.TruncatedTransfer, IsoTpFindingSeverity.Info,
                     transfer.LastActivity, $"Trace ends with the transfer unfinished ({transfer.Received}/{transfer.Total} bytes).",
@@ -185,7 +191,11 @@ public static class IsoTpConformanceAnalyzer
         switch (pci >> 4)
         {
             case 0: sidIndex = (pci & 0xF) == 0 ? prefix + 2 : prefix + 1; break;
-            case 1: sidIndex = prefix + 2; break;
+            case 1:
+                sidIndex = (pci & 0x0F) == 0 && available >= 2 && f.GetByte(prefix + 1) == 0
+                    ? prefix + 6
+                    : prefix + 2;
+                break;
             default: return false;
         }
         if (sidIndex >= f.DataLength) return false;
@@ -201,9 +211,12 @@ public static class IsoTpConformanceAnalyzer
 
     // ------------------------------------------------------------------------------------------ single frame
 
+    private static int AddressExtensionOf(CanFrame frame, int prefix) =>
+        prefix == 1 && frame.DataLength > 0 ? frame.GetByte(0) : -1;
+
     private static void HandleSingleFrame(CanFrame frame, int index, Key key, int prefix, bool fd,
         IsoTpConformanceOptions options, List<IsoTpFinding> findings, Dictionary<Key, IsoTpPairStatistics> stats,
-        Dictionary<Key, Transfer> active, Dictionary<Key, PaddingTally> padding)
+        Dictionary<TransferKey, Transfer> active, Dictionary<Key, PaddingTally> padding)
     {
         var available = frame.DataLength - prefix;
         var nibble = frame.GetByte(prefix) & 0x0F;
@@ -257,7 +270,8 @@ public static class IsoTpConformanceAnalyzer
                     $"Escape SF_DL used in a {frame.DataLength}-byte frame; the 4-bit SF_DL is sufficient there.", index);
         }
 
-        if (active.Remove(key, out var interrupted))
+        var transferKey = new TransferKey(key, AddressExtensionOf(frame, prefix));
+        if (active.Remove(transferKey, out var interrupted))
             ReportInterrupted(interrupted, frame, index, "a single frame", options, findings, stats);
         var pair = Stats(stats, key);
         pair.SingleFrames++;
@@ -269,10 +283,12 @@ public static class IsoTpConformanceAnalyzer
 
     private static void HandleFirstFrame(CanFrame frame, int index, Key key, int prefix, bool fd,
         IsoTpConformanceOptions options, List<IsoTpFinding> findings, Dictionary<Key, IsoTpPairStatistics> stats,
-        Dictionary<Key, Transfer> active)
+        Dictionary<TransferKey, Transfer> active)
     {
         var available = frame.DataLength - prefix;
-        if (active.Remove(key, out var interrupted))
+        var addressExtension = AddressExtensionOf(frame, prefix);
+        var transferKey = new TransferKey(key, addressExtension);
+        if (active.Remove(transferKey, out var interrupted))
             ReportInterrupted(interrupted, frame, index, "a new first frame", options, findings, stats);
         if (available < 3)
         {
@@ -324,6 +340,7 @@ public static class IsoTpConformanceAnalyzer
         {
             Key = key,
             Prefix = prefix,
+            AddressExtension = addressExtension,
             Total = length,
             FrameLength = frame.DataLength,
             Stats = pair,
@@ -333,16 +350,17 @@ public static class IsoTpConformanceAnalyzer
             LastConsecutive = frame.TimestampNanoseconds
         };
         transfer.Frames.Add(index);
-        active[key] = transfer;
+        active[transferKey] = transfer;
     }
 
     // ------------------------------------------------------------------------------------------ consecutive frame
 
     private static void HandleConsecutiveFrame(CanFrame frame, int index, Key key, int prefix,
         IsoTpConformanceOptions options, List<IsoTpFinding> findings, Dictionary<Key, IsoTpPairStatistics> stats,
-        Dictionary<Key, Transfer> active, Dictionary<Key, PaddingTally> padding)
+        Dictionary<TransferKey, Transfer> active, Dictionary<Key, PaddingTally> padding)
     {
-        if (!active.TryGetValue(key, out var t))
+        var transferKey = new TransferKey(key, AddressExtensionOf(frame, prefix));
+        if (!active.TryGetValue(transferKey, out var t))
         {
             Add(findings, stats, key, IsoTpRules.OrphanConsecutiveFrame, IsoTpFindingSeverity.Warning, frame,
                 "Consecutive frame without a preceding first frame on this identifier.", index);
@@ -356,13 +374,13 @@ public static class IsoTpConformanceAnalyzer
         {
             Add(findings, stats, key, IsoTpRules.FrameAfterOverflow, IsoTpFindingSeverity.Error, frame,
                 "Consecutive frame sent after the receiver answered with flow status Overflow.", t.Frames.ToArray());
-            active.Remove(key);
+            active.Remove(transferKey);
             return;
         }
 
         if (t.State == State.WaitFlowControl)
         {
-            var waited = ts - t.FlowWaitStart;
+            var hasWait = DiagnosticTimestampMath.TryElapsed(ts, t.FlowWaitStart, out var waitedNs);
             if (!t.FlowControlSeen)
                 Add(findings, stats, key, IsoTpRules.ConsecutiveFrameWithoutFlowControl, IsoTpFindingSeverity.Warning, frame,
                     "Consecutive frame sent before any flow control frame was seen.", t.Frames.ToArray());
@@ -370,9 +388,9 @@ public static class IsoTpConformanceAnalyzer
                 Add(findings, stats, key, IsoTpRules.BlockSizeExceeded, IsoTpFindingSeverity.Error, frame,
                     $"Consecutive frame sent after the announced block of {t.BlockSize} frames without a new flow control.",
                     t.Frames.ToArray());
-            if (waited > options.NBsNanoseconds)
+            if (hasWait && waitedNs > (ulong)Math.Max(0, options.NBsNanoseconds))
                 Add(findings, stats, key, IsoTpRules.NBsTimeout, IsoTpFindingSeverity.Error, frame,
-                    $"No flow control within {Ms(options.NBsNanoseconds)} ms (waited {Ms(waited)} ms, N_Bs).", t.Frames.ToArray());
+                    $"No flow control within {Ms(options.NBsNanoseconds)} ms (waited {Ms(waitedNs)} ms, N_Bs).", t.Frames.ToArray());
             // Carry on without cascading: treat the rest of the message as unrestricted.
             t.State = State.Sending;
             t.BlockSize = 0;
@@ -381,13 +399,12 @@ public static class IsoTpConformanceAnalyzer
             t.FlowControlSeen = true;
             t.LastConsecutive = t.LastActivity;
         }
-        else
+        else if (DiagnosticTimestampMath.TryElapsed(ts, t.LastActivity, out var silenceNs) &&
+                 silenceNs > (ulong)Math.Max(0, options.NCrNanoseconds))
         {
-            var silence = ts - t.LastActivity;
-            if (silence > options.NCrNanoseconds)
-                Add(findings, stats, key, IsoTpRules.NCrTimeout, IsoTpFindingSeverity.Error, frame,
-                    $"Consecutive frame arrived {Ms(silence)} ms after the previous frame, beyond N_Cr of {Ms(options.NCrNanoseconds)} ms.",
-                    t.Frames.ToArray());
+            Add(findings, stats, key, IsoTpRules.NCrTimeout, IsoTpFindingSeverity.Error, frame,
+                $"Consecutive frame arrived {Ms(silenceNs)} ms after the previous frame, beyond N_Cr of {Ms(options.NCrNanoseconds)} ms.",
+                t.Frames.ToArray());
         }
 
         var sequence = frame.GetByte(prefix) & 0x0F;
@@ -395,19 +412,20 @@ public static class IsoTpConformanceAnalyzer
         {
             Add(findings, stats, key, IsoTpRules.SequenceNumber, IsoTpFindingSeverity.Error, frame,
                 $"Sequence number error: expected {t.NextSequence:X1}, got {sequence:X1}.", t.Frames.ToArray());
-            active.Remove(key);
+            active.Remove(transferKey);
             return;
         }
         t.NextSequence = (byte)((t.NextSequence + 1) & 0x0F);
 
         // STmin: separation between consecutive frames of a block (the first one after a flow control is free).
-        if (t.BlockCount > 0)
+        if (t.BlockCount > 0 && DiagnosticTimestampMath.TryElapsed(ts, t.LastConsecutive, out var gapNs))
         {
-            var gap = ts - t.LastConsecutive;
-            t.Stats.NoteGap(gap);
-            if (t.StMinNs > 0 && gap + options.StMinToleranceNanoseconds < t.StMinNs)
+            t.Stats.NoteGap((long)Math.Min(gapNs, long.MaxValue));
+            var stMin = (ulong)Math.Max(0, t.StMinNs);
+            var tol = (ulong)Math.Max(0, options.StMinToleranceNanoseconds);
+            if (stMin > tol && gapNs < stMin - tol)
                 Add(findings, stats, key, IsoTpRules.StMinViolation, IsoTpFindingSeverity.Warning, frame,
-                    $"Consecutive frames {Us(gap)} us apart, below the announced STmin of {Us(t.StMinNs)} us.",
+                    $"Consecutive frames {Us(gapNs)} us apart, below the announced STmin of {Us(t.StMinNs)} us.",
                     [t.Frames[^2], index]);
         }
 
@@ -430,7 +448,7 @@ public static class IsoTpConformanceAnalyzer
         {
             t.Stats.CompletedMultiFrameMessages++;
             t.Stats.PayloadBytes += t.Total;
-            active.Remove(key);
+            active.Remove(transferKey);
             return;
         }
         if (t.BlockSize > 0 && t.BlockCount >= t.BlockSize)
@@ -445,10 +463,10 @@ public static class IsoTpConformanceAnalyzer
 
     private static void HandleFlowControl(CanFrame frame, int index, Key fcKey, int fcPrefix,
         IsoTpConformanceOptions options, List<IsoTpFinding> findings, Dictionary<Key, IsoTpPairStatistics> stats,
-        Dictionary<Key, Transfer> active, Dictionary<Key, PaddingTally> padding)
+        Dictionary<TransferKey, Transfer> active, Dictionary<Key, PaddingTally> padding)
     {
         var ts = frame.TimestampNanoseconds;
-        var t = FindTransfer(fcKey, frame, active);
+        var t = FindTransfer(fcKey, fcPrefix, frame, active);
         if (t is null)
         {
             Add(findings, stats, fcKey, IsoTpRules.UnexpectedFlowControl, IsoTpFindingSeverity.Warning, frame,
@@ -474,13 +492,12 @@ public static class IsoTpConformanceAnalyzer
                 "Flow control received while the sender is still inside a block.", t.Frames.ToArray());
             return;
         }
-        if (t.State == State.WaitFlowControl)
+        if (t.State == State.WaitFlowControl && DiagnosticTimestampMath.TryElapsed(ts, t.FlowWaitStart, out var latencyNs))
         {
-            var latency = ts - t.FlowWaitStart;
-            t.Stats.NoteFcLatency(latency);
-            if (latency > options.NBsNanoseconds)
+            t.Stats.NoteFcLatency((long)Math.Min(latencyNs, long.MaxValue));
+            if (latencyNs > (ulong)Math.Max(0, options.NBsNanoseconds))
                 Add(findings, stats, key, IsoTpRules.NBsTimeout, IsoTpFindingSeverity.Error, frame,
-                    $"Flow control arrived {Ms(latency)} ms after the " +
+                    $"Flow control arrived {Ms(latencyNs)} ms after the " +
                     $"{(t.FlowControlSeen ? "last block" : "first frame")}, beyond N_Bs of {Ms(options.NBsNanoseconds)} ms.",
                     t.Frames.ToArray());
         }
@@ -533,20 +550,23 @@ public static class IsoTpConformanceAnalyzer
     }
 
     /// <summary>Finds the open transfer a flow control frame answers: a different identifier on the same channel,
-    /// preferring one waiting for flow control, then the swapped-address match of 29-bit normal fixed addressing,
-    /// then the most recent one.</summary>
-    private static Transfer? FindTransfer(Key fcKey, CanFrame frame, Dictionary<Key, Transfer> active)
+    /// preferring swapped 29-bit normal fixed addresses, matching N_AE/N_TA address extension bytes when present,
+    /// transfers waiting for flow control, and then the most recent one.</summary>
+    private static Transfer? FindTransfer(Key fcKey, int fcPrefix, CanFrame frame, Dictionary<TransferKey, Transfer> active)
     {
+        var fcAddr = AddressExtensionOf(frame, fcPrefix);
         Transfer? best = null;
         var bestScore = -1;
         foreach (var t in active.Values)
         {
-            if (t.Key.Source != fcKey.Source || t.Key.Channel != fcKey.Channel || t.Key.Extended != fcKey.Extended ||
+            if (t.State == State.Overflowed ||
+                t.Key.Source != fcKey.Source || t.Key.Channel != fcKey.Channel || t.Key.Extended != fcKey.Extended ||
                 t.Key.Id == fcKey.Id)
                 continue;
-            var score = t.State == State.WaitFlowControl ? 2 : 1;
-            score *= 2;
-            if (SwappedFixedAddress(t.Key.Id, fcKey.Id, fcKey.Extended)) score += 1;
+            var score = 0;
+            if (SwappedFixedAddress(t.Key.Id, fcKey.Id, fcKey.Extended)) score += 8;
+            if (fcPrefix == 1 && t.Prefix == 1 && t.AddressExtension == fcAddr) score += 4;
+            if (t.State == State.WaitFlowControl) score += 2;
             // Higher score wins; for equal scores the most recent activity.
             if (score > bestScore || (score == bestScore && best is not null && t.LastActivity > best.LastActivity))
             {
@@ -554,11 +574,7 @@ public static class IsoTpConformanceAnalyzer
                 bestScore = score;
             }
         }
-        // A swapped-address match beats a plain waiting one when addresses disambiguate.
-        var fixedMatch = active.Values.FirstOrDefault(t =>
-            t.Key.Source == fcKey.Source && t.Key.Channel == fcKey.Channel && t.Key.Extended == fcKey.Extended &&
-            SwappedFixedAddress(t.Key.Id, fcKey.Id, fcKey.Extended) && t.State != State.Overflowed);
-        return fixedMatch ?? best;
+        return best;
     }
 
     private static bool SwappedFixedAddress(uint senderId, uint fcId, bool extended)
@@ -579,12 +595,16 @@ public static class IsoTpConformanceAnalyzer
         if (t.State == State.Overflowed) return;
         var ts = frame.TimestampNanoseconds;
         var frames = t.Frames.Append(index).ToArray();
-        if (t.State == State.WaitFlowControl && ts - t.FlowWaitStart > options.NBsNanoseconds)
+        if (t.State == State.WaitFlowControl &&
+            DiagnosticTimestampMath.TryElapsed(ts, t.FlowWaitStart, out var waitNs) &&
+            waitNs > (ulong)Math.Max(0, options.NBsNanoseconds))
             Add(findings, stats, t.Key, IsoTpRules.NBsTimeout, IsoTpFindingSeverity.Error, frame,
-                $"No flow control within {Ms(options.NBsNanoseconds)} ms; the sender gave up after {Ms(ts - t.FlowWaitStart)} ms (N_Bs).", frames);
-        else if (t.State == State.Sending && ts - t.LastActivity > options.NCrNanoseconds)
+                $"No flow control within {Ms(options.NBsNanoseconds)} ms; the sender gave up after {Ms(waitNs)} ms (N_Bs).", frames);
+        else if (t.State == State.Sending &&
+            DiagnosticTimestampMath.TryElapsed(ts, t.LastActivity, out var silenceNs) &&
+            silenceNs > (ulong)Math.Max(0, options.NCrNanoseconds))
             Add(findings, stats, t.Key, IsoTpRules.NCrTimeout, IsoTpFindingSeverity.Error, frame,
-                $"No consecutive frame within {Ms(options.NCrNanoseconds)} ms; the transfer was abandoned after {Ms(ts - t.LastActivity)} ms (N_Cr).", frames);
+                $"No consecutive frame within {Ms(options.NCrNanoseconds)} ms; the transfer was abandoned after {Ms(silenceNs)} ms (N_Cr).", frames);
         else
             Add(findings, stats, t.Key, IsoTpRules.TransferInterrupted, IsoTpFindingSeverity.Warning, frame,
                 $"Multi-frame transfer ({t.Received}/{t.Total} bytes) interrupted by {by}.", frames);
@@ -687,6 +707,12 @@ public static class IsoTpConformanceAnalyzer
     private static string Ms(long ns) =>
         (ns / 1_000_000.0).ToString("0.###", CultureInfo.InvariantCulture);
 
+    private static string Ms(ulong ns) =>
+        (ns / 1_000_000.0).ToString("0.###", CultureInfo.InvariantCulture);
+
     private static string Us(long ns) =>
+        (ns / 1_000.0).ToString("0.#", CultureInfo.InvariantCulture);
+
+    private static string Us(ulong ns) =>
         (ns / 1_000.0).ToString("0.#", CultureInfo.InvariantCulture);
 }

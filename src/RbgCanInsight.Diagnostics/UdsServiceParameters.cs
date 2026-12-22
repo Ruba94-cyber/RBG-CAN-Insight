@@ -265,6 +265,8 @@ public static class UdsServiceParameters
         {
             0x00 => "eventWindowTime 0x00 (reserved)",
             0x02 => "eventWindowTime infinite",
+            0x03 => "eventWindowTime current cycle",
+            0x04 => "eventWindowTime current + following cycle",
             var w => $"eventWindowTime 0x{w:X2}"
         });
         rest = rest[1..];

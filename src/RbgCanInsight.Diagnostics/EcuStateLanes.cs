@@ -89,15 +89,15 @@ public static class EcuStateLanes
     /// 0x00 stops them and 0x06 clears the configuration. reportActivatedEvents (0x04) changes nothing.</summary>
     public const int RoeWindowExpiredValue = 0x100;
 
-    public static string? ResponseOnEventState(int eventType) => eventType switch
-    {
-        RoeWindowExpiredValue => "Response on event window expired",
-        0x01 or 0x02 or 0x03 or 0x07 => "Response on event configured",
-        0x05 => "Response on event active",
-        0x00 => "Response on event stopped",
-        0x06 => "Response on event cleared",
-        _ => null
-    };
+    public static string? ResponseOnEventState(int eventType) =>
+        eventType == RoeWindowExpiredValue ? "Response on event window expired" : (eventType & 0x3F) switch
+        {
+            0x01 or 0x02 or 0x03 or 0x07 => "Response on event configured",
+            0x05 => "Response on event active",
+            0x00 => "Response on event stopped",
+            0x06 => "Response on event cleared",
+            _ => null
+        };
 
     public static string SessionName(int session) => session switch
     {

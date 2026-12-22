@@ -134,8 +134,8 @@ public static class DynamicDidTracker
             var request = TakeRequest(pending, learnedRoutes, message, requestSid, remember: true);
             if (request is null ||
                 request.Identifier == message.Identifier && request.IsExtended == message.IsExtended ||
-                message.StartTimestampNanoseconds < request.EndTimestampNanoseconds ||
-                message.StartTimestampNanoseconds - request.EndTimestampNanoseconds > MaxRequestAgeNanoseconds)
+                !DiagnosticTimestampMath.TryElapsed(message.StartTimestampNanoseconds, request.EndTimestampNanoseconds, out var age) ||
+                age > MaxRequestAgeNanoseconds)
                 continue;
 
             var ecu = new DiagnosticEcuKey(message.Channel, message.Identifier);
@@ -169,8 +169,8 @@ public static class DynamicDidTracker
         var candidates = open.Where(r =>
             r.Identifier != response.Identifier &&
             UdsTransactionAnalyzer.EndpointsCompatible(r, response, []) &&
-            response.StartTimestampNanoseconds >= r.EndTimestampNanoseconds &&
-            response.StartTimestampNanoseconds - r.EndTimestampNanoseconds <= MaxRequestAgeNanoseconds).ToList();
+            DiagnosticTimestampMath.TryElapsed(response.StartTimestampNanoseconds, r.EndTimestampNanoseconds, out var age) &&
+            age <= MaxRequestAgeNanoseconds).ToList();
         if (hasLearned && candidates.Any(r => r.Identifier == learnedRequestId))
             candidates = candidates.Where(r => r.Identifier == learnedRequestId).ToList();
         else
@@ -233,7 +233,7 @@ public static class DynamicDidTracker
         int frame, Dictionary<(DiagnosticEcuKey, int), List<DynamicDidSource>> definitions,
         List<DynamicDidEvent> events, List<string> issues)
     {
-        if (request.Length < 2 || response.Length < 2 || response[1] != request[1]) return;
+        if (request.Length < 2 || response.Length < 2 || (response[1] & 0x7F) != (request[1] & 0x7F)) return;
         var sub = request[1] & 0x7F;
         var ts = message.StartTimestampNanoseconds;
         switch (sub)

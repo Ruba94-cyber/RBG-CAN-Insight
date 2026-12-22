@@ -129,7 +129,7 @@ public static class DoipFrameReader
     private static void ReadPcapng(ReadOnlySpan<byte> d, List<Packet> list, List<string> issues, CancellationToken ct)
     {
         var le = true;
-        var ifaces = new List<(int Link, double NsPerTick)>();
+        var ifaces = new List<(int Link, bool IsBinary, int Exponent)>();
         var pos = 0;
         var index = 0;
         while (pos + 12 <= d.Length)
@@ -155,7 +155,8 @@ public static class DoipFrameReader
             if (t == 1 && body.Length >= 8)
             {
                 var link = U16(body, 0, le);
-                var ns = 1000.0; // default if_tsresol 10^-6
+                var isBinary = false;
+                var exponent = 6; // default if_tsresol 10^-6
                 var o = 8;
                 while (o + 4 <= body.Length)
                 {
@@ -166,11 +167,12 @@ public static class DoipFrameReader
                     if (code == 9 && olen == 1 && o < body.Length)
                     {
                         var v = body[o];
-                        ns = (v & 0x80) != 0 ? 1e9 / Math.Pow(2, v & 0x7F) : 1e9 / Math.Pow(10, v & 0x7F);
+                        isBinary = (v & 0x80) != 0;
+                        exponent = v & 0x7F;
                     }
                     o += (olen + 3) & ~3;
                 }
-                ifaces.Add((link, ns));
+                ifaces.Add((link, isBinary, exponent));
             }
             else if (t == 6 && body.Length >= 20)
             {
@@ -183,12 +185,38 @@ public static class DoipFrameReader
                 else
                 {
                     var ticks = ((ulong)hi << 32) | lo;
-                    var ts = (long)(ticks * ifaces[ifId].NsPerTick);
-                    list.Add(new Packet(ts, ifaces[ifId].Link, body.Slice(20, cap).ToArray(), index++));
+                    var iface = ifaces[ifId];
+                    var ts = TicksToNanoseconds(ticks, iface.IsBinary, iface.Exponent);
+                    list.Add(new Packet(ts, iface.Link, body.Slice(20, cap).ToArray(), index++));
                 }
             }
             pos += len;
         }
+    }
+
+    private static long TicksToNanoseconds(ulong ticks, bool isBinary, int exponent)
+    {
+        UInt128 ns;
+        if (isBinary)
+        {
+            if (exponent >= 95) return 0; // max ulong ticks * 10^9 < 2^94
+            ns = ((UInt128)ticks * 1_000_000_000u) >> exponent;
+        }
+        else if (exponent <= 9)
+        {
+            UInt128 mult = 1;
+            for (var i = 0; i < 9 - exponent; i++) mult *= 10;
+            ns = (UInt128)ticks * mult;
+        }
+        else
+        {
+            var over = exponent - 9;
+            if (over >= 20) return 0; // max ulong ticks < 2 * 10^19
+            UInt128 div = 1;
+            for (var i = 0; i < over; i++) div *= 10;
+            ns = (UInt128)ticks / div;
+        }
+        return ns > (UInt128)long.MaxValue ? long.MaxValue : (long)ns;
     }
 
     private static uint U32(ReadOnlySpan<byte> d, int o, bool le) =>
@@ -382,7 +410,7 @@ public static class DoipFrameReader
         ParseStream(flow.Buffer, flow.Start, flow.Count, flow.BufferTimestamp, DoipTransport.Tcp, srcEp, dstEp, flow.BufferPacket,
             messages, uds, issues, out var consumed);
         flow.Consume(consumed);
-        if (flow.Count > 0) { flow.BufferTimestamp = ts; flow.BufferPacket = packetIndex; }
+        if (consumed > 0 && flow.Count > 0) { flow.BufferTimestamp = ts; flow.BufferPacket = packetIndex; }
     }
 
     /// <summary>Delivers held future segments that now connect to the stream.</summary>

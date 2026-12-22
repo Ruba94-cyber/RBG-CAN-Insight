@@ -49,6 +49,7 @@ public sealed class TraceRowViewModel : ObservableObject
     private string? _udsText;
     private TracePayloadDiff? _payloadDiff;
     private IReadOnlyList<TracePayloadByteViewModel>? _sourceTaggedPayloadBytes;
+    private IReadOnlyList<SignalDetailRow>? _detailedSignals;
     private bool _isExpanded;
     private double _ghostOpacity = 1;
 
@@ -248,6 +249,10 @@ public sealed class TraceRowViewModel : ObservableObject
             if (SetProperty(ref _isExpanded, value))
             {
                 _setExpanded(FrameIndex, value);
+                if (value)
+                {
+                    OnPropertyChanged(nameof(DetailedSignals));
+                }
             }
         }
     }
@@ -337,7 +342,8 @@ public sealed class TraceRowViewModel : ObservableObject
         }
     }
 
-    public IReadOnlyList<SignalDetailRow> DetailedSignals => DecodeDetailedSignals();
+    public IReadOnlyList<SignalDetailRow> DetailedSignals =>
+        IsExpanded ? (_detailedSignals ??= DecodeDetailedSignals()) : Array.Empty<SignalDetailRow>();
 
     public IReadOnlyList<SignalValue> DecodeSignals()
     {

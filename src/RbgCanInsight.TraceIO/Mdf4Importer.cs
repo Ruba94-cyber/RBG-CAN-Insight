@@ -254,13 +254,25 @@ public static class Mdf4Importer
             var chunk = new byte[options.ChunkBytes];
             foreach (var data in EnumerateData(stream, chunk))
             {
-                Append(data.Span);
-                options.Stats?.Observe(chunk.Length + _carry.Length);
-                foreach (var frame in Drain(final: false)) yield return frame;
+                if (_carryLength == 0)
+                {
+                    options.Stats?.Observe(chunk.Length + _carry.Length);
+                    foreach (var frame in DrainMemory(data, final: false, copyRemainder: true))
+                        yield return frame;
+                }
+                else
+                {
+                    Append(data.Span);
+                    options.Stats?.Observe(chunk.Length + _carry.Length);
+                    foreach (var frame in DrainMemory(_carry.AsMemory(0, _carryLength), final: false, copyRemainder: false))
+                        yield return frame;
+                }
                 if (_stopped) yield break;
             }
 
-            foreach (var frame in Drain(final: true)) yield return frame;
+            if (_carryLength > 0)
+                foreach (var frame in DrainMemory(_carry.AsMemory(0, _carryLength), final: true, copyRemainder: false))
+                    yield return frame;
         }
 
         private void Append(ReadOnlySpan<byte> data)
@@ -274,31 +286,46 @@ public static class Mdf4Importer
             _carryLength += data.Length;
         }
 
-        private IEnumerable<CanFrame> Drain(bool final)
+        private IEnumerable<CanFrame> DrainMemory(ReadOnlyMemory<byte> memory, bool final, bool copyRemainder)
         {
             _position = 0;
             while (!_stopped)
             {
-                var status = Step(final, out var frame);
+                var status = Step(memory.Span, final, out var frame);
                 if (status == StepStatus.Frame)
                     yield return frame;
                 else if (status != StepStatus.Skipped)
                     break;
             }
 
-            var leftover = _carryLength - _position;
-            if (leftover > 0 && _position > 0)
-                Buffer.BlockCopy(_carry, _position, _carry, 0, leftover);
-            _carryLength = Math.Max(0, leftover);
+            var leftover = memory.Length - _position;
+            if (copyRemainder)
+            {
+                if (leftover > 0)
+                {
+                    if (leftover > options.MaxBlockBytes + options.ChunkBytes + 65536L)
+                        throw new InvalidDataException("A pending MDF4 record exceeds the safe buffer budget.");
+                    if (leftover > _carry.Length)
+                        Array.Resize(ref _carry, (int)Math.Min(
+                            Math.Max((long)_carry.Length * 2, (long)leftover), int.MaxValue / 2));
+                    memory.Span.Slice(_position, leftover).CopyTo(_carry);
+                }
+                _carryLength = Math.Max(0, leftover);
+            }
+            else
+            {
+                if (leftover > 0 && _position > 0)
+                    Buffer.BlockCopy(_carry, _position, _carry, 0, leftover);
+                _carryLength = Math.Max(0, leftover);
+            }
             _position = 0;
         }
 
         private enum StepStatus { Frame, Skipped, NeedMore }
 
-        private StepStatus Step(bool final, out CanFrame frame)
+        private StepStatus Step(ReadOnlySpan<byte> data, bool final, out CanFrame frame)
         {
             frame = default;
-            var data = _carry.AsSpan(0, _carryLength);
             var offset = _position;
             if (offset >= data.Length) return StepStatus.NeedMore;
             GroupLayout? group;

@@ -56,11 +56,18 @@ public static class AnalysisInvalidation
 
     /// <summary>The runs a change of <paramref name="section"/> requires. While a full analysis is already running
     /// (<paramref name="isBusy"/>), a light event rebuild would cancel it and work from stale conversations, so it is
-    /// widened to a full refresh, which supersedes the running analysis cleanly.</summary>
-    public static AnalysisRunPlan PlanFor(AnalysisSettingsSection section, bool isBusy)
+    /// widened to a full refresh, which supersedes the running analysis cleanly. Use the overload with
+    /// <c>isFullAnalysisRunning</c> when unrelated busy work (e.g. export or indexing) should not widen an event rebuild.</summary>
+    public static AnalysisRunPlan PlanFor(AnalysisSettingsSection section, bool isBusy) =>
+        PlanFor(section, isBusy, isFullAnalysisRunning: isBusy);
+
+    /// <summary>The runs a change of <paramref name="section"/> requires, distinguishing an active full-analysis run
+    /// (<paramref name="isFullAnalysisRunning"/>) from unrelated busy work (<paramref name="isBusy"/>).</summary>
+    public static AnalysisRunPlan PlanFor(AnalysisSettingsSection section, bool isBusy, bool isFullAnalysisRunning)
     {
         var stages = StagesFor(section);
-        var full = stages.HasFlag(AnalysisStage.Conversations) || (isBusy && stages.HasFlag(AnalysisStage.Events));
+        var full = stages.HasFlag(AnalysisStage.Conversations) ||
+                   (isFullAnalysisRunning && stages.HasFlag(AnalysisStage.Events));
         return new AnalysisRunPlan(
             FullRefresh: full,
             RebuildEvents: !full && stages.HasFlag(AnalysisStage.Events),

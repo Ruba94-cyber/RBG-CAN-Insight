@@ -110,7 +110,7 @@ public sealed partial class MainViewModel
         if (traces.Length > 1)
         {
             if (TraceMergeModeDialog.Ask(System.Windows.Application.Current?.MainWindow, traces.Length) is { } mode)
-                await LoadTraceSessionAsync(traces, mode);
+                await LoadTraceSessionWithRememberedDbcAsync(traces, mode);
         }
         else if (traces.Length == 1)
         {

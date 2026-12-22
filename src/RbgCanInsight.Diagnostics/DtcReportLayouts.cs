@@ -222,7 +222,11 @@ public sealed record DtcReportEntry(
     byte? Severity = null,
     byte? FunctionalUnit = null,
     byte? Counter = null,
-    byte? RecordNumber = null);
+    byte? RecordNumber = null)
+{
+    /// <summary>ISO 14229-1 fault detection counter interpreted as a signed value (-128..+127).</summary>
+    public sbyte? SignedCounter => Counter is byte b ? unchecked((sbyte)b) : null;
+}
 
 /// <summary>Structured result of <see cref="DtcReportParser.Parse"/>.</summary>
 public sealed record DtcReport(

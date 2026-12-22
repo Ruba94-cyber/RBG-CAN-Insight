@@ -85,7 +85,8 @@ public sealed class TraceSidecarIndex
         var tmp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            File.WriteAllText(tmp, JsonSerializer.Serialize(this, JsonOptions));
+            using (var stream = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None, bufferSize: 64 * 1024))
+                JsonSerializer.Serialize(stream, this, JsonOptions);
             File.Move(tmp, path, overwrite: true);
         }
         finally { try { if (File.Exists(tmp)) File.Delete(tmp); } catch (IOException) { } }
@@ -173,7 +174,6 @@ public sealed class TraceSidecarIndex
         private readonly List<TraceIndexSpan> _errors = [];
         private readonly List<TraceIndexSpan> _gaps = [];
         private long _count, _first, _last, _previous;
-        private long _min = long.MaxValue, _max = long.MinValue;
         private bool _inOrder = true, _truncated;
         private long _errorStart = -1, _errorEnd, _errorFrames;
         private readonly int _interval;
@@ -195,7 +195,7 @@ public sealed class TraceSidecarIndex
             else
             {
                 if (ts < _previous) _inOrder = false;
-                else if (ts - _previous >= GapThresholdNanoseconds) AddSpan(_gaps, new TraceIndexSpan(_previous, ts, 1));
+                else if (unchecked((ulong)(ts - _previous)) >= (ulong)GapThresholdNanoseconds) AddSpan(_gaps, new TraceIndexSpan(_previous, ts, 1));
             }
             long? byteOffset = null;
             if (_pendingSeek is { } pending && pending.FrameIndex == _count && _count > 0 &&
@@ -208,13 +208,12 @@ public sealed class TraceSidecarIndex
             if (_count % _interval == 0 || byteOffset is not null) _checkpoints.Add(new TraceTimeCheckpoint(_count, ts, byteOffset));
             _previous = ts;
             _last = ts;
-            _min = Math.Min(_min, ts);
-            _max = Math.Max(_max, ts);
             var key = (f.Channel, f.Identifier, f.IsExtended);
             _ids[key] = _ids.GetValueOrDefault(key) + 1;
             if (f.IsError)
             {
-                if (_errorStart >= 0 && ts - _errorEnd <= GapThresholdNanoseconds) { _errorEnd = ts; _errorFrames++; }
+                if (_errorStart >= 0 && ts >= _errorEnd && unchecked((ulong)(ts - _errorEnd)) <= (ulong)GapThresholdNanoseconds)
+                { _errorEnd = ts; _errorFrames++; }
                 else
                 {
                     FlushError();

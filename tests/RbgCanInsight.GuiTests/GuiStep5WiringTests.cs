@@ -38,7 +38,7 @@ public sealed class GuiStep5WiringTests
         using var ui = new GuiSession();
         var path = Path.Combine(ui.Root, "synthetic-window.asc");
         var lines = new List<string> { "date Mon Jan 1 00:00:00 am 2024", "base hex  timestamps absolute", "no internal events logged" };
-        for (var i = 0; i < 20; i++) lines.Add($"   {i + 0.5:F6} 1  123  Rx   d 2 01 {i:X2}");
+        for (var i = 0; i < 20; i++) lines.Add(FormattableString.Invariant($"   {i + 0.5:F6} 1  123  Rx   d 2 01 {i:X2}"));
         File.WriteAllLines(path, lines);
         ui.Navigate("nav.trace");
         ui.Click("trace.openWindow");

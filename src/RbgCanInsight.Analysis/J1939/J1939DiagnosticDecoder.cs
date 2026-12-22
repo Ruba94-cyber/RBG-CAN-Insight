@@ -122,9 +122,9 @@ public static class J1939DiagnosticDecoder
         "Received network data in error",
         "Data drifted high",
         "Data drifted low",
-        "Reserved (21)", "Reserved (22)", "Reserved (23)", "Reserved (24)",
-        "Reserved (25)", "Reserved (26)", "Reserved (27)", "Reserved (28)",
-        "Reserved (29)", "Condition exists"
+        "Reserved (22)", "Reserved (23)", "Reserved (24)", "Reserved (25)",
+        "Reserved (26)", "Reserved (27)", "Reserved (28)", "Reserved (29)",
+        "Reserved (30)", "Condition exists"
     ];
 
     public static bool TryDecodeDm1(ReadOnlySpan<byte> payload, out J1939DiagnosticMessage? message) =>

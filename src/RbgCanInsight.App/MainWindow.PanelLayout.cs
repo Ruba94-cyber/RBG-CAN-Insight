@@ -34,6 +34,7 @@ public partial class MainWindow
         public double DefaultSize { get; init; }
         public RowDefinition HeaderRow { get; } = new() { Height = GridLength.Auto };
         public Border Header { get; set; } = null!;
+        public StackPanel HeaderButtons { get; set; } = null!;
         public Button UpButton { get; set; } = null!;
         public Button DownButton { get; set; } = null!;
         public int[] ElementOffsets { get; set; } = [];
@@ -176,10 +177,30 @@ public partial class MainWindow
         {
             Text = "\u22EE\u22EE", FontSize = 11, Margin = new Thickness(2, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center,
             Cursor = Cursors.SizeAll, Foreground = (Brush)FindResource("TextSecondaryBrush"),
-            ToolTip = "Drag to reorder this panel (or use Move up / Move down)"
+            Focusable = true,
+            ToolTip = "Drag to reorder this panel (Alt+Up / Alt+Down with keyboard, or use Move up / Move down)"
         };
         AutomationProperties.SetAutomationId(handle, $"layout.handle.{view.Id}.{panel.Id}");
         AutomationProperties.SetName(handle, $"Drag handle {panel.Title}");
+        AutomationProperties.SetHelpText(handle, "Press Alt+Up or Alt+Down to reorder this panel.");
+        handle.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.System && Keyboard.Modifiers == ModifierKeys.Alt)
+            {
+                if (e.SystemKey == Key.Up)
+                {
+                    MovePanel(view, panel, -1);
+                    handle.Focus();
+                    e.Handled = true;
+                }
+                else if (e.SystemKey == Key.Down)
+                {
+                    MovePanel(view, panel, 1);
+                    handle.Focus();
+                    e.Handled = true;
+                }
+            }
+        };
         Point? dragStart = null;
         handle.MouseLeftButtonDown += (_, e) => dragStart = e.GetPosition(null);
         handle.MouseLeftButtonUp += (_, _) => dragStart = null;
@@ -204,6 +225,7 @@ public partial class MainWindow
         var right = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
         right.Children.Add(panel.UpButton);
         right.Children.Add(panel.DownButton);
+        panel.HeaderButtons = right;
         var dock = new DockPanel { LastChildFill = true };
         DockPanel.SetDock(right, Dock.Right);
         dock.Children.Add(right);
@@ -285,10 +307,12 @@ public partial class MainWindow
     private void ResetPanelLayout(PanelViewSpec view)
     {
         _panelLayouts.Reset(view.Id);
-        AppSettingsStore.SavePanelLayouts(_panelLayouts);
         ApplyPanelLayout(view, applySizes: true, forceDefaultSizes: true);
-        // The density strip height has its own persisted key; reset must make the default durable too.
-        if (view.Id == "trace") AppSettingsStore.SaveTraceOverviewHeight(_traceOverviewPreferredHeight);
+        // The density strip height and panel layout share app-settings.json: write both atomically once.
+        if (view.Id == "trace")
+            AppSettingsStore.SaveTraceOverviewAndPanelLayouts(_traceOverviewPreferredHeight, _panelLayouts);
+        else
+            AppSettingsStore.SavePanelLayouts(_panelLayouts);
         _viewModel.StatusText = "Layout reset to defaults.";
     }
 
@@ -301,12 +325,25 @@ public partial class MainWindow
 
     private static double HeaderAllowance(PanelSpec panel) => panel.Wrapper is null ? 0 : PanelHeaderAllowance;
 
+    private bool IsTraceOverviewCompact =>
+        TraceRootGrid is not null && TraceRootGrid.ActualHeight > 0 && TraceRootGrid.ActualHeight < 640;
+
     private void OnPanelSplitterDragCompleted(PanelViewSpec view, PanelSpec panel)
     {
         if (panel.ResizeRow is null || panel.ResizeRow.ActualHeight <= 0) return;
-        var layout = _panelLayouts.Get(view.Id, view.DefaultOrder).WithSize(panel.Id, panel.ResizeRow.ActualHeight);
+        var contentHeight = Math.Max(0, panel.ResizeRow.ActualHeight - HeaderAllowance(panel));
+        var layout = _panelLayouts.Get(view.Id, view.DefaultOrder).WithSize(panel.Id, contentHeight);
         _panelLayouts.Set(view.Id, layout);
-        AppSettingsStore.SavePanelLayouts(_panelLayouts);
+        if (view.Id == "trace" && panel.Id == "overview")
+        {
+            if (!IsTraceOverviewCompact)
+                _traceOverviewPreferredHeight = contentHeight;
+            AppSettingsStore.SaveTraceOverviewAndPanelLayouts(_traceOverviewPreferredHeight, _panelLayouts);
+        }
+        else
+        {
+            AppSettingsStore.SavePanelLayouts(_panelLayouts);
+        }
     }
 
     /// <summary>Rebuilds the view's row list in the saved order. The same RowDefinition and element instances are
@@ -358,18 +395,22 @@ public partial class MainWindow
                 Grid.SetRow(panel.Splitter, rows.IndexOf(panel.SplitterRow));
         }
 
+        var compactTrace = view.Id == "trace" && IsTraceOverviewCompact;
         foreach (var panel in ordered)
         {
             if (panel.ResizeRow is null) continue;
+            var allowance = HeaderAllowance(panel);
             if (forceDefaultSizes && panel.DefaultSize > 0)
             {
-                panel.ResizeRow.Height = new GridLength(panel.DefaultSize + HeaderAllowance(panel));
+                panel.ResizeRow.Height = new GridLength(panel.DefaultSize + allowance);
                 if (view.Id == "trace") _traceOverviewPreferredHeight = panel.DefaultSize;
             }
-            else if (applySizes && layout.Sizes.TryGetValue(panel.Id, out var size))
+            else if (applySizes && layout.Sizes.TryGetValue(panel.Id, out var contentSize))
             {
-                panel.ResizeRow.Height = new GridLength(Math.Clamp(size, panel.ResizeRow.MinHeight, panel.ResizeRow.MaxHeight));
-                if (view.Id == "trace") _traceOverviewPreferredHeight = panel.ResizeRow.Height.Value - HeaderAllowance(panel);
+                var targetRowHeight = Math.Clamp(contentSize + allowance, panel.ResizeRow.MinHeight, panel.ResizeRow.MaxHeight);
+                panel.ResizeRow.Height = new GridLength(targetRowHeight);
+                if (view.Id == "trace" && !compactTrace)
+                    _traceOverviewPreferredHeight = Math.Max(0, targetRowHeight - allowance);
             }
         }
 
@@ -384,7 +425,7 @@ public partial class MainWindow
         {
             (reset.Parent as Panel)?.Children.Remove(reset);
             var host = ordered.First(p => !p.CanHide);
-            ((StackPanel)((DockPanel)host.Header.Child).Children[0]).Children.Insert(0, reset);
+            host.HeaderButtons.Children.Insert(0, reset);
         }
     }
 }

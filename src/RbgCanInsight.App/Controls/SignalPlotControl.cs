@@ -50,6 +50,17 @@ public sealed class SignalPlotControl : FrameworkElement
             new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender,
                 OnIgnorePlottedFilterChanged));
 
+    /// <summary>
+    /// When true, mouse wheel zoom requires holding Ctrl so an embedded plot inside a scrollable
+    /// container (such as a DataGrid RowDetailsTemplate) lets normal wheel scrolling pass through.
+    /// </summary>
+    public static readonly DependencyProperty MouseWheelZoomRequiresCtrlProperty =
+        DependencyProperty.Register(
+            nameof(MouseWheelZoomRequiresCtrl),
+            typeof(bool),
+            typeof(SignalPlotControl),
+            new PropertyMetadata(false));
+
     public static readonly DependencyProperty CursorTimestampNanosecondsProperty =
         DependencyProperty.Register(
             nameof(CursorTimestampNanoseconds),
@@ -174,18 +185,20 @@ public sealed class SignalPlotControl : FrameworkElement
 
     private readonly HashSet<PlotSeriesViewModel> _observedSeries = [];
     private INotifyCollectionChanged? _observedCollection;
-    // The canvas is light in every theme (see Palette.*.xaml), so cursor/marker inks are fixed
-    // dark tones rather than theme accents that were tuned for the dark app chrome.
-    private Brush _backgroundBrush = Frozen(0xF2, 0xF4, 0xF6);
-    private Brush _labelBackgroundBrush = Frozen(0xFF, 0xFF, 0xFF);
-    private Brush _mutedTextBrush = Frozen(0x1F, 0x27, 0x33);
-    private Pen _gridPen = FrozenPen(Frozen(0xD8, 0xDE, 0xE6), 1);
+    // Theme-aware canvas brushes and overlay pens (re-resolved from Palette.*.xaml via ResolveThemeBrushes).
+    private Brush _backgroundBrush = Frozen(0x0B, 0x11, 0x17);
+    private Brush _labelBackgroundBrush = Frozen(0x1B, 0x24, 0x2F);
+    private Brush _mutedTextBrush = Frozen(0xD5, 0xDD, 0xE8);
+    private Pen _gridPen = FrozenPen(Frozen(0x2B, 0x37, 0x46), 1);
     private Brush[] _seriesBrushes = DefaultSeriesBrushes;
     private Pen[] _seriesPens = DefaultSeriesBrushes.Select(brush => FrozenPen(brush, 1.5)).ToArray();
-    private readonly Pen _traceCursorPen = FrozenPen(Frozen(0x1E, 0x6F, 0xD0), 1.5);
-    private readonly Pen _measure1Pen = DashedPen(Frozen(0xB4, 0x79, 0x0E));
-    private readonly Pen _measure2Pen = DashedPen(Frozen(0x0E, 0x8A, 0x70));
-    private readonly Pen _markerPen = DashedPen(Frozen(0x8E, 0x24, 0xAA));
+    private Pen _traceCursorPen = FrozenPen(Frozen(0x58, 0xA6, 0xFF), 1.5);
+    private Pen _measure1Pen = DashedPen(Frozen(0xF5, 0xB9, 0x42));
+    private Pen _measure2Pen = DashedPen(Frozen(0x3B, 0xD6, 0xA7));
+    private Pen _markerPen = DashedPen(Frozen(0xC9, 0x8B, 0xFF));
+    private Pen _playheadPen = FrozenPen(Frozen(0xFF, 0x7A, 0x2F), 1.75);
+    private Brush _playheadFillBrush = Frozen(0xFF, 0x7A, 0x2F);
+    private Brush _playheadTextBrush = Frozen(0x0B, 0x11, 0x17);
 
     // Measurement cursors live in trace time so they stay glued to the data while zooming.
     private long _measure1Ns = -1;
@@ -226,7 +239,7 @@ public sealed class SignalPlotControl : FrameworkElement
     private string? _hoverTooltipText;
     private object? _priorToolTip;
     private object? _hoverFallbackToolTip;
-    private readonly Pen _hoverPen = DashedPen(Frozen(0x65, 0x71, 0x7E));
+    private Pen _hoverPen = DashedPen(Frozen(0x8B, 0x98, 0xA8));
 
     private void SetHoverFallbackToolTip(string? text)
     {
@@ -387,6 +400,7 @@ public sealed class SignalPlotControl : FrameworkElement
     {
         ClipToBounds = true;
         Focusable = true;
+        ResolveThemeBrushes();
         Loaded += (_, _) =>
         {
             ResolveThemeBrushes();
@@ -489,6 +503,13 @@ public sealed class SignalPlotControl : FrameworkElement
         set => SetValue(IgnorePlottedFilterProperty, value);
     }
 
+    /// <summary>When true, wheel zoom only fires when Ctrl is held; plain wheel passes through to parent scrollers.</summary>
+    public bool MouseWheelZoomRequiresCtrl
+    {
+        get => (bool)GetValue(MouseWheelZoomRequiresCtrlProperty);
+        set => SetValue(MouseWheelZoomRequiresCtrlProperty, value);
+    }
+
     /// <summary>Trace-sync cursor timestamp; -1 hides the cursor.</summary>
     public long CursorTimestampNanoseconds
     {
@@ -564,10 +585,54 @@ public sealed class SignalPlotControl : FrameworkElement
 
     private void ResolveThemeBrushes()
     {
-        _backgroundBrush = Resolve("CanvasBackgroundBrush", _backgroundBrush);
-        _labelBackgroundBrush = Resolve("CanvasLabelBrush", _labelBackgroundBrush);
-        _mutedTextBrush = Resolve("CanvasTextBrush", _mutedTextBrush);
-        _gridPen = FrozenPen(Resolve("CanvasGridLineBrush", _gridPen.Brush), 1);
+        var themeIndex = ThemeManager.CurrentThemeIndex;
+        var (fallbackBg, fallbackLabel, fallbackText, fallbackGrid) = themeIndex switch
+        {
+            1 => (Frozen(0xFF, 0xFF, 0xFF), Frozen(0xF0, 0xF2, 0xF5), Frozen(0x1F, 0x27, 0x33), Frozen(0xE4, 0xE8, 0xEE)),
+            2 => (Frozen(0x00, 0x00, 0x00), Frozen(0x16, 0x16, 0x16), Frozen(0xFF, 0xFF, 0xFF), Frozen(0x5C, 0x5C, 0x5C)),
+            _ => (Frozen(0x0B, 0x11, 0x17), Frozen(0x1B, 0x24, 0x2F), Frozen(0xD5, 0xDD, 0xE8), Frozen(0x2B, 0x37, 0x46))
+        };
+
+        _backgroundBrush = Resolve("CanvasBackgroundBrush", fallbackBg);
+        _labelBackgroundBrush = Resolve("CanvasLabelBrush", fallbackLabel);
+        _mutedTextBrush = Resolve("CanvasTextBrush", fallbackText);
+        _gridPen = FrozenPen(Resolve("CanvasGridLineBrush", fallbackGrid), 1);
+
+        var isDark = IsDarkBrush(_backgroundBrush, themeIndex != 1);
+        if (themeIndex == 2)
+        {
+            _traceCursorPen = FrozenPen(Frozen(0x4F, 0xC3, 0xFF), 1.75);
+            _measure1Pen = DashedPen(Frozen(0xFF, 0xD5, 0x4F));
+            _measure2Pen = DashedPen(Frozen(0x4D, 0xF0, 0xC0));
+            _markerPen = DashedPen(Frozen(0xE0, 0x9F, 0xFF));
+            _hoverPen = DashedPen(Frozen(0xFF, 0xFF, 0xFF));
+            _playheadFillBrush = Frozen(0xFF, 0xD5, 0x4F);
+            _playheadTextBrush = Frozen(0x00, 0x00, 0x00);
+            _playheadPen = FrozenPen(_playheadFillBrush, 2);
+        }
+        else if (isDark)
+        {
+            _traceCursorPen = FrozenPen(Frozen(0x58, 0xA6, 0xFF), 1.5);
+            _measure1Pen = DashedPen(Frozen(0xF5, 0xB9, 0x42));
+            _measure2Pen = DashedPen(Frozen(0x3B, 0xD6, 0xA7));
+            _markerPen = DashedPen(Frozen(0xC9, 0x8B, 0xFF));
+            _hoverPen = DashedPen(Frozen(0x98, 0xA6, 0xB8));
+            _playheadFillBrush = Resolve("AccentBrush", Frozen(0xFF, 0x7A, 0x2F));
+            _playheadTextBrush = IsDarkBrush(_playheadFillBrush, true) ? Frozen(0xFF, 0xFF, 0xFF) : Frozen(0x0B, 0x11, 0x17);
+            _playheadPen = FrozenPen(_playheadFillBrush, 1.75);
+        }
+        else
+        {
+            _traceCursorPen = FrozenPen(Frozen(0x1E, 0x6F, 0xD0), 1.5);
+            _measure1Pen = DashedPen(Frozen(0xB4, 0x79, 0x0E));
+            _measure2Pen = DashedPen(Frozen(0x0E, 0x8A, 0x70));
+            _markerPen = DashedPen(Frozen(0x8E, 0x24, 0xAA));
+            _hoverPen = DashedPen(Frozen(0x65, 0x71, 0x7E));
+            _playheadFillBrush = Frozen(0xC2, 0x41, 0x0C);
+            _playheadTextBrush = Frozen(0xFF, 0xFF, 0xFF);
+            _playheadPen = FrozenPen(_playheadFillBrush, 1.75);
+        }
+
         var series = new Brush[8];
         var missing = false;
         for (var index = 0; index < series.Length; index++)
@@ -582,11 +647,20 @@ public sealed class SignalPlotControl : FrameworkElement
         InvalidateVisual();
     }
 
+    private static bool IsDarkBrush(Brush brush, bool fallback) =>
+        brush is SolidColorBrush solid
+            ? (0.299 * solid.Color.R + 0.587 * solid.Color.G + 0.114 * solid.Color.B) < 128
+            : fallback;
+
     private Brush Resolve(string key, Brush fallback) => TryFindResource(key) as Brush ?? fallback;
 
     protected override void OnRender(DrawingContext dc)
     {
         base.OnRender(dc);
+        if (!IsVisible || ActualWidth <= 1 || ActualHeight <= 1)
+        {
+            return;
+        }
         dc.DrawRectangle(_backgroundBrush, null, new Rect(RenderSize));
         if (ActualWidth < 20 || ActualHeight < 20)
         {
@@ -700,6 +774,7 @@ public sealed class SignalPlotControl : FrameworkElement
             DrawAxisLabels(dc, minTime, maxTime, 0, 1, string.Empty,
                 ActualHeight - TimeAxisLabelHeight, showValueTicks: false);
             DrawMarkers(dc, minTime, maxTime, timeRange);
+            DrawPlayhead(dc, minTime, timeRange);
             DrawTraceCursor(dc, minTime, timeRange);
             DrawMeasurementCursors(dc, rows
                 .Select(row => (Row: row, Points: Array.Empty<SignalSample>()))
@@ -822,6 +897,7 @@ public sealed class SignalPlotControl : FrameworkElement
         else
             _legendHitBoxes.Clear();
         DrawMarkers(dc, minTime, maxTime, timeRange);
+        DrawPlayhead(dc, minTime, timeRange);
         DrawTraceCursor(dc, minTime, timeRange);
         DrawMeasurementCursors(dc, series, minTime, timeRange);
         DrawHoverEvidence(dc, minTime, timeRange);
@@ -1117,6 +1193,44 @@ public sealed class SignalPlotControl : FrameworkElement
             dc.DrawLine(_markerPen, new Point(x, 0), new Point(x, ActualHeight));
             dc.DrawText(SmallText("⚑", _markerPen.Brush), new Point(x + 2, 0));
         }
+    }
+
+    internal static bool ShouldShowPlayhead(
+        long playheadNs,
+        long minTimeNs,
+        long maxTimeNs,
+        double timeWindowSeconds,
+        bool isManuallyZoomed,
+        bool cumulativeReveal)
+    {
+        if (cumulativeReveal || playheadNs < minTimeNs || playheadNs > maxTimeNs)
+            return false;
+        // In fit-all mode (TimeWindowSeconds <= 0) or while manually zoomed, the window does not slide
+        // with playback, so draw a dedicated playhead. In sliding-window mode only draw when playhead
+        // lies strictly inside the window rather than pinned to the right border.
+        return timeWindowSeconds <= 0 || isManuallyZoomed || playheadNs < maxTimeNs;
+    }
+
+    private void DrawPlayhead(DrawingContext dc, long minTime, long timeRange)
+    {
+        var playhead = WindowEndTimestampNanoseconds;
+        var isManuallyZoomed = _viewStartNs >= 0 && _viewEndNs > _viewStartNs;
+        if (!ShouldShowPlayhead(playhead, _lastMinTime, _lastMaxTime, TimeWindowSeconds, isManuallyZoomed, CumulativeReveal))
+            return;
+
+        var x = TimestampToX(playhead, minTime, timeRange);
+        var plotBottom = Math.Max(0, ActualHeight - TimeAxisLabelHeight);
+        dc.DrawLine(_playheadPen, new Point(x, 0), new Point(x, plotBottom));
+
+        var label = SmallText($"▶ {playhead / 1_000_000_000d:F3} s", _playheadTextBrush);
+        const double padX = 5d;
+        const double padY = 2d;
+        var pillWidth = label.Width + padX * 2;
+        var pillHeight = label.Height + padY * 2;
+        var pillX = Math.Clamp(x - pillWidth / 2, 4, Math.Max(4, ActualWidth - pillWidth - 4));
+        var pillY = Math.Max(2, plotBottom - pillHeight - 3);
+        dc.DrawRoundedRectangle(_playheadFillBrush, null, new Rect(pillX, pillY, pillWidth, pillHeight), 3, 3);
+        dc.DrawText(label, new Point(pillX + padX, pillY + padY));
     }
 
     private void DrawTraceCursor(DrawingContext dc, long minTime, long timeRange)
@@ -1508,6 +1622,10 @@ public sealed class SignalPlotControl : FrameworkElement
     protected override void OnMouseWheel(MouseWheelEventArgs e)
     {
         base.OnMouseWheel(e);
+        if (MouseWheelZoomRequiresCtrl && !Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
+        {
+            return;
+        }
         if (!_hasDataExtent)
         {
             return;

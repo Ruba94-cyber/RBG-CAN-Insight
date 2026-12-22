@@ -155,7 +155,9 @@ public static class DiagnosticTimingAnalyzer
     public static DiagnosticTimingReport Analyze(
         IReadOnlyList<DiagnosticTransaction> transactions,
         IReadOnlyList<CanFrame>? frames = null,
-        DiagnosticTimingOptions? options = null)
+        DiagnosticTimingOptions? options = null,
+        IReadOnlyDictionary<(int Channel, uint Identifier, bool Extended), int>? prefixByKey = null,
+        Func<int, int>? sourceAt = null)
     {
         options ??= new DiagnosticTimingOptions();
         var findings = new List<DiagnosticTimingFinding>();
@@ -172,7 +174,7 @@ public static class DiagnosticTimingAnalyzer
             notes.Add("ISO-TP timing (N_Bs, N_Cr, STmin) needs the CAN frames and was skipped.");
         else
         {
-            AnalyzeIsoTp(transactions, frames, options, findings);
+            AnalyzeIsoTp(transactions, frames, options, findings, prefixByKey, sourceAt);
             evaluated.AddRange([NBsExceeded, NCrExceeded, StMinViolated, FlowControlOverflow]);
         }
 
@@ -357,13 +359,15 @@ public static class DiagnosticTimingAnalyzer
         IReadOnlyList<DiagnosticTransaction> transactions,
         IReadOnlyList<CanFrame> frames,
         DiagnosticTimingOptions options,
-        List<DiagnosticTimingFinding> findings)
+        List<DiagnosticTimingFinding> findings,
+        IReadOnlyDictionary<(int Channel, uint Identifier, bool Extended), int>? prefixByKey,
+        Func<int, int>? sourceAt)
     {
         var seen = new HashSet<int>();
         void Check(IsoTpMessage message, uint partner, DiagnosticTransaction transaction)
         {
             if (message.FrameIndices.Count == 0 || !seen.Add(message.FrameIndices[0])) return;
-            CheckMessage(message, partner, transaction, frames, options, findings);
+            CheckMessage(message, partner, transaction, frames, options, findings, prefixByKey, sourceAt);
         }
 
         foreach (var t in transactions)
@@ -374,15 +378,27 @@ public static class DiagnosticTimingAnalyzer
         }
     }
 
+    private static int PrefixOf(
+        CanFrame frame,
+        IReadOnlyDictionary<(int Channel, uint Identifier, bool Extended), int>? prefixByKey) =>
+        prefixByKey is not null &&
+        prefixByKey.TryGetValue((frame.Channel, frame.Identifier, frame.IsExtended), out var p) && p == 1
+            ? 1
+            : 0;
+
     private static void CheckMessage(
         IsoTpMessage message, uint partnerIdentifier, DiagnosticTransaction transaction,
-        IReadOnlyList<CanFrame> frames, DiagnosticTimingOptions options, List<DiagnosticTimingFinding> findings)
+        IReadOnlyList<CanFrame> frames, DiagnosticTimingOptions options, List<DiagnosticTimingFinding> findings,
+        IReadOnlyDictionary<(int Channel, uint Identifier, bool Extended), int>? prefixByKey,
+        Func<int, int>? sourceAt)
     {
         if (message.FrameIndices.Count < 1) return;
         var firstIndex = message.FrameIndices[0];
         if (firstIndex < 0 || firstIndex >= frames.Count) return;
         var firstFrame = frames[firstIndex];
-        if (firstFrame.DataLength == 0 || firstFrame.GetByte(0) >> 4 != 0x1) return;
+        var firstPrefix = PrefixOf(firstFrame, prefixByKey);
+        if (firstFrame.DataLength <= firstPrefix || firstFrame.GetByte(firstPrefix) >> 4 != 0x1) return;
+        var firstSource = sourceAt?.Invoke(firstIndex) ?? 0;
 
         var messageFrames = new HashSet<int>(message.FrameIndices);
         var lastIndex = Math.Min(frames.Count - 1, message.FrameIndices[^1]);
@@ -409,12 +425,17 @@ public static class DiagnosticTimingAnalyzer
         for (var index = firstIndex + 1; index <= scanEnd; index++)
         {
             var frame = frames[index];
-            if (frame.Channel != message.Channel || frame.IsError || frame.Flags.HasFlag(CanFrameFlags.Remote) || frame.DataLength == 0)
+            if (frame.Channel != message.Channel || frame.IsError || frame.Flags.HasFlag(CanFrameFlags.Remote))
+                continue;
+            if (sourceAt is not null && sourceAt(index) != firstSource)
+                continue;
+            var prefix = PrefixOf(frame, prefixByKey);
+            if (frame.DataLength <= prefix)
                 continue;
             if (DiagnosticTimestampMath.TryElapsed(frame.TimestampNanoseconds,
                     firstFrame.TimestampNanoseconds, out var fromFirstNanoseconds) &&
                 fromFirstNanoseconds > 120_000_000_000UL) continue;
-            var pci = frame.GetByte(0) >> 4;
+            var pci = frame.GetByte(prefix) >> 4;
             if (messageFrames.Contains(index) && pci == 0x2)
             {
                 if (waiting && !fcSeen)
@@ -458,10 +479,10 @@ public static class DiagnosticTimingAnalyzer
                 continue;
             }
 
-            if (pci == 0x3 && frame.DataLength >= 3 && frame.Identifier == partnerIdentifier &&
+            if (pci == 0x3 && frame.DataLength >= prefix + 3 && frame.Identifier == partnerIdentifier &&
                 frame.IsExtended == message.IsExtended && !messageFrames.Contains(index))
             {
-                var status = frame.GetByte(0) & 0x0F;
+                var status = frame.GetByte(prefix) & 0x0F;
                 if (status > 2) continue;
                 if (waiting)
                 {
@@ -491,8 +512,8 @@ public static class DiagnosticTimingAnalyzer
                     continue;
                 }
                 waiting = false;
-                blockSize = frame.GetByte(1);
-                stMin = DecodeStMinMilliseconds(frame.GetByte(2));
+                blockSize = frame.GetByte(prefix + 1);
+                stMin = DecodeStMinMilliseconds(frame.GetByte(prefix + 2));
                 blockCount = 0;
             }
         }

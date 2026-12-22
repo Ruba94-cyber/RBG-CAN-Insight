@@ -186,13 +186,16 @@ public static class UdsConformanceChecker
             pendingWindows.Add((t, firstPending.StartTimestampNanoseconds, t.EndTimestampNanoseconds));
         }
         if (pendingWindows.Count == 0) return;
-        // Per ECU, so a long flash trace is not scanned windows x transactions.
-        var windowsByEcu = pendingWindows.ToLookup(w => w.T.Endpoint.Ecu, StringComparer.Ordinal);
+        // Per channel, request addressing and ECU, so a long flash trace is not scanned windows x transactions
+        // and overlapping requests on different channels do not bleed into one another.
+        var windowsByKey = pendingWindows.ToLookup(w => (
+            w.T.Request!.Channel, w.T.Request.Identifier, w.T.Request.IsExtended, w.T.Endpoint.Ecu));
         foreach (var other in transactions)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (other.Request is not { Payload.Length: > 0 } req || req.Payload[0] == 0x3E) continue;
-            foreach (var (t, from, to) in windowsByEcu[other.Endpoint.Ecu])
+            var key = (req.Channel, req.Identifier, req.IsExtended, other.Endpoint.Ecu);
+            foreach (var (t, from, to) in windowsByKey[key])
             {
                 if (ReferenceEquals(t, other)) continue;
                 if (req.StartTimestampNanoseconds <= from || req.StartTimestampNanoseconds >= to) continue;

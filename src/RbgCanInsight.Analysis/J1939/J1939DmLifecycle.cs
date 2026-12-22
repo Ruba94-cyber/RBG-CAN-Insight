@@ -87,7 +87,7 @@ public static class J1939DmLifecycle
     private const int MaxEvidenceFrames = 16;
 
     private sealed record Message(
-        long Time, int FirstFrame, int Channel, byte Sa, uint Pgn, byte[] Payload, IReadOnlyList<int> Frames);
+        long Time, int FirstFrame, int Source, int Channel, byte Sa, uint Pgn, byte[] Payload, IReadOnlyList<int> Frames);
 
     private sealed class SourceState
     {
@@ -103,7 +103,99 @@ public static class J1939DmLifecycle
     }
 
     private sealed record PendingRequest(
-        long Time, int Frame, int Channel, byte Requester, byte Target, uint Pgn, bool Answered);
+        long Time, int Frame, int Source, int Channel, byte Requester, byte Target, uint Pgn, bool Answered);
+
+    private sealed record ClearIndex(
+        Dictionary<(int Source, int Channel, byte Target), List<long>> UnrejectedClears,
+        Dictionary<(int Source, int Channel), List<(long Time, string Label)>> PartiallyRejectedGlobalClears,
+        Dictionary<(int Source, int Channel, byte Sa, string Label), List<long>> RejectionsByTarget,
+        Dictionary<(int Source, int Channel, byte Sa), List<long>> AcksByTarget)
+    {
+        private readonly Dictionary<(int Source, int Channel, byte Target), int> _cursors = [];
+        private readonly Dictionary<(int Source, int Channel, byte Target), long> _lastUnrejectedClearNs = [];
+        private readonly HashSet<(int Source, int Channel, byte Target)> _hasUnrejectedClear = [];
+
+        public void AdvanceTo(int source, int channel, byte target, long time)
+        {
+            var key = (source, channel, target);
+            if (!UnrejectedClears.TryGetValue(key, out var list)) return;
+            var cursor = _cursors.GetValueOrDefault(key);
+            while (cursor < list.Count && list[cursor] <= time)
+            {
+                _lastUnrejectedClearNs[key] = list[cursor];
+                _hasUnrejectedClear.Add(key);
+                cursor++;
+            }
+            _cursors[key] = cursor;
+        }
+
+        public bool ClearedSince(int source, int channel, byte sa, long since, long until)
+        {
+            AdvanceTo(source, channel, sa, until);
+            var directedKey = (source, channel, sa);
+            if (_hasUnrejectedClear.Contains(directedKey) && _lastUnrejectedClearNs[directedKey] > since)
+                return true;
+
+            AdvanceTo(source, channel, 0xFF, until);
+            var globalKey = (source, channel, (byte)0xFF);
+            if (_hasUnrejectedClear.Contains(globalKey) && _lastUnrejectedClearNs[globalKey] > since)
+                return true;
+
+            if (PartiallyRejectedGlobalClears.TryGetValue((source, channel), out var partial))
+            {
+                var idx = UpperBound(partial, until) - 1;
+                while (idx >= 0 && partial[idx].Time > since)
+                {
+                    if (!IsRejected(RejectionsByTarget, source, channel, sa, partial[idx].Label, partial[idx].Time))
+                        return true;
+                    idx--;
+                }
+            }
+            return false;
+        }
+
+        public bool HasRecentClearAck(int source, int channel, byte sa, long until)
+        {
+            if (!AcksByTarget.TryGetValue((source, channel, sa), out var list) || list.Count == 0) return false;
+            var idx = list.BinarySearch(until);
+            if (idx < 0) idx = ~idx - 1;
+            return idx >= 0 && TryElapsed(until, list[idx], out var delta) && delta <= 5_000_000_000UL;
+        }
+
+        private static int UpperBound(List<(long Time, string Label)> list, long value)
+        {
+            int lo = 0, hi = list.Count;
+            while (lo < hi)
+            {
+                var mid = lo + ((hi - lo) >> 1);
+                if (list[mid].Time <= value) lo = mid + 1;
+                else hi = mid;
+            }
+            return lo;
+        }
+    }
+
+    private static bool TryElapsed(long later, long earlier, out ulong nanoseconds)
+    {
+        if (later < earlier)
+        {
+            nanoseconds = 0;
+            return false;
+        }
+        nanoseconds = unchecked((ulong)later - (ulong)earlier);
+        return true;
+    }
+
+    private static bool IsRejected(
+        Dictionary<(int Source, int Channel, byte Sa, string Label), List<long>> rejections,
+        int source, int channel, byte sa, string label, long requestTime)
+    {
+        if (!rejections.TryGetValue((source, channel, sa, label), out var times) || times.Count == 0)
+            return false;
+        var idx = times.BinarySearch(requestTime);
+        if (idx < 0) idx = ~idx;
+        return idx < times.Count && TryElapsed(times[idx], requestTime, out var wait) && wait <= (ulong)AckWindowNanoseconds;
+    }
 
     public static J1939DmLifecycleResult Analyze(
         IReadOnlyList<CanFrame> frames, Func<int, int>? sourceAt = null, CancellationToken cancellationToken = default)
@@ -121,8 +213,10 @@ public static class J1939DmLifecycle
             var evidence = Cap(transport.FrameIndices);
             if (transport.IsComplete && transport.Payload is not null)
             {
+                var first = transport.FrameIndices.Count > 0 ? transport.FrameIndices[0] : 0;
+                var src = transport.FrameIndices.Count > 0 ? sourceAt?.Invoke(first) ?? 0 : 0;
                 messages.Add(new Message(transport.StartTimestampNanoseconds,
-                    transport.FrameIndices.Count > 0 ? transport.FrameIndices[0] : 0, transport.Channel,
+                    first, src, transport.Channel,
                     transport.SourceAddress, J1939Catalog.Normalize(transport.Pgn), transport.Payload, evidence));
             }
             else if (evidence.Count > 0)
@@ -138,7 +232,7 @@ public static class J1939DmLifecycle
         }
 
         var requests = new List<PendingRequest>();
-        var acks = new List<(long Time, int Frame, int Channel, byte From, byte To, J1939Acknowledgment Ack)>();
+        var acks = new List<(long Time, int Frame, int Source, int Channel, byte From, byte To, J1939Acknowledgment Ack)>();
 
         for (var i = 0; i < frames.Count; i++)
         {
@@ -148,21 +242,22 @@ public static class J1939DmLifecycle
             var pgn = RbgCanInsight.Dbc.J1939.ExtractPgn(f.Identifier);
             var sa = (byte)(f.Identifier & 0xFF);
             var ps = (byte)((f.Identifier >> 8) & 0xFF);
+            var src = sourceAt?.Invoke(i) ?? 0;
             switch (pgn)
             {
                 case J1939DiagnosticDecoder.Dm1Pgn or J1939DiagnosticDecoder.Dm2Pgn or J1939DiagnosticDecoder.Dm23Pgn
                     or J1939DiagnosticDecoder.Dm12Pgn or J1939DiagnosticDecoder.Dm4Pgn:
-                    messages.Add(new Message(f.TimestampNanoseconds, i, f.Channel, sa, pgn, f.GetPayload(), [i]));
+                    messages.Add(new Message(f.TimestampNanoseconds, i, src, f.Channel, sa, pgn, f.GetPayload(), [i]));
                     break;
                 case J1939DiagnosticDecoder.RequestPgn:
                     if (J1939DiagnosticDecoder.TryDecodeRequest(f.GetPayload(), out var wanted) &&
                         wanted is J1939DiagnosticDecoder.Dm3Pgn or J1939DiagnosticDecoder.Dm11Pgn)
-                        requests.Add(new PendingRequest(f.TimestampNanoseconds, i, f.Channel, sa, ps, wanted, false));
+                        requests.Add(new PendingRequest(f.TimestampNanoseconds, i, src, f.Channel, sa, ps, wanted, false));
                     break;
                 case J1939DiagnosticDecoder.AcknowledgmentPgn:
                     if (J1939DiagnosticDecoder.TryDecodeAck(f.GetPayload(), out var ack) && ack is not null &&
                         ack.Pgn is J1939DiagnosticDecoder.Dm3Pgn or J1939DiagnosticDecoder.Dm11Pgn)
-                        acks.Add((f.TimestampNanoseconds, i, f.Channel, sa, ps, ack));
+                        acks.Add((f.TimestampNanoseconds, i, src, f.Channel, sa, ps, ack));
                     break;
                 case J1939DiagnosticDecoder.Dm13Pgn:
                     var raw = Convert.ToHexString(f.GetPayload());
@@ -174,16 +269,14 @@ public static class J1939DmLifecycle
             }
         }
 
-        AddClearEvents(events, requests, acks);
+        var clearIndex = AddClearEvents(events, requests, acks);
 
         // Messages in time order; same-instant frames keep trace order.
         var ordered = messages.OrderBy(m => m.Time).ThenBy(m => m.FirstFrame).ToArray();
-        var states = new Dictionary<(int Channel, byte Sa, string Dm), SourceState>();
-        var lifecycles = new Dictionary<(int Channel, byte Sa, int Spn, int Fmi, string Dm), List<J1939DmEvent>>();
-        var firstLast = new Dictionary<(int Channel, byte Sa, int Spn, int Fmi, string Dm), (long First, long Last, int Activations, int MaxOcc)>();
+        var states = new Dictionary<(int Source, int Channel, byte Sa, string Dm), SourceState>();
+        var lifecycles = new Dictionary<(int Source, int Channel, byte Sa, int Spn, int Fmi, string Dm), List<J1939DmEvent>>();
+        var firstLast = new Dictionary<(int Source, int Channel, byte Sa, int Spn, int Fmi, string Dm), (long First, long Last, int Activations, int MaxOcc)>();
         var observations = new List<DtcObservation>();
-        var clearAckTimes = events.Where(e => e.Kind == J1939DmEventKind.ClearAcknowledged)
-            .Select(e => (e.Channel, e.SourceAddress, e.TimestampNanoseconds, e.DmLabel)).ToList();
 
         foreach (var message in ordered)
         {
@@ -191,22 +284,22 @@ public static class J1939DmLifecycle
             var stateLabel = message.Pgn == J1939DiagnosticDecoder.Dm12Pgn ? "DM12" : "DM1";
             if (message.Pgn == J1939DiagnosticDecoder.Dm4Pgn)
             {
-                if (!states.TryGetValue((message.Channel, message.Sa, "DM1"), out var freezeState))
+                if (!states.TryGetValue((message.Source, message.Channel, message.Sa, "DM1"), out var freezeState))
                 {
                     freezeState = new SourceState();
-                    states[(message.Channel, message.Sa, "DM1")] = freezeState;
+                    states[(message.Source, message.Channel, message.Sa, "DM1")] = freezeState;
                 }
-                ApplyDm4(message, freezeState, events, lifecycles, observations);
+                ApplyDm4(message, freezeState, events, lifecycles, observations, clearIndex);
                 continue;
             }
             if (!J1939DiagnosticDecoder.TryDecode(message.Pgn, message.Payload, out var decoded) || decoded is null) continue;
-            if (!states.TryGetValue((message.Channel, message.Sa, stateLabel), out var state))
+            if (!states.TryGetValue((message.Source, message.Channel, message.Sa, stateLabel), out var state))
             {
                 state = new SourceState();
-                states[(message.Channel, message.Sa, stateLabel)] = state;
+                states[(message.Source, message.Channel, message.Sa, stateLabel)] = state;
             }
             if (message.Pgn is J1939DiagnosticDecoder.Dm1Pgn or J1939DiagnosticDecoder.Dm12Pgn)
-                ApplyDm1(message, decoded, state, events, lifecycles, firstLast, observations, clearAckTimes, stateLabel);
+                ApplyDm1(message, decoded, state, events, lifecycles, firstLast, observations, clearIndex, stateLabel);
             else if (message.Pgn == J1939DiagnosticDecoder.Dm23Pgn)
                 ApplyStored(message, decoded, state.StoredEmission, "DM23", "previously active (emission related)", events, observations);
             else
@@ -241,7 +334,7 @@ public static class J1939DmLifecycle
             .Select(pair =>
             {
                 var (first, last, activations, maxOcc) = firstLast[pair.Key];
-                var state = states[(pair.Key.Channel, pair.Key.Sa, pair.Key.Dm)];
+                var state = states[(pair.Key.Source, pair.Key.Channel, pair.Key.Sa, pair.Key.Dm)];
                 return new J1939DtcLifecycle(pair.Key.Channel, pair.Key.Sa, pair.Key.Spn, pair.Key.Fmi, first, last,
                     activations, maxOcc, state.Active.ContainsKey((pair.Key.Spn, pair.Key.Fmi)), pair.Value, pair.Key.Dm);
             })
@@ -263,16 +356,16 @@ public static class J1939DmLifecycle
 
     private static void ApplyDm1(Message m, J1939DiagnosticMessage decoded, SourceState state,
         List<J1939DmEvent> events,
-        Dictionary<(int, byte, int, int, string), List<J1939DmEvent>> lifecycles,
-        Dictionary<(int, byte, int, int, string), (long, long, int, int)> firstLast,
+        Dictionary<(int, int, byte, int, int, string), List<J1939DmEvent>> lifecycles,
+        Dictionary<(int, int, byte, int, int, string), (long, long, int, int)> firstLast,
         List<DtcObservation> observations,
-        List<(int Channel, byte Sa, long Time, string Label)> clearAcks, string dm)
+        ClearIndex clearIndex, string dm)
     {
         var current = decoded.Dtcs.GroupBy(d => (d.Spn, d.Fmi)).ToDictionary(g => g.Key, g => g.Last().OccurrenceCount);
 
         foreach (var (key, occurrence) in current)
         {
-            var lifeKey = (m.Channel, m.Sa, key.Spn, key.Fmi, dm);
+            var lifeKey = (m.Source, m.Channel, m.Sa, key.Spn, key.Fmi, dm);
             if (!lifecycles.TryGetValue(lifeKey, out var history))
             {
                 history = [];
@@ -315,9 +408,8 @@ public static class J1939DmLifecycle
 
         foreach (var key in state.Active.Keys.Where(k => !current.ContainsKey(k)).OrderBy(k => k.Spn).ThenBy(k => k.Fmi).ToArray())
         {
-            var lifeKey = (m.Channel, m.Sa, key.Spn, key.Fmi, dm);
-            var cause = clearAcks.Any(a => a.Channel == m.Channel && a.Sa == m.Sa && a.Time <= m.Time &&
-                                          m.Time - a.Time <= 5_000_000_000L)
+            var lifeKey = (m.Source, m.Channel, m.Sa, key.Spn, key.Fmi, dm);
+            var cause = clearIndex.HasRecentClearAck(m.Source, m.Channel, m.Sa, m.Time)
                 ? " after a clear acknowledgment from this ECU"
                 : string.Empty;
             var ev = new J1939DmEvent(J1939DmEventKind.Deactivated, m.Time, m.Channel, m.Sa, key.Spn, key.Fmi,
@@ -336,21 +428,12 @@ public static class J1939DmLifecycle
         AddLampEvents(m, decoded, state, events, dm);
     }
 
-    /// <summary>True when a DM3 or DM11 request to this ECU (or to all) was sent after <paramref name="since"/> and the
-    /// ECU did not reject it. An unanswered request counts: ECUs need not answer a global one.</summary>
-    private static bool ClearedSince(IReadOnlyList<J1939DmEvent> events, int channel, byte sa, long since, long until) =>
-        events.Any(request => request.Kind == J1939DmEventKind.ClearRequested && request.Channel == channel &&
-            (request.TargetAddress == 0xFF || request.TargetAddress == sa) &&
-            request.TimestampNanoseconds > since && request.TimestampNanoseconds <= until &&
-            !events.Any(answer => answer.Kind == J1939DmEventKind.ClearRejected && answer.Channel == channel &&
-                answer.SourceAddress == sa && answer.DmLabel == request.DmLabel &&
-                answer.TimestampNanoseconds - request.TimestampNanoseconds is >= 0 and <= AckWindowNanoseconds));
-
     /// <summary>DM4 freeze frame: reported once per distinct SPN/FMI + data per source, and again when it is stored
     /// after a DM3 / DM11 clear. It joins the history of the
     /// DM1 lifecycle of the same SPN/FMI when that exists; otherwise the event says there was no DM1 evidence.</summary>
     private static void ApplyDm4(Message m, SourceState state, List<J1939DmEvent> events,
-        Dictionary<(int, byte, int, int, string), List<J1939DmEvent>> lifecycles, List<DtcObservation> observations)
+        Dictionary<(int, int, byte, int, int, string), List<J1939DmEvent>> lifecycles,
+        List<DtcObservation> observations, ClearIndex clearIndex)
     {
         if (!J1939DmDecoders.TryDecodeDm4(m.Payload, out var frame) || frame is null) return;
         var dtc = frame.Dtc;
@@ -358,9 +441,9 @@ public static class J1939DmLifecycle
         var identity = string.Create(CultureInfo.InvariantCulture,
             $"{dtc.Spn}/{dtc.Fmi}/{Convert.ToHexString(frame.Data)}");
         if (state.FreezeFrames.TryGetValue(identity, out var reported) &&
-            !ClearedSince(events, m.Channel, m.Sa, reported, m.Time)) return;
+            !clearIndex.ClearedSince(m.Source, m.Channel, m.Sa, reported, m.Time)) return;
         state.FreezeFrames[identity] = m.Time;
-        var linked = lifecycles.TryGetValue((m.Channel, m.Sa, dtc.Spn, dtc.Fmi, "DM1"), out var history);
+        var linked = lifecycles.TryGetValue((m.Source, m.Channel, m.Sa, dtc.Spn, dtc.Fmi, "DM1"), out var history);
         var ev = new J1939DmEvent(J1939DmEventKind.FreezeFrameStored, m.Time, m.Channel, m.Sa, dtc.Spn, dtc.Fmi,
             dtc.OccurrenceCount,
             $"DM4 freeze frame stored for {DtcText(dtc.Spn, dtc.Fmi)} on SA 0x{m.Sa:X2} ({frame.Data.Length} data byte(s), not interpreted)" +
@@ -432,13 +515,17 @@ public static class J1939DmLifecycle
     /// <summary>J1939-21 sends ACK/NACK to the global address and names the acknowledged node in byte 5, so an answer
     /// counts when it is addressed to the requester or is global and names the requester.</summary>
     private static bool AcknowledgesRequester(
-        (long Time, int Frame, int Channel, byte From, byte To, J1939Acknowledgment Ack) a, byte requester) =>
+        (long Time, int Frame, int Source, int Channel, byte From, byte To, J1939Acknowledgment Ack) a, byte requester) =>
         a.To == requester || (a.To == 0xFF && a.Ack.AddressAcknowledged == requester);
 
-    private static void AddClearEvents(List<J1939DmEvent> events, List<PendingRequest> requests,
-        List<(long Time, int Frame, int Channel, byte From, byte To, J1939Acknowledgment Ack)> acks)
+    private static ClearIndex AddClearEvents(List<J1939DmEvent> events, List<PendingRequest> requests,
+        List<(long Time, int Frame, int Source, int Channel, byte From, byte To, J1939Acknowledgment Ack)> acks)
     {
-        var used = new HashSet<int>();
+        var unrejectedClears = new Dictionary<(int Source, int Channel, byte Target), List<long>>();
+        var partiallyRejectedGlobal = new Dictionary<(int Source, int Channel), List<(long Time, string Label)>>();
+        var rejectionsByTarget = new Dictionary<(int Source, int Channel, byte Sa, string Label), List<long>>();
+        var acksByTarget = new Dictionary<(int Source, int Channel, byte Sa), List<long>>();
+
         foreach (var request in requests.OrderBy(r => r.Time).ThenBy(r => r.Frame))
         {
             var label = request.Pgn == J1939DiagnosticDecoder.Dm3Pgn ? "DM3" : "DM11";
@@ -450,15 +537,30 @@ public static class J1939DmLifecycle
                 null, null, 0, $"{label} request ({meaning}) from SA 0x{request.Requester:X2} to {to}",
                 [request.Frame], request.Target, label));
 
-            var matches = acks.Where(a => a.Channel == request.Channel && a.Frame > request.Frame &&
-                                          a.Time - request.Time is >= 0 and <= AckWindowNanoseconds &&
+            var matches = acks.Where(a => a.Source == request.Source && a.Channel == request.Channel && a.Frame > request.Frame &&
+                                          TryElapsed(a.Time, request.Time, out var wait) && wait <= (ulong)AckWindowNanoseconds &&
                                           a.Ack.Pgn == request.Pgn && AcknowledgesRequester(a, request.Requester) &&
                                           (global || a.From == request.Target)).ToArray();
+            var anyRejected = false;
+            var targetRejected = false;
             foreach (var a in matches)
             {
-                used.Add(a.Frame);
                 var positive = a.Ack.IsPositive;
                 var kind = positive ? J1939DmEventKind.ClearAcknowledged : J1939DmEventKind.ClearRejected;
+                if (positive)
+                {
+                    if (!acksByTarget.TryGetValue((request.Source, request.Channel, a.From), out var ackList))
+                        acksByTarget[(request.Source, request.Channel, a.From)] = ackList = [];
+                    ackList.Add(a.Time);
+                }
+                else
+                {
+                    anyRejected = true;
+                    if (!global && a.From == request.Target) targetRejected = true;
+                    if (!rejectionsByTarget.TryGetValue((request.Source, request.Channel, a.From, label), out var rejList))
+                        rejectionsByTarget[(request.Source, request.Channel, a.From, label)] = rejList = [];
+                    rejList.Add(a.Time);
+                }
                 var outcome = positive ? "acknowledged (ACK)" : a.Ack.Control switch
                 {
                     J1939AckControl.Negative => "rejected (NACK)",
@@ -468,6 +570,27 @@ public static class J1939DmLifecycle
                 };
                 events.Add(new J1939DmEvent(kind, a.Time, request.Channel, a.From, null, null, 0,
                     $"{label} request {outcome} by SA 0x{a.From:X2}", [a.Frame, request.Frame], request.Requester, label));
+            }
+            if (global)
+            {
+                if (!anyRejected)
+                {
+                    if (!unrejectedClears.TryGetValue((request.Source, request.Channel, 0xFF), out var gList))
+                        unrejectedClears[(request.Source, request.Channel, 0xFF)] = gList = [];
+                    gList.Add(request.Time);
+                }
+                else
+                {
+                    if (!partiallyRejectedGlobal.TryGetValue((request.Source, request.Channel), out var pList))
+                        partiallyRejectedGlobal[(request.Source, request.Channel)] = pList = [];
+                    pList.Add((request.Time, label));
+                }
+            }
+            else if (!targetRejected)
+            {
+                if (!unrejectedClears.TryGetValue((request.Source, request.Channel, request.Target), out var dList))
+                    unrejectedClears[(request.Source, request.Channel, request.Target)] = dList = [];
+                dList.Add(request.Time);
             }
             // A directed request must be answered; ECUs are not required to answer a global one, so there the
             // result is just unknown.
@@ -480,5 +603,9 @@ public static class J1939DmLifecycle
                     null, null, 0, text, [request.Frame], request.Target, label));
             }
         }
+
+        foreach (var list in rejectionsByTarget.Values) list.Sort();
+        foreach (var list in acksByTarget.Values) list.Sort();
+        return new ClearIndex(unrejectedClears, partiallyRejectedGlobal, rejectionsByTarget, acksByTarget);
     }
 }

@@ -32,6 +32,20 @@ public static partial class E2eCrc
     /// <summary>CRC-16 0x1021, init 0xFFFF, no xorout (check '123456789' = 0x29B1).</summary>
     public static ushort Crc16_1021(ReadOnlySpan<byte> data) => Crc16Update(0xFFFF, 0x1021, data);
 
+    private static byte Crc8UpdateByte(byte crc, byte poly, byte b)
+    {
+        crc ^= b;
+        for (var i = 0; i < 8; i++) crc = (crc & 0x80) != 0 ? (byte)((crc << 1) ^ poly) : (byte)(crc << 1);
+        return crc;
+    }
+
+    private static ushort Crc16UpdateByte(ushort crc, ushort poly, byte b)
+    {
+        crc ^= (ushort)(b << 8);
+        for (var i = 0; i < 8; i++) crc = (crc & 0x8000) != 0 ? (ushort)((crc << 1) ^ poly) : (ushort)(crc << 1);
+        return crc;
+    }
+
     /// <summary>Profile 1 CRC: data ID byte(s), then payload without the CRC byte.</summary>
     public static byte Profile1(byte[] payload, int crcByte, ushort dataId, E2eP1DataIdMode mode, int counter)
     {
@@ -40,13 +54,22 @@ public static partial class E2eCrc
         var hi = (byte)(dataId >> 8);
         switch (mode)
         {
-            case E2eP1DataIdMode.Both: crc = Crc8Update(crc, 0x1D, new[] { lo, hi }); break;
-            case E2eP1DataIdMode.Alt: crc = Crc8Update(crc, 0x1D, new[] { (counter & 1) == 0 ? lo : hi }); break;
-            case E2eP1DataIdMode.Low: crc = Crc8Update(crc, 0x1D, new[] { lo }); break;
-            case E2eP1DataIdMode.High: crc = Crc8Update(crc, 0x1D, new[] { hi }); break;
+            case E2eP1DataIdMode.Both:
+                crc = Crc8UpdateByte(crc, 0x1D, lo);
+                crc = Crc8UpdateByte(crc, 0x1D, hi);
+                break;
+            case E2eP1DataIdMode.Alt:
+                crc = Crc8UpdateByte(crc, 0x1D, (counter & 1) == 0 ? lo : hi);
+                break;
+            case E2eP1DataIdMode.Low:
+                crc = Crc8UpdateByte(crc, 0x1D, lo);
+                break;
+            case E2eP1DataIdMode.High:
+                crc = Crc8UpdateByte(crc, 0x1D, hi);
+                break;
         }
         for (var i = 0; i < payload.Length; i++)
-            if (i != crcByte) crc = Crc8Update(crc, 0x1D, new[] { payload[i] });
+            if (i != crcByte) crc = Crc8UpdateByte(crc, 0x1D, payload[i]);
         return (byte)(crc ^ 0xFF);
     }
 
@@ -55,8 +78,8 @@ public static partial class E2eCrc
     {
         byte crc = 0xFF;
         for (var i = 0; i < payload.Length; i++)
-            if (i != crcByte) crc = Crc8Update(crc, 0x2F, new[] { payload[i] });
-        crc = Crc8Update(crc, 0x2F, new[] { dataIdForCounter });
+            if (i != crcByte) crc = Crc8UpdateByte(crc, 0x2F, payload[i]);
+        crc = Crc8UpdateByte(crc, 0x2F, dataIdForCounter);
         return (byte)(crc ^ 0xFF);
     }
 
@@ -65,8 +88,9 @@ public static partial class E2eCrc
     {
         ushort crc = 0xFFFF;
         for (var i = 0; i < payload.Length; i++)
-            if (i != crcByte && i != crcByte + 1) crc = Crc16Update(crc, 0x1021, new[] { payload[i] });
-        return Crc16Update(crc, 0x1021, new[] { (byte)(dataId & 0xFF), (byte)(dataId >> 8) });
+            if (i != crcByte && i != crcByte + 1) crc = Crc16UpdateByte(crc, 0x1021, payload[i]);
+        crc = Crc16UpdateByte(crc, 0x1021, (byte)(dataId & 0xFF));
+        return Crc16UpdateByte(crc, 0x1021, (byte)(dataId >> 8));
     }
 }
 

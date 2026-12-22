@@ -73,8 +73,14 @@ public static partial class CliCommands
         {
             var messages = J1939UdsAdapter.ToIsoTpMessages(J1939TransportAnalyzer.Reassemble(frames, null), j1939Pgns);
             if (messages.Count > 0)
-                transactions = transactions.Concat(UdsTransactionAnalyzer.AnalyzeMessages(messages, catalogs, ct))
-                    .OrderBy(t => t.StartTimestampNanoseconds).ToArray();
+            {
+                var extra = UdsTransactionAnalyzer.AnalyzeMessages(messages, catalogs, ct)
+                    .Select(t => t with { Endpoint = t.Endpoint with { Ecu = J1939UdsDiagnostics.LabelEcu(t.Endpoint.Ecu) } });
+                transactions = transactions.Concat(extra)
+                    .OrderBy(t => t.StartTimestampNanoseconds)
+                    .Select((t, i) => t with { Sequence = i + 1 })
+                    .ToArray();
+            }
         }
         var report = SpecConformanceChecker.Check(transactions, catalogs, ct);
         if (opts.TryGetValue("--csv", out var csvPath))

@@ -31,26 +31,41 @@ public partial class MainWindow
         if (dialog.ShowDialog(this) != true)
             return;
 
-        var input = _viewModel.TryBeginAiExport();
-        if (input is null)
+        var started = _viewModel.TryBeginAiExportBackground();
+        if (started is not { } export)
         {
             _viewModel.StatusText = "Finish the current trace import before exporting for AI.";
             return;
         }
 
+        var (snapshot, cancellation) = export;
+        var token = cancellation.Token;
+        var progress = new Progress<(string Stage, double? Percent)>(update =>
+            _viewModel.ReportAiExportProgress(update.Stage, update.Percent));
+
         var target = dialog.FileName;
         try
         {
-            _viewModel.StatusText = "Writing AI context document…";
-            // Build the whole document first and stage every file under a temporary name before moving it into place,
-            // so a failure never leaves a partial export at the chosen path. A document that fits one part is written to
-            // the chosen file exactly as before; a larger one is split into <name>-part1.md, <name>-part2.md, ...
-            var written = await Task.Run(() => AiTraceContextExport.WriteParts(target, input,
-                new AiTraceContextOptions(IncludeRawFrameExcerpt: true, MaxBytesPerPart: MaxAiExportPartBytes,
-                    Redactor: new RbgCanInsight.Analysis.Reports.DefaultRedactor(6))));
+            _viewModel.StatusText = "Preparing AI context document…";
+            // Build the whole document off the UI thread and stage every file under a temporary name before moving it
+            // into place, so a failure or cancellation never leaves a partial export at the chosen path. A document
+            // that fits one part is written to the chosen file; a larger one is split into <name>-part1.md, ...
+            var written = await Task.Run(() =>
+            {
+                var input = _viewModel.BuildAiTraceContextInput(snapshot, token, progress);
+                return AiTraceContextExport.WriteParts(target, input,
+                    new AiTraceContextOptions(IncludeRawFrameExcerpt: true, MaxBytesPerPart: MaxAiExportPartBytes,
+                        Redactor: new RbgCanInsight.Analysis.Reports.DefaultRedactor(6)),
+                    token,
+                    progress);
+            }, token);
             _viewModel.StatusText = written.Count == 1
                 ? $"AI context written to {Path.GetFileName(target)}. It contains decoded trace data: review it before sharing with an external AI service."
                 : $"AI context written as {written.Count} parts ({Path.GetFileName(written[0])} ... {Path.GetFileName(written[^1])}). It contains decoded trace data: review it before sharing with an external AI service.";
+        }
+        catch (OperationCanceledException)
+        {
+            _viewModel.StatusText = "Export for AI cancelled.";
         }
         catch (Exception ex)
         {

@@ -227,9 +227,9 @@
           <Button Content="Reset window position" AutomationProperties.AutomationId="utilities.resetWindow" Style="{StaticResource SubtleButton}" HorizontalAlignment="Left"
                   Click="OnResetWindowPositionClick" Margin="0,0,0,8"
                   ToolTip="Move this window back onto the primary monitor at its default size — use this if the window ever opens off-screen or on a disconnected monitor" />
-          <Button Content="Welcome" AutomationProperties.AutomationId="onboarding.open" Style="{StaticResource SubtleButton}" HorizontalAlignment="Left"
+          <Button Content="Interactive guide" AutomationProperties.AutomationId="onboarding.open" Style="{StaticResource SubtleButton}" HorizontalAlignment="Left"
                   Click="OnQuickTourClick" Margin="0,0,0,4"
-                  ToolTip="Show the welcome window again (Open demo, Open my file)" />
+                  ToolTip="Open the 12-chapter interactive guide with bundled demo files (F1)" />
           <Button Content="Show next steps" AutomationProperties.AutomationId="nextSteps.show" Style="{StaticResource SubtleButton}" HorizontalAlignment="Left"
                   Click="OnShowNextStepsClick" Margin="0,0,0,4"
                   ToolTip="Show suggested next steps for the open file" />
@@ -254,7 +254,8 @@
                             AutomationProperties.AutomationId="studio.workspace"/>
 
       <!-- Events & Diagnostics: events timeline, DTC stories, ECU identity, flash/security/state, conformance report. -->
-      <views:DiagnosticInsightView Visibility="{Binding SelectedNavIndex, Converter={StaticResource NavVisibility}, ConverterParameter=11}" />
+      <views:DiagnosticInsightView x:Name="DiagnosticInsightHost"
+                                   Visibility="{Binding SelectedNavIndex, Converter={StaticResource NavVisibility}, ConverterParameter=11}" />
 
       <!-- ============ DASHBOARD ============ -->
       <ScrollViewer Visibility="{Binding SelectedNavIndex, Converter={StaticResource NavVisibility}, ConverterParameter=0}"
@@ -1270,9 +1271,9 @@
                   ScrollViewer.CanContentScroll="True"
                   EnableRowVirtualization="True"
                   VirtualizingPanel.IsVirtualizing="True"
-                  VirtualizingPanel.ScrollUnit="Item"
+                  VirtualizingPanel.ScrollUnit="Pixel"
                   VirtualizingPanel.VirtualizationMode="Recycling"
-                  VirtualizingPanel.CacheLength="0,0"
+                  VirtualizingPanel.CacheLength="1,1"
                   VirtualizingPanel.CacheLengthUnit="Page"
                   MouseDoubleClick="OnTraceGridMouseDoubleClick"
                   FontFamily="Consolas" FontSize="12.5">
@@ -2032,6 +2033,7 @@
         </Grid>
 
         <GridSplitter x:Name="SignalsListSplitter" Grid.Row="3" Height="6" HorizontalAlignment="Stretch" VerticalAlignment="Center" Cursor="SizeNS"
+                      ResizeDirection="Rows" ResizeBehavior="PreviousAndNext"
                       ToolTip="Drag to resize the watch list / signal list panel" />
 
         <Grid x:Name="SignalsListGrid" Grid.Row="4" Margin="0,2,0,0">
@@ -2131,8 +2133,12 @@
                     CanUserSortColumns="True"
                     AutoGenerateColumns="False"
                     SelectionMode="Single"
+                    ScrollViewer.CanContentScroll="True"
                     VirtualizingPanel.IsVirtualizing="True"
+                    VirtualizingPanel.ScrollUnit="Pixel"
                     VirtualizingPanel.VirtualizationMode="Recycling"
+                    VirtualizingPanel.CacheLength="1,1"
+                    VirtualizingPanel.CacheLengthUnit="Page"
                     EnableRowVirtualization="True"
                     EnableColumnVirtualization="True"
                     MouseDoubleClick="OnSignalSeriesDoubleClick">
@@ -2165,6 +2171,8 @@
                       AutomationProperties.Name="Single recorded CAN signal preview"
                       ItemsSource="{Binding Converter={StaticResource SingleSeries}}"
                       IgnorePlottedFilter="True"
+                      MouseWheelZoomRequiresCtrl="True"
+                      Visibility="{Binding IsDetailOpen, Converter={StaticResource VisibleWhenTrue}}"
                       CursorTimestampNanoseconds="{Binding DataContext.PlotCursorNanoseconds, RelativeSource={RelativeSource AncestorType=Window}}" />
                 </Border>
               </DataTemplate>
@@ -4994,6 +5002,11 @@
                        IsIndeterminate="{Binding BusyProgressPercent, Converter={StaticResource IsNull}}"
                        Value="{Binding BusyProgressPercent, Mode=OneWay, TargetNullValue=0}" />
           <TextBlock Text="{Binding BusyText}" Style="{StaticResource MutedText}" FontSize="11" VerticalAlignment="Center" />
+          <Button Content="Cancel" Command="{Binding CancelAiExportCommand}"
+                  Visibility="{Binding CanCancelAiExport, Converter={StaticResource VisibleWhenTrue}}"
+                  Style="{StaticResource SubtleButton}" FontSize="11" Padding="6,0" Margin="8,0,0,0" MinHeight="0" Height="18"
+                  ToolTip="Cancel the running Export for AI"
+                  AutomationProperties.AutomationId="app.cancelAiExport" />
         </StackPanel>
         <TextBlock Text="{Binding StatusText}" Style="{StaticResource MutedText}" FontSize="12" VerticalAlignment="Center" AutomationProperties.AutomationId="app.status" />
       </DockPanel>

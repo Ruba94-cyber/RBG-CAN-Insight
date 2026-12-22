@@ -384,7 +384,11 @@ public static class OdxStructuredDecoder
                         return start;
                     }
                     ulong length = 0;
-                    for (var i = 0; i < prefixBits / 8; i++) length = (length << 8) | data[start / 8 + i];
+                    var prefixBytes = prefixBits / 8;
+                    if (node.LittleEndian)
+                        for (var i = 0; i < prefixBytes; i++) length |= (ulong)data[start / 8 + i] << (8 * i);
+                    else
+                        for (var i = 0; i < prefixBytes; i++) length = (length << 8) | data[start / 8 + i];
                     var dataStart = start + prefixBits;
                     if (length > int.MaxValue || dataStart + (long)length * 8 > Bits)
                     {
@@ -567,11 +571,13 @@ public static class OdxStructuredDecoder
             }
         }
 
+        private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+
         private void AddBytesValue(OdxLayoutNode node, long start, ReadOnlySpan<byte> bytes, string path)
         {
             var type = node.BaseDataType.ToUpperInvariant();
             var hex = Hex(bytes);
-            if (type.Contains("ASCII", StringComparison.Ordinal) || type.Contains("UTF8", StringComparison.Ordinal))
+            if (type.Contains("ASCII", StringComparison.Ordinal))
             {
                 var printable = true;
                 foreach (var b in bytes)
@@ -579,10 +585,29 @@ public static class OdxStructuredDecoder
                 AddValue(node, path, start, bytes.Length * 8, hex, printable ? Encoding.ASCII.GetString(bytes) : hex, null,
                     printable ? string.Empty : "Non-printable bytes: raw hex shown.");
             }
+            else if (type.Contains("UTF8", StringComparison.Ordinal))
+            {
+                string? decoded = null;
+                try
+                {
+                    decoded = StrictUtf8.GetString(bytes);
+                    foreach (var ch in decoded)
+                        if (char.IsControl(ch)) { decoded = null; break; }
+                }
+                catch (DecoderFallbackException)
+                {
+                    decoded = null;
+                }
+                AddValue(node, path, start, bytes.Length * 8, hex, decoded ?? hex, null,
+                    decoded is not null ? string.Empty : "Non-printable or invalid UTF-8 bytes: raw hex shown.");
+            }
             else if (type.Contains("UINT", StringComparison.Ordinal) && bytes.Length is > 0 and <= 7)
             {
                 ulong number = 0;
-                foreach (var b in bytes) number = (number << 8) | b;
+                if (node.LittleEndian)
+                    for (var i = 0; i < bytes.Length; i++) number |= (ulong)bytes[i] << (8 * i);
+                else
+                    foreach (var b in bytes) number = (number << 8) | b;
                 Convert(node, path, start, bytes.Length * 8, number, hex);
             }
             else

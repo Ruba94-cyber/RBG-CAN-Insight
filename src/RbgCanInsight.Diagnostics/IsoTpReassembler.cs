@@ -46,9 +46,9 @@ public static class IsoTpReassembler
         cancellationToken.ThrowIfCancellationRequested();
         var messages = new List<IsoTpMessage>();
         // Channel numbers may overlap between independent recordings in a
-        // ByTime merge. The physical logger is part of the ISO-TP state key.
-        // Without it, FF in logger A + CF in logger B fabricates a payload.
-        var active = new Dictionary<(int Source, int Channel, uint Identifier, bool Extended), Assembly>();
+        // ByTime merge. The physical logger and any N_TA/N_AE address byte
+        // are part of the ISO-TP state key so distinct transfers cannot interleave.
+        var active = new Dictionary<(int Source, int Channel, uint Identifier, bool Extended, int AddressExtension), Assembly>();
 
         for (var index = 0; index < frames.Count; index++)
         {
@@ -81,7 +81,8 @@ public static class IsoTpReassembler
             if (source < 0)
                 throw new ArgumentOutOfRangeException(nameof(sourceAt),
                     "A recorded frame cannot have a negative physical source index.");
-            var key = (source, frame.Channel, frame.Identifier, frame.IsExtended);
+            var addressExtension = prefix == 1 ? frame.GetByte(0) : -1;
+            var key = (source, frame.Channel, frame.Identifier, frame.IsExtended, addressExtension);
             if (pciType == 0x2 && !active.ContainsKey(key))
                 continue;
             var bytes = frame.GetPayload();

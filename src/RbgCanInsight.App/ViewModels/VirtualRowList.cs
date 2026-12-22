@@ -52,6 +52,7 @@ public sealed class VirtualRowList : IList, IList<TraceRowViewModel>, IReadOnlyL
     private readonly Func<int, string?>? _sourceEvidence;
     private readonly GhostRow[] _ghosts;
     private readonly int[] _ghostParentPosition;
+    private readonly Dictionary<(int FrameIndex, int ParentFrameIndex), int>? _ghostDisplayIndex;
     private TraceRowViewModel?[]? _ghostRows;
     private RealRowList? _realRows;
     private readonly Dictionary<int, TraceRowViewModel> _cache = [];
@@ -95,20 +96,21 @@ public sealed class VirtualRowList : IList, IList<TraceRowViewModel>, IReadOnlyL
         _timeDisplayMode = timeDisplayMode;
         _traceStartTimestampNanoseconds = traceStartTimestampNanoseconds;
         _selectedSourceByteRange = selectedSourceByteRange;
-        (_ghosts, _ghostParentPosition) = ResolveGhosts(ghosts);
+        (_ghosts, _ghostParentPosition, _ghostDisplayIndex) = ResolveGhosts(ghosts);
     }
 
     /// <summary>Keeps only ghosts whose parent is a visible real row, ordered by that row's position.</summary>
-    private (GhostRow[] Ghosts, int[] ParentPositions) ResolveGhosts(IReadOnlyList<GhostRow>? ghosts)
+    private (GhostRow[] Ghosts, int[] ParentPositions, Dictionary<(int FrameIndex, int ParentFrameIndex), int>? DisplayIndex) ResolveGhosts(IReadOnlyList<GhostRow>? ghosts)
     {
         if (ghosts is null || ghosts.Count == 0)
         {
-            return ([], []);
+            return ([], [], null);
         }
 
         var resolved = new List<(int Position, GhostRow Ghost)>(ghosts.Count);
-        foreach (var ghost in ghosts)
+        for (var i = 0; i < ghosts.Count; i++)
         {
+            var ghost = ghosts[i];
             var position = PositionOfFrameIndex(ghost.ParentFrameIndex);
             if (position >= 0 && ghost.FrameIndex >= 0 && ghost.FrameIndex < _frames.Count)
             {
@@ -116,8 +118,25 @@ public sealed class VirtualRowList : IList, IList<TraceRowViewModel>, IReadOnlyL
             }
         }
 
+        if (resolved.Count == 0)
+        {
+            return ([], [], null);
+        }
+
         resolved.Sort((a, b) => a.Position.CompareTo(b.Position));
-        return (resolved.Select(item => item.Ghost).ToArray(), resolved.Select(item => item.Position).ToArray());
+        var count = resolved.Count;
+        var resolvedGhosts = new GhostRow[count];
+        var parentPositions = new int[count];
+        var displayIndex = new Dictionary<(int FrameIndex, int ParentFrameIndex), int>(count);
+        for (var g = 0; g < count; g++)
+        {
+            var (position, ghost) = resolved[g];
+            resolvedGhosts[g] = ghost;
+            parentPositions[g] = position;
+            displayIndex.TryAdd((ghost.FrameIndex, ghost.ParentFrameIndex), position + g + 1);
+        }
+
+        return (resolvedGhosts, parentPositions, displayIndex);
     }
 
     /// <summary>Number of real (non-ghost) rows. Same as <see cref="Count"/>.</summary>
@@ -211,15 +230,10 @@ public sealed class VirtualRowList : IList, IList<TraceRowViewModel>, IReadOnlyL
     {
         if (item.IsGhost)
         {
-            for (var g = 0; g < _ghosts.Length; g++)
-            {
-                if (_ghosts[g].FrameIndex == item.FrameIndex && _ghosts[g].ParentFrameIndex == item.ParentFrameIndex)
-                {
-                    return _ghostParentPosition[g] + g + 1;
-                }
-            }
-
-            return -1;
+            return _ghostDisplayIndex is not null &&
+                   _ghostDisplayIndex.TryGetValue((item.FrameIndex, item.ParentFrameIndex), out var index)
+                ? index
+                : -1;
         }
 
         return DisplayPositionOfRealPosition(PositionOfFrameIndex(item.FrameIndex));

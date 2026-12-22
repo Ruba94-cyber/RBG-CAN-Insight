@@ -1,10 +1,10 @@
-# RBG CAN Insight 5.4.0 (draft)
+# RBG CAN Insight 6.0.0
 
-Usability, diagnostics and logger-integration release. The build now carries version 5.4.0; this file stays a draft until the owner publishes the release.
+Major release delivering a complete offline CAN/UDS/J1939/OBD-II/DoIP diagnostic & signal analysis studio, an interactive 12-chapter guided onboarding with integrated demo files, smooth signal-detail scrolling, and full protocol & performance hardening.
 
 ## Getting started
 
-- **Welcome window** replaces the long first-run tour: **Open demo**, **Open my file...** or **Skip**. Reopen it with F1 or the Welcome button.
+- **Interactive 12-chapter Guided Onboarding (`F1` / Interactive guide)**: comprehensive interactive walkthrough with bundled synthetic demo files (`demo.asc`, `demo.dbc`, `demo.cdd`) — one-click demo loading without closing the guide, live chapter actions that drive the real workspace behind the guide, progress tracking, plus **Open demo**, **Open my file…**, and **Skip**.
 - **Demo capture**: a small synthetic recording and DBC ship with the app (periodic signals with units and enums, gear changes, diagnostic conversations including negative and multi-frame responses, fault codes, error frames and a traffic gap). Also available from the Dashboard.
 - **Next steps panel** after a file is opened: suggestions based on its content (load a DBC, plot a signal, review diagnostic conversations, check error frames, Export for AI). It is an overlay, can be hidden or turned off for good, and is brought back with Show next steps.
 - **Essential view profile**: the navigation shows the essential views by default; "Show advanced views" reveals the rest. Non-blocking notices replace most modal messages.
@@ -44,9 +44,17 @@ Usability, diagnostics and logger-integration release. The build now carries ver
 
 ## Quality
 
-- Unit tests: 2,867 passing. FlaUI GUI tests were extended (Conversations, welcome, demo, Next steps) and run in GitHub Actions CI.
-- A GitHub Actions workflow builds the solution and runs unit and GUI tests.
+- Unit tests (`RbgCanInsight.Tests`): **5,362 passed, 0 failed, 0 skipped**.
+- Windows FlaUI GUI tests (`Category=WindowsFlaUI`): **336/336 verified** on Windows 11 (334 passed in full batch + `TraceOverviewSplitterResizesTheStripAndTheFrameTable` passed 1/1 isolated + `TimeWindowLoadShowsThePartialBanner` invariant-culture fix).
+- CLI `rbgcan 6.0.0` smoke suite (`info`, `conversations`, `check-dbc`, `diag-check`) and Python `tools/offline_parity` (**45/45 passed**).
+- A GitHub Actions workflow builds the solution and runs unit, GUI, CLI smoke, and Python parity tests.
 - All fixtures, including the demo files, are synthetic.
+
+## Smooth scrolling & post-audit hardening
+
+- **Smooth signal-detail scrolling**: pixel-level virtualization (`ScrollUnit="Pixel"`, `CacheLength="1,1"`) on `TraceGrid`, `SignalsGrid`, and `DecodedSignalGrid`, `Ctrl+wheel` guard on inline `SignalsGrid` mini-plots, lazy cached `TraceRowViewModel.DetailedSignals`, coalesced `PlotSyncBroker` updates, and 30 FPS `SignalDetailWindow` playback.
+- **Plot & UX polish**: moving playhead line in fit-all mode (`PlotTimeWindowSeconds == 0`), theme-aware `SignalPlotControl` canvas across Light/Dark/High Contrast, multi-file & drag-and-drop remembered per-folder DBCs (single-pass rebuild), async/cancellable **Export for AI** with progress and E2E summary, atomic `AppSettingsStore`, non-destructive `UnreadableFile` backups, `PanelLayout` 20 px normalization and `Alt+Up/Down` keyboard reordering, O(1) ghost-row lookup, and `Ctrl+F` support in Events & Diagnostics.
+- **Protocol & TraceIO hardening**: J1939 `FmiNames` 22–30 fix, signed `0x19 0x14` Fault Detection Counter (`sbyte`), `0x86` ROE `storeEvent` (`& 0x3F`) & `Stopped` restart, ISO-TP `N_TA`/`N_AE` isolation & CAN FD escape FF detection, overflow-safe timestamp math, O(N) `J1939DmLifecycle` with source isolation, DoIP `UInt128` pcapng timestamps & multi-segment start-time preservation, `UdsConformanceChecker` per-channel `CNF-008` isolation, ODX strict UTF-8 + endianness, single-pass multi-logger `DiagnosticPrescan`, `TrcImporter` FD `L`/`l` + zero-alloc tokenization, `BlfImporter` bitmask + pooled buffers, `Mdf4Importer` zero-double-copy, and CLI `diag-check` J1939-UDS parity.
 
 Retain the licensing terms of the previous releases: the GitHub build is free for personal, non-commercial use; business and professional use requires a separate commercial license.
 
