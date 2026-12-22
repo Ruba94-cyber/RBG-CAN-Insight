@@ -1,4 +1,5 @@
 using RbgCanInsight.Diagnostics;
+using RbgCanInsight.Tests.Synthetic;
 using Xunit;
 
 namespace RbgCanInsight.Tests.R3.B5;
@@ -17,6 +18,19 @@ public sealed class DtcFormatWiringTests
         var record = Assert.Single(learned.DtcRecords);
         Assert.Equal("SPN 110 FMI 3 OC 5", record.DtcText);
         Assert.Equal((byte)0x09, record.Status);
+    }
+
+    [Fact]
+    public void TheFormatLearnedFromOneEcuIsNotAppliedToTheSameIdOnAnotherChannel()
+    {
+        var trace = new TraceBuilder().At(1)
+            .UdsExchange(0x7E0, 0x7E8, [0x19, 0x01, 0xFF], [0x59, 0x01, 0xFF, 0x02, 0x00, 0x01]).Advance(100)
+            .OnChannel(1)
+            .UdsExchange(0x7E0, 0x7E8, [0x19, 0x04, 0x6E, 0x00, 0x03, 0xFF], [0x59, 0x04, 0x6E, 0x00, 0x03, 0x09, 0x01, 0x00]);
+        var transactions = UdsTransactionAnalyzer.Analyze(trace.ToFrames());
+        Assert.Equal(2, transactions.Count);
+        Assert.Equal(transactions[0].Endpoint.Ecu, transactions[1].Endpoint.Ecu); // same label, different ECUs
+        Assert.Equal("0x6E0003", Assert.Single(transactions[1].Decoded.DtcRecords).DtcText);
     }
 
     [Fact]

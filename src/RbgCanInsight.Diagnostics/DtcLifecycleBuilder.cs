@@ -354,7 +354,7 @@ public static class DtcObservationSources
     {
         ArgumentNullException.ThrowIfNull(transactions);
         var result = new List<DtcObservation>();
-        var formats = new Dictionary<string, DtcFormat>(StringComparer.OrdinalIgnoreCase);
+        var formats = new Dictionary<(int Channel, uint Identifier, bool Extended), DtcFormat>();
         var ordered = transactions.OrderBy(t => t.EndTimestampNanoseconds).ThenBy(t => t.Sequence).ToArray();
         foreach (var t in ordered)
         {
@@ -367,12 +367,12 @@ public static class DtcObservationSources
                     DtcReportParser.Parse(response.Payload) is { } report)
                 {
                     if (report.Kind == DtcResponseKind.Count && report.FormatIdentifier is { } id)
-                        formats[ecu] = DtcFormats.FromIdentifier(id);
+                        formats[UdsTransactionAnalyzer.DtcResponder(t.Responses)!.Value] = DtcFormats.FromIdentifier(id);
                     else if (report.FormatIdentifier is { } listFormat && report.Kind == DtcResponseKind.StatusList)
-                        formats[ecu] = DtcFormats.FromIdentifier(listFormat);
+                        formats[UdsTransactionAnalyzer.DtcResponder(t.Responses)!.Value] = DtcFormats.FromIdentifier(listFormat);
                 }
-                formats.TryGetValue(ecu, out var format);
-                DtcFormat? known = formats.ContainsKey(ecu) ? format : null;
+                DtcFormat? known = UdsTransactionAnalyzer.DtcResponder(t.Responses) is { } responder &&
+                    formats.TryGetValue(responder, out var format) ? format : null;
                 foreach (var dtc in t.Decoded.Dtcs)
                 {
                     var records = t.Decoded.DtcRecords.Where(r => r.Code == dtc.Code).ToArray();

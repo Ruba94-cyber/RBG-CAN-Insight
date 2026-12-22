@@ -264,8 +264,9 @@ public static class UdsTransactionAnalyzer
 
         var flowControlIndex = BuildFlowControlIndex(frames, sourceAt);
         var transactions = new List<DiagnosticTransaction>();
-        // DTCFormatIdentifier learned per ECU from earlier ReadDTCInformation responses (list responses do not carry it).
-        var learnedDtcFormats = new Dictionary<string, DtcFormat>(StringComparer.OrdinalIgnoreCase);
+        // DTCFormatIdentifier learned from earlier ReadDTCInformation responses (list responses do not carry it).
+        // Keyed by channel and response identifier: endpoint labels can repeat across channels and responders.
+        var learnedDtcFormats = new Dictionary<(int Channel, uint Identifier, bool Extended), DtcFormat>();
         var buildTotal = completed.Count + orphans.Count;
         var buildIndex = 0;
         foreach (var item in completed.OrderBy(item => item.Pending.Request.StartTimestampNanoseconds))
@@ -291,8 +292,9 @@ public static class UdsTransactionAnalyzer
                 frames,
                 sourceAt,
                 prefixes,
-                learnedDtcFormats.TryGetValue(builtEndpoint.Ecu ?? string.Empty, out var knownFormat) ? knownFormat : null);
-            LearnDtcFormat(learnedDtcFormats, builtEndpoint.Ecu, built);
+                DtcResponder(item.Pending.Responses) is { } responder &&
+                    learnedDtcFormats.TryGetValue(responder, out var knownFormat) ? knownFormat : null);
+            LearnDtcFormat(learnedDtcFormats, built);
             transactions.Add(built);
         }
 
@@ -475,14 +477,23 @@ public static class UdsTransactionAnalyzer
         }
     }
 
-    private static void LearnDtcFormat(Dictionary<string, DtcFormat> learned, string? ecu, DiagnosticTransaction transaction)
+    /// <summary>Address of the ECU that sent the ReadDTCInformation response, when there is one.</summary>
+    internal static (int Channel, uint Identifier, bool Extended)? DtcResponder(IReadOnlyList<IsoTpMessage> responses)
     {
-        if (string.IsNullOrEmpty(ecu) || transaction.Decoded.ServiceId != 0x19 || transaction.Outcome != DiagnosticOutcome.Positive)
+        var response = responses.LastOrDefault(r => r.Payload.Length > 0 && r.Payload[0] == 0x59);
+        return response is null ? null : (response.Channel, response.Identifier, response.IsExtended);
+    }
+
+    private static void LearnDtcFormat(Dictionary<(int Channel, uint Identifier, bool Extended), DtcFormat> learned,
+        DiagnosticTransaction transaction)
+    {
+        if (transaction.Decoded.ServiceId != 0x19 || transaction.Outcome != DiagnosticOutcome.Positive ||
+            DtcResponder(transaction.Responses) is not { } responder)
             return;
         var response = transaction.Responses.LastOrDefault(r => r.Payload.Length > 0 && r.Payload[0] == 0x59);
         if (response is null || DtcReportParser.Parse(response.Payload) is not { FormatIdentifier: { } id })
             return;
-        learned[ecu] = DtcFormats.FromIdentifier(id);
+        learned[responder] = DtcFormats.FromIdentifier(id);
     }
 
     private static DiagnosticTransaction Build(
