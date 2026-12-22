@@ -307,6 +307,11 @@ public static class DoipFrameReader
 
             var key = (seg.SrcIp, seg.SrcPort, seg.DstIp, seg.DstPort);
             if (!flows.TryGetValue(key, out var flow)) flows[key] = flow = new Flow();
+            // A FIN that is ahead of the stream means earlier data is still missing: keep the flow so that its
+            // retransmission is delivered before the segments held behind it.
+            if (!seg.Rst && seg.Fin && seg.Payload.Length == 0 && flow.HaveSequence &&
+                unchecked((int)(seg.Sequence - flow.NextSequence)) > 0)
+                continue;
             if (seg.Rst || seg.Fin && seg.Payload.Length == 0)
             {
                 FlushFuture(flow, srcEp, dstEp, messages, uds, issues);
@@ -316,8 +321,8 @@ public static class DoipFrameReader
             }
             if (seg.Syn)
             {
-                flow.Future.Clear();
-                flow.FutureBytes = 0;
+                // A new connection on the same ports: data still held for the old one is delivered, with its gap reported.
+                FlushFuture(flow, srcEp, dstEp, messages, uds, issues);
                 flow.NextSequence = unchecked(seg.Sequence + 1);
                 flow.HaveSequence = true;
                 flow.ClearBuffer();
@@ -364,7 +369,8 @@ public static class DoipFrameReader
         {
             // Retransmission (fully or partly old data): keep only bytes not seen yet.
             skip = -delta;
-            if (skip >= payload.Length) return;
+            // The unsigned compare also covers a distance of 2^31, where the negation stays negative.
+            if ((uint)skip >= (uint)payload.Length) return;
         }
         flow.NextSequence = unchecked(sequence + (uint)payload.Length);
         if (flow.Count == 0)

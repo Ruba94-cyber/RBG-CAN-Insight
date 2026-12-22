@@ -13,6 +13,50 @@ public sealed class DoipReassemblyTests
     private static byte[] Msg(byte sid, byte b) => PcapBuilder.DiagnosticMessage(0x0E80, 0x1010, sid, b);
 
     [Fact]
+    public void NewConnectionDoesNotSilentlyDropHeldData()
+    {
+        var m = Msg(0x3E, 1);
+        var pcap = new PcapBuilder()
+            .Packet(PcapBuilder.Tcp([], 9, Tester, Gw, flags: 0x02))
+            .Packet(PcapBuilder.Tcp(m, 40, Tester, Gw)) // 30 bytes are missing before it
+            .Packet(PcapBuilder.Tcp([], 5000, Tester, Gw, flags: 0x02))
+            .ToPcap();
+        var result = DoipFrameReader.Read(pcap);
+        Assert.Single(result.UdsMessages);
+        Assert.Contains(result.Issues, i => i.Contains("TCP gap of 30"));
+    }
+
+    [Fact]
+    public void FinAheadOfAGapWaitsForTheRetransmission()
+    {
+        var m1 = Msg(0x3E, 0);
+        var m2 = Msg(0x3E, 1);
+        var length = (uint)m1.Length;
+        var pcap = new PcapBuilder()
+            .Packet(PcapBuilder.Tcp([], 9, Tester, Gw, flags: 0x02))
+            .Packet(PcapBuilder.Tcp(m2, 10 + length, Tester, Gw))
+            .Packet(PcapBuilder.Tcp([], 10 + 2 * length, Tester, Gw, flags: 0x11))
+            .Packet(PcapBuilder.Tcp(m1, 10, Tester, Gw))
+            .ToPcap();
+        var result = DoipFrameReader.Read(pcap);
+        Assert.Empty(result.Issues);
+        Assert.Equal(new byte[] { 0, 1 }, result.UdsMessages.Select(u => u.Payload[1]).ToArray());
+    }
+
+    [Fact]
+    public void SegmentHalfTheSequenceSpaceAwayIsIgnored()
+    {
+        var pcap = new PcapBuilder()
+            .Packet(PcapBuilder.Tcp([], 9, Tester, Gw, flags: 0x02))
+            .Packet(PcapBuilder.Tcp(Msg(0x3E, 0), unchecked(10 + 0x8000_0000u), Tester, Gw))
+            .Packet(PcapBuilder.Tcp(Msg(0x3E, 1), 10, Tester, Gw))
+            .ToPcap();
+        var result = DoipFrameReader.Read(pcap);
+        Assert.Equal(1, Assert.Single(result.UdsMessages).Payload[1]);
+        Assert.Empty(result.Issues);
+    }
+
+    [Fact]
     public void SwappedSegmentsReassemble()
     {
         var m = PcapBuilder.DiagnosticMessage(0x0E80, 0x1010, 0x22, 0xF1, 0x90, 0xAA, 0xBB, 0xCC);
