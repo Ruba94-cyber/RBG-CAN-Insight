@@ -107,6 +107,22 @@ public sealed class J1939Dm12Dm4LifecycleTests
         Assert.Empty(r.Dtcs);
     }
 
+    [Theory]
+    [InlineData(0xD3, null, 2)]   // DM11, global request without any answer
+    [InlineData(0xD3, 0x00, 2)]   // DM11, acknowledged
+    [InlineData(0xCC, 0x00, 2)]   // DM3, acknowledged
+    [InlineData(0xD3, 0x01, 1)]   // DM11, rejected: nothing was cleared
+    public void Dm4_SameFreezeFrameAfterAClear_IsReportedAgain(int pgnLow, int? ackControl, int expected)
+    {
+        var frame = J1939Builder.FreezeFrame(520, 2, 1, 1, 2, 3);
+        var b = new J1939Builder().At(1).Single(Dm4, Ecu, 0xF9, frame).Advance(100)
+            .Single(0xEA00, 0xF9, ackControl is null ? (byte)0xFF : Ecu, (byte)pgnLow, 0xFE, 0x00).Advance(20);
+        if (ackControl is { } control)
+            b.Single(0xE800, Ecu, 0xF9, (byte)control, 0xFF, 0xFF, 0xFF, 0xF9, (byte)pgnLow, 0xFE, 0x00).Advance(20);
+        b.Single(Dm4, Ecu, 0xF9, frame).Advance(50).Single(Dm4, Ecu, 0xF9, frame);
+        Assert.Equal(expected, Of(Run(b), J1939DmEventKind.FreezeFrameStored).Count());
+    }
+
     [Fact]
     public void Dm4_NoFreezeFrameAnswer_IsIgnored()
     {

@@ -98,7 +98,8 @@ public static class J1939DmLifecycle
         public J1939LampStatus? Lamps;
         public long LastClearAckTime = long.MinValue;
         public string LastClearAckLabel = "";
-        public HashSet<string> FreezeFrames = [];
+        /// <summary>Freeze frames already reported, with the time they were reported.</summary>
+        public Dictionary<string, long> FreezeFrames = [];
     }
 
     private sealed record PendingRequest(
@@ -335,7 +336,18 @@ public static class J1939DmLifecycle
         AddLampEvents(m, decoded, state, events, dm);
     }
 
-    /// <summary>DM4 freeze frame: reported once per distinct SPN/FMI + data per source. It joins the history of the
+    /// <summary>True when a DM3 or DM11 request to this ECU (or to all) was sent after <paramref name="since"/> and the
+    /// ECU did not reject it. An unanswered request counts: ECUs need not answer a global one.</summary>
+    private static bool ClearedSince(IReadOnlyList<J1939DmEvent> events, int channel, byte sa, long since, long until) =>
+        events.Any(request => request.Kind == J1939DmEventKind.ClearRequested && request.Channel == channel &&
+            (request.TargetAddress == 0xFF || request.TargetAddress == sa) &&
+            request.TimestampNanoseconds > since && request.TimestampNanoseconds <= until &&
+            !events.Any(answer => answer.Kind == J1939DmEventKind.ClearRejected && answer.Channel == channel &&
+                answer.SourceAddress == sa && answer.DmLabel == request.DmLabel &&
+                answer.TimestampNanoseconds - request.TimestampNanoseconds is >= 0 and <= AckWindowNanoseconds));
+
+    /// <summary>DM4 freeze frame: reported once per distinct SPN/FMI + data per source, and again when it is stored
+    /// after a DM3 / DM11 clear. It joins the history of the
     /// DM1 lifecycle of the same SPN/FMI when that exists; otherwise the event says there was no DM1 evidence.</summary>
     private static void ApplyDm4(Message m, SourceState state, List<J1939DmEvent> events,
         Dictionary<(int, byte, int, int, string), List<J1939DmEvent>> lifecycles, List<DtcObservation> observations)
@@ -343,8 +355,11 @@ public static class J1939DmLifecycle
         if (!J1939DmDecoders.TryDecodeDm4(m.Payload, out var frame) || frame is null) return;
         var dtc = frame.Dtc;
         if (dtc.Spn == 0 && dtc.Fmi == 0 && dtc.OccurrenceCount == 0) return; // "no freeze frame" answer
-        if (!state.FreezeFrames.Add(string.Create(CultureInfo.InvariantCulture,
-                $"{dtc.Spn}/{dtc.Fmi}/{Convert.ToHexString(frame.Data)}"))) return;
+        var identity = string.Create(CultureInfo.InvariantCulture,
+            $"{dtc.Spn}/{dtc.Fmi}/{Convert.ToHexString(frame.Data)}");
+        if (state.FreezeFrames.TryGetValue(identity, out var reported) &&
+            !ClearedSince(events, m.Channel, m.Sa, reported, m.Time)) return;
+        state.FreezeFrames[identity] = m.Time;
         var linked = lifecycles.TryGetValue((m.Channel, m.Sa, dtc.Spn, dtc.Fmi, "DM1"), out var history);
         var ev = new J1939DmEvent(J1939DmEventKind.FreezeFrameStored, m.Time, m.Channel, m.Sa, dtc.Spn, dtc.Fmi,
             dtc.OccurrenceCount,
