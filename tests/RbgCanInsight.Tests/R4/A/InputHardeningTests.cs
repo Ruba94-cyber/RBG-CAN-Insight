@@ -96,11 +96,11 @@ public sealed class InputHardeningTests : IDisposable
     {
         var path = Path.Combine(_dir, "bomb.cdd");
         File.WriteAllText(path, BillionLaughs);
-        var before = GC.GetTotalAllocatedBytes(false);
+        var before = GC.GetAllocatedBytesForCurrentThread();
         var sw = Stopwatch.StartNew();
         Assert.False(DiagnosticCatalogEditor.CanEdit(path, out var reason));
         Assert.True(sw.Elapsed < TimeSpan.FromSeconds(2), $"took {sw.Elapsed}");
-        Assert.True(GC.GetTotalAllocatedBytes(false) - before < 100L * 1024 * 1024);
+        Assert.True(GC.GetAllocatedBytesForCurrentThread() - before < 100L * 1024 * 1024);
         Assert.False(string.IsNullOrEmpty(reason));
         Assert.ThrowsAny<Exception>(() => DiagnosticCatalogEditor.SaveCopy(path, Path.Combine(_dir, "out.cdd"),
             [new DiagnosticTextEdit(1, "a", "b", "c", "d")]));
@@ -175,10 +175,10 @@ public sealed class InputHardeningTests : IDisposable
     public void VectorSnapshotJson_70MbSparseFile_IsRejectedWithoutReading()
     {
         var path = Sparse("snap.json", 70L * 1024 * 1024);
-        var before = GC.GetTotalAllocatedBytes(false);
+        var before = GC.GetAllocatedBytesForCurrentThread();
         var ex = Assert.Throws<InvalidDataException>(() => VectorConfigurationImportManager.Import(path));
         Assert.Contains("snap.json", ex.Message);
-        Assert.True(GC.GetTotalAllocatedBytes(false) - before < 32L * 1024 * 1024);
+        Assert.True(GC.GetAllocatedBytesForCurrentThread() - before < 32L * 1024 * 1024);
     }
 
     [Fact]
@@ -197,11 +197,11 @@ public sealed class InputHardeningTests : IDisposable
         var trace = Path.Combine(_dir, "t.asc");
         File.WriteAllText(trace, "date x\n");
         Sparse(Path.GetFileName(TraceSidecarIndex.PathFor(trace)), InputLimits.MaxJsonFileBytes + 1);
-        var before = GC.GetTotalAllocatedBytes(false);
+        var before = GC.GetAllocatedBytesForCurrentThread();
         Assert.False(TraceSidecarIndex.TryLoad(trace, out var index, out var reason));
         Assert.Null(index);
         Assert.Contains("too large", reason);
-        Assert.True(GC.GetTotalAllocatedBytes(false) - before < 32L * 1024 * 1024);
+        Assert.True(GC.GetAllocatedBytesForCurrentThread() - before < 32L * 1024 * 1024);
     }
 
     [Fact]

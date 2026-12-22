@@ -8,8 +8,17 @@ using Xunit;
 
 namespace RbgCanInsight.Tests.R4.B;
 
+/// <summary>Tests that read the process-wide heap size (GC.GetTotalMemory) run alone, so that the allocations of
+/// other test classes are not counted against their limits.</summary>
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class MemoryMeasurementCollection
+{
+    public const string Name = "memory measurements";
+}
+
 /// <summary>R4-10 (transport and stateful analyzers): random ISO-TP frame sequences, random DoIP TCP segment streams,
 /// random XCP/CCP traffic and random UDS message pairs through the transfer / authentication / conformance analyzers.</summary>
+[Collection(MemoryMeasurementCollection.Name)]
 public sealed class TransportAndAnalyzerFuzzTests
 {
     [Fact]
