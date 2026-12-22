@@ -45,7 +45,7 @@ public sealed class SelectedDidExportTests
         Assert.Equal("0xF190", coverage[2]);
         Assert.Equal("0", coverage[4]);
         Assert.Equal("1", coverage[5]);
-        Assert.True(coverage[7].StartsWith("FALLBACK", StringComparison.Ordinal));
+        Assert.StartsWith("FALLBACK", coverage[7]);
 
         Assert.All(sheets.Where(sheet => sheet.Name is not (
                 "DIDs" or "DID Fields" or "DID Values" or

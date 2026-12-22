@@ -37,7 +37,7 @@ public sealed class DerivedSeriesToolsTests
         Assert.Contains("not recorded", timeline.DatabaseName);
         Assert.Equal(2, timeline.Samples.Count);
         Assert.All(timeline.Samples, s => Assert.Equal(-1, s.FrameIndex));
-        Assert.Equal(DerivedSeriesTools.ToSampleSeries(timeline).Values.Length, 2);
+        Assert.Equal(2, DerivedSeriesTools.ToSampleSeries(timeline).Values.Length);
     }
 
     [Fact]

@@ -46,6 +46,39 @@ public sealed class OdxFieldCoding : IEquatable<OdxFieldCoding>
         $"ODX DOP '{DopName}' " + (Compu is null ? "has no COMPU-METHOD" : $"COMPU-METHOD {Compu.RawCategory}") +
         (DimensionText.Length > 0 ? $"; unit dimension {DimensionText}" : "");
 
+    /// <summary>Number of packed-BCD digits (whole nibbles) when the coded value is BCD wider than the scale-table path
+    /// handles; 0 for ordinary coded values. The raw integer is first turned into its decimal value, then converted.</summary>
+    public int BcdDigits { get; private set; }
+
+    /// <summary>A copy of this coding that treats the raw integer as packed BCD with <paramref name="digits"/> digits.</summary>
+    public OdxFieldCoding AsBcd(int digits)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(digits, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(digits, 16);
+        var copy = (OdxFieldCoding)MemberwiseClone();
+        copy.BcdDigits = digits;
+        copy.Signature = Signature + "|BCD" + digits.ToString(CultureInfo.InvariantCulture);
+        return copy;
+    }
+
+    /// <summary>Packed BCD (high nibble first) of <see cref="BcdDigits"/> digits to its decimal value; false when a nibble
+    /// is above 9 or the value is not exactly representable as a double (above 2^53).</summary>
+    public bool TryBcdValue(ulong raw, out double value)
+    {
+        value = 0;
+        if (BcdDigits == 0) return false;
+        ulong result = 0;
+        for (var i = BcdDigits - 1; i >= 0; i--)
+        {
+            var nibble = (raw >> (4 * i)) & 0xF;
+            if (nibble > 9) return false;
+            result = result * 10 + nibble;
+        }
+        if (result > 9007199254740991UL) return false;
+        value = result;
+        return true;
+    }
+
     /// <summary>True when an evaluator can produce physical output (or flagged results) for this field.</summary>
     public bool IsEvaluable => Compu is { Category: not OdxCompuCategory.Unsupported, Malformed: false } && !_constraintMalformed;
 

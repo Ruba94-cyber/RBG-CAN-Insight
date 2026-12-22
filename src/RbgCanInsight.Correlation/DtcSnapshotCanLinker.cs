@@ -10,13 +10,14 @@ namespace RbgCanInsight.Correlation;
 public sealed record DtcSnapshotCanLink(
     DecodedDtcRecordValue SnapshotField,
     UdsCanCorrelationResult Correlation,
-    bool SnapshotRecordFullyDecoded = true)
+    bool SnapshotRecordFullyDecoded = true,
+    int RecordNumber = -1)
 {
     public int Did => SnapshotField.Did ?? -1;
     public string FieldScope => Correlation.ObservedField.Contains('/')
         ? "Recorded field" : "DID only";
     public string EvidenceSummary =>
-        $"Snapshot DID 0x{Did:X4}: original CAN bytes verified; " +
+        $"Snapshot{(RecordNumber >= 0 ? $" record 0x{RecordNumber:X2}" : string.Empty)} DID 0x{Did:X4}: original CAN bytes verified; " +
         $"{Correlation.PairCount} separate source-backed DID/CAN pair(s) " +
         $"in the same recording. Match scope: {FieldScope}. " +
         (SnapshotRecordFullyDecoded ? string.Empty :
@@ -124,7 +125,7 @@ public static class DtcSnapshotCanLinker
                     !string.Equals(snapshotUnit, dbcUnit, StringComparison.Ordinal))
                     continue;
                 links.Add(new DtcSnapshotCanLink(field, correlation,
-                    item.Record.IsFullyDecoded));
+                    item.Record.IsFullyDecoded, item.Record.RecordNumber));
             }
         }
 

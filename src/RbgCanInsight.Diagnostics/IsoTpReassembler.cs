@@ -31,21 +31,24 @@ public static class IsoTpReassembler
         CancellationToken cancellationToken = default,
         IProgress<UdsAnalysisProgress>? progress = null,
         Func<int, int>? sourceAt = null,
-        int addressingPrefixBytes = 0)
+        int addressingPrefixBytes = 0,
+        IReadOnlyDictionary<(int Channel, uint Identifier, bool Extended), int>? prefixByKey = null)
     {
         ArgumentNullException.ThrowIfNull(frames);
         // ISO 15765-2 clause 10: normal/normal-fixed addressing has no address byte in the CAN data
         // field (prefix 0); extended addressing (N_TA) and mixed addressing (N_AE) put one address
         // byte in front of the N_PCI byte (prefix 1). The prefix is a per-capture configuration:
-        // it cannot be detected reliably from the data.
+        // it cannot be detected reliably from a single frame; IsoTpAddressingDetector estimates it per
+        // identifier from the whole trace and passes the result as prefixByKey, which overrides the
+        // global value for that transport identity.
         if (addressingPrefixBytes is < 0 or > 1)
             throw new ArgumentOutOfRangeException(nameof(addressingPrefixBytes));
         cancellationToken.ThrowIfCancellationRequested();
         var messages = new List<IsoTpMessage>();
         // Channel numbers may overlap between independent recordings in a
-        // ByTime merge. The physical logger is part of the ISO-TP state key.
-        // Without it, FF in logger A + CF in logger B fabricates a payload.
-        var active = new Dictionary<(int Source, int Channel, uint Identifier, bool Extended), Assembly>();
+        // ByTime merge. The physical logger and any N_TA/N_AE address byte
+        // are part of the ISO-TP state key so distinct transfers cannot interleave.
+        var active = new Dictionary<(int Source, int Channel, uint Identifier, bool Extended, int AddressExtension), Assembly>();
 
         for (var index = 0; index < frames.Count; index++)
         {
@@ -59,7 +62,11 @@ public static class IsoTpReassembler
                     "Reassembling ISO-TP messages", index + 1, frames.Count));
             }
             var frame = frames[index];
-            if (frame.DataLength <= addressingPrefixBytes || frame.IsError ||
+            var prefix = addressingPrefixBytes;
+            if (prefixByKey is not null &&
+                prefixByKey.TryGetValue((frame.Channel, frame.Identifier, frame.IsExtended), out var keyed))
+                prefix = keyed is 1 ? 1 : 0;
+            if (frame.DataLength <= prefix || frame.IsError ||
                 frame.Flags.HasFlag(CanFrameFlags.Remote))
                 continue;
 
@@ -67,19 +74,20 @@ public static class IsoTpReassembler
             // creates a byte[]. On multi-million-frame captures most frames
             // are unrelated to ISO-TP. Inspect PCI via GetByte before
             // allocating; ignore FC and orphan CF exactly as before.
-            var pciType = frame.GetByte(addressingPrefixBytes) >> 4;
+            var pciType = frame.GetByte(prefix) >> 4;
             if (pciType > 0x2)
                 continue;
             var source = sourceAt?.Invoke(index) ?? 0;
             if (source < 0)
                 throw new ArgumentOutOfRangeException(nameof(sourceAt),
                     "A recorded frame cannot have a negative physical source index.");
-            var key = (source, frame.Channel, frame.Identifier, frame.IsExtended);
+            var addressExtension = prefix == 1 ? frame.GetByte(0) : -1;
+            var key = (source, frame.Channel, frame.Identifier, frame.IsExtended, addressExtension);
             if (pciType == 0x2 && !active.ContainsKey(key))
                 continue;
             var bytes = frame.GetPayload();
-            if (addressingPrefixBytes > 0)
-                bytes = bytes[addressingPrefixBytes..];
+            if (prefix > 0)
+                bytes = bytes[prefix..];
             switch (pciType)
             {
                 case 0x0:

@@ -43,8 +43,7 @@ public sealed class DbcDefinitionComparerTests
              SG_ State : 16|8@1+ (1,0) [0|7] "" Dash
             VAL_ 256 State 0 "Off" 1 "On" ;
             """);
-        var row = Assert.Single(DbcDefinitionComparer.Compare(original, changed).Rows
-            .Where(item => item.Scope == "Signal" && item.Signal == "Speed"));
+        var row = Assert.Single(DbcDefinitionComparer.Compare(original, changed).Rows, item => item.Scope == "Signal" && item.Signal == "Speed");
         Assert.Equal(DbcDefinitionChange.Changed, row.Change);
         Assert.Equal(DbcDefinitionImpact.Decoding, row.Impact);
         Assert.Contains("Start bit", row.Differences);
@@ -57,8 +56,7 @@ public sealed class DbcDefinitionComparerTests
     public void DifferentRawValueMeaningsAreNotSilentlyIgnored()
     {
         var changed = Db(Basic.Replace("1 \"On\"", "1 \"Fault\""));
-        var row = Assert.Single(DbcDefinitionComparer.Compare(Db(Basic), changed).Rows
-            .Where(item => item.Scope == "Signal" && item.Signal == "State"));
+        var row = Assert.Single(DbcDefinitionComparer.Compare(Db(Basic), changed).Rows, item => item.Scope == "Signal" && item.Signal == "State");
         Assert.Equal(DbcDefinitionImpact.Decoding, row.Impact);
         Assert.Contains("Value meanings", row.Differences);
         Assert.Contains("Fault", row.CurrentDefinition);
@@ -69,7 +67,7 @@ public sealed class DbcDefinitionComparerTests
     {
         var after = Db(Basic.Replace("Engine: 8", "EngineUpdated: 8"));
         var rows = DbcDefinitionComparer.Compare(Db(Basic), after).Rows;
-        var message = Assert.Single(rows.Where(r => r.Scope == "Message"));
+        var message = Assert.Single(rows, r => r.Scope == "Message");
         Assert.Equal(DbcDefinitionChange.Changed, message.Change);
         Assert.Equal(DbcDefinitionImpact.Metadata, message.Impact);
         Assert.Contains("Message name", message.Differences);
@@ -86,8 +84,8 @@ public sealed class DbcDefinitionComparerTests
              SG_ NewSignal : 24|8@1+ (1,0) [0|10] "" Dash
             """);
         var report = DbcDefinitionComparer.Compare(Db(Basic), current);
-        Assert.Single(report.Rows.Where(x => x.Change == DbcDefinitionChange.Removed && x.Signal == "State"));
-        Assert.Single(report.Rows.Where(x => x.Change == DbcDefinitionChange.Added && x.Signal == "NewSignal"));
+        Assert.Single(report.Rows, x => x.Change == DbcDefinitionChange.Removed && x.Signal == "State");
+        Assert.Single(report.Rows, x => x.Change == DbcDefinitionChange.Added && x.Signal == "NewSignal");
     }
 
     [Fact]
@@ -139,8 +137,7 @@ public sealed class DbcDefinitionComparerTests
     public void MessageDlcChangeIsADecodingRisk()
     {
         var changed = Db(Basic.Replace("Engine: 8", "Engine: 4"));
-        var row = Assert.Single(DbcDefinitionComparer.Compare(Db(Basic), changed).Rows
-            .Where(x => x.Scope == "Message"));
+        var row = Assert.Single(DbcDefinitionComparer.Compare(Db(Basic), changed).Rows, x => x.Scope == "Message");
         Assert.Equal(DbcDefinitionImpact.Decoding, row.Impact);
         Assert.Contains("DLC", row.Differences);
     }
@@ -160,8 +157,7 @@ public sealed class DbcDefinitionComparerTests
              SG_ Value m1 : 8|8@1+ (1,0) [0|255] "" ECU
             SG_MUL_VAL_ 256 Value Selector 2-4;
             """);
-        var row = Assert.Single(DbcDefinitionComparer.Compare(before, after).Rows
-            .Where(item => item.Scope == "Signal" && item.Signal == "Value"));
+        var row = Assert.Single(DbcDefinitionComparer.Compare(before, after).Rows, item => item.Scope == "Signal" && item.Signal == "Value");
         Assert.Equal(DbcDefinitionChange.Changed, row.Change);
         Assert.Equal(DbcDefinitionImpact.Decoding, row.Impact);
         Assert.Contains("Mux conditions", row.Differences);
@@ -182,8 +178,7 @@ public sealed class DbcDefinitionComparerTests
              SG_ Speed : 0|8@1+ (1,0) [0|250] "km/h" ECU
             BA_ "GenSigStartValue" SG_ 256 Speed 30;
             """);
-        var row = Assert.Single(DbcDefinitionComparer.Compare(before, after).Rows
-            .Where(item => item.Scope == "Signal" && item.Signal == "Speed"));
+        var row = Assert.Single(DbcDefinitionComparer.Compare(before, after).Rows, item => item.Scope == "Signal" && item.Signal == "Speed");
         Assert.Equal(DbcDefinitionChange.Changed, row.Change);
         Assert.Equal(DbcDefinitionImpact.Metadata, row.Impact);
         Assert.Contains("Attributes", row.Differences);
@@ -194,7 +189,7 @@ public sealed class DbcDefinitionComparerTests
     public void UnchangedRecordsStillHaveFullExplainableDefinitions()
     {
         var report = DbcDefinitionComparer.Compare(Db(Basic), Db(Basic));
-        var speed = Assert.Single(report.Rows.Where(x => x.Signal == "Speed"));
+        var speed = Assert.Single(report.Rows, x => x.Signal == "Speed");
         Assert.Contains("start=0", speed.BaselineDefinition);
         Assert.Contains("factor=0.01", speed.CurrentDefinition);
         Assert.Contains("11-bit", speed.FrameFormat);

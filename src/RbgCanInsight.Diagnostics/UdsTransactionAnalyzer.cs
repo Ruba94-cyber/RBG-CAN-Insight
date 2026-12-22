@@ -58,11 +58,40 @@ public static class UdsTransactionAnalyzer
     {
         catalogs ??= [];
         var kwp = KwpServiceDecoder.IsKwpCatalogSet(catalogs);
+        var prefixes = IsoTpAddressingDetector.DetectPrefixes(frames);
         var messages = IsoTpReassembler.Reassemble(
-                frames, cancellationToken, progress, sourceAt)
+                frames, cancellationToken, progress, sourceAt, 0, prefixes)
             .Where(message => IsPlausibleUds(message, kwp))
             .OrderBy(message => message.StartTimestampNanoseconds)
             .ToArray();
+        return AnalyzeMessages(frames, messages, catalogs, kwp, prefixes, progress, cancellationToken, sourceAt);
+    }
+
+    /// <summary>Pairs already-reassembled UDS messages that did not come from CAN frames (DoIP / UDS over Ethernet:
+    /// every message is complete and carried by one packet). Frame indices of the messages are capture packet
+    /// indices; no CAN source-byte verification is attempted.</summary>
+    public static IReadOnlyList<DiagnosticTransaction> AnalyzeMessages(
+        IReadOnlyList<IsoTpMessage> messages,
+        IReadOnlyList<DidCatalog>? catalogs = null,
+        CancellationToken cancellationToken = default)
+    {
+        catalogs ??= [];
+        var kwp = KwpServiceDecoder.IsKwpCatalogSet(catalogs);
+        var plausible = messages.Where(message => IsPlausibleUds(message, kwp))
+            .OrderBy(message => message.StartTimestampNanoseconds).ToArray();
+        return AnalyzeMessages([], plausible, catalogs, kwp, null, null, cancellationToken, null);
+    }
+
+    private static IReadOnlyList<DiagnosticTransaction> AnalyzeMessages(
+        IReadOnlyList<CanFrame> frames,
+        IsoTpMessage[] messages,
+        IReadOnlyList<DidCatalog> catalogs,
+        bool kwp,
+        IReadOnlyDictionary<(int Channel, uint Identifier, bool Extended), int>? prefixes,
+        IProgress<UdsAnalysisProgress>? progress,
+        CancellationToken cancellationToken,
+        Func<int, int>? sourceAt)
+    {
         // Outstanding requests on unrelated buses, identifier widths or
         // services cannot match the same response. Index by that
         // immutable transport discriminator rather than scanning the
@@ -235,6 +264,9 @@ public static class UdsTransactionAnalyzer
 
         var flowControlIndex = BuildFlowControlIndex(frames, sourceAt);
         var transactions = new List<DiagnosticTransaction>();
+        // DTCFormatIdentifier learned from earlier ReadDTCInformation responses (list responses do not carry it).
+        // Keyed by channel and response identifier: endpoint labels can repeat across channels and responders.
+        var learnedDtcFormats = new Dictionary<(int Channel, uint Identifier, bool Extended), DtcFormat>();
         var buildTotal = completed.Count + orphans.Count;
         var buildIndex = 0;
         foreach (var item in completed.OrderBy(item => item.Pending.Request.StartTimestampNanoseconds))
@@ -246,18 +278,24 @@ public static class UdsTransactionAnalyzer
                 progress?.Report(new UdsAnalysisProgress("Building transactions", buildIndex, buildTotal));
             }
 
-            transactions.Add(Build(
+            var builtEndpoint = ResolveObservedEndpoint(
+                item.Pending.Request, item.Pending.Responses,
+                item.Pending.Endpoint, catalogs);
+            var built = Build(
                 transactions.Count + 1,
                 item.Pending.Request,
                 item.Pending.Responses,
-                ResolveObservedEndpoint(
-                    item.Pending.Request, item.Pending.Responses,
-                    item.Pending.Endpoint, catalogs),
+                builtEndpoint,
                 item.Outcome,
                 catalogs,
                 flowControlIndex,
                 frames,
-                sourceAt));
+                sourceAt,
+                prefixes,
+                DtcResponder(item.Pending.Responses) is { } responder &&
+                    learnedDtcFormats.TryGetValue(responder, out var knownFormat) ? knownFormat : null);
+            LearnDtcFormat(learnedDtcFormats, built);
+            transactions.Add(built);
         }
 
         foreach (var (orphan, orphanReason) in orphans)
@@ -278,16 +316,83 @@ public static class UdsTransactionAnalyzer
                 catalogs,
                 flowControlIndex,
                 frames,
-                sourceAt);
+                sourceAt,
+                prefixes);
             if (orphanReason is not null)
                 orphanTransaction = orphanTransaction with { Quality = "Ambiguous · " + orphanReason };
             transactions.Add(orphanTransaction);
         }
 
-        return transactions
+        var ordered = transactions
             .OrderBy(transaction => transaction.StartTimestampNanoseconds)
             .Select((transaction, index) => transaction with { Sequence = index + 1 })
             .ToArray();
+        return GradeRecognition(ordered, catalogs, prefixes, kwp);
+    }
+
+    /// <summary>Attaches a certainty level and one-line reason to every transaction. Paired
+    /// request/response on an OEM identifier is Confirmed by the pairing itself; an unpaired one is
+    /// at most Probable (identifier already proven by another pair) or Hypothetical.</summary>
+    private static DiagnosticTransaction[] GradeRecognition(
+        DiagnosticTransaction[] transactions,
+        IReadOnlyList<DidCatalog> catalogs,
+        IReadOnlyDictionary<(int Channel, uint Identifier, bool Extended), int>? prefixes,
+        bool kwp)
+    {
+        static bool IsPaired(DiagnosticTransaction t) =>
+            t.Request is not null && t.Responses.Count > 0 &&
+            t.Outcome is DiagnosticOutcome.Positive or DiagnosticOutcome.Negative;
+
+        var learned = new HashSet<(uint, bool)>();
+        foreach (var t in transactions.Where(IsPaired))
+        {
+            learned.Add((t.Request!.Identifier, t.Request.IsExtended));
+            foreach (var response in t.Responses)
+                learned.Add((response.Identifier, response.IsExtended));
+        }
+
+        var protocol = kwp ? RecognitionProtocol.Kwp : RecognitionProtocol.Uds;
+        var result = new DiagnosticTransaction[transactions.Length];
+        for (var i = 0; i < transactions.Length; i++)
+        {
+            var t = transactions[i];
+            var anchor = t.Request ?? t.Responses[0];
+            var standard = DiagnosticIdClassifier.ClassifyId(anchor.Identifier, anchor.IsExtended);
+            var usesPrefix = PrefixOf(prefixes, t.Request) == 1 || t.Responses.Any(m => PrefixOf(prefixes, m) == 1);
+            var addressing = usesPrefix
+                ? RecognitionAddressing.Extended
+                : standard ?? RecognitionAddressing.Normal;
+
+            DiagnosticRecognition recognition;
+            if (standard is not null)
+            {
+                recognition = new(RecognitionConfidence.Confirmed, protocol, addressing,
+                    RecognitionReasons.StandardIdentifier);
+            }
+            else if (IsPaired(t))
+            {
+                var response = t.Responses[^1].Payload;
+                recognition = new(RecognitionConfidence.Confirmed, protocol, addressing,
+                    RecognitionReasons.RequestResponsePair(t.Request!.Payload[0], response.Length > 0 ? response[0] : (byte)0));
+            }
+            else if (t.Request is not null && HasCatalogEvidence(t.Request, catalogs))
+            {
+                recognition = new(RecognitionConfidence.Confirmed, protocol, addressing,
+                    RecognitionReasons.CatalogDid);
+            }
+            else if (learned.Contains((anchor.Identifier, anchor.IsExtended)))
+            {
+                recognition = new(RecognitionConfidence.Probable, protocol, addressing,
+                    RecognitionReasons.LearnedIdentifier);
+            }
+            else
+            {
+                recognition = new(RecognitionConfidence.Hypothetical, protocol, addressing,
+                    RecognitionReasons.PayloadShapeOnly);
+            }
+            result[i] = t with { Recognition = recognition };
+        }
+        return result;
     }
 
     /// <summary>Per-channel, timestamp-sorted flow-control frame indices, built once per analysis
@@ -372,6 +477,25 @@ public static class UdsTransactionAnalyzer
         }
     }
 
+    /// <summary>Address of the ECU that sent the ReadDTCInformation response, when there is one.</summary>
+    internal static (int Channel, uint Identifier, bool Extended)? DtcResponder(IReadOnlyList<IsoTpMessage> responses)
+    {
+        var response = responses.LastOrDefault(r => r.Payload.Length > 0 && r.Payload[0] == 0x59);
+        return response is null ? null : (response.Channel, response.Identifier, response.IsExtended);
+    }
+
+    private static void LearnDtcFormat(Dictionary<(int Channel, uint Identifier, bool Extended), DtcFormat> learned,
+        DiagnosticTransaction transaction)
+    {
+        if (transaction.Decoded.ServiceId != 0x19 || transaction.Outcome != DiagnosticOutcome.Positive ||
+            DtcResponder(transaction.Responses) is not { } responder)
+            return;
+        var response = transaction.Responses.LastOrDefault(r => r.Payload.Length > 0 && r.Payload[0] == 0x59);
+        if (response is null || DtcReportParser.Parse(response.Payload) is not { FormatIdentifier: { } id })
+            return;
+        learned[responder] = DtcFormats.FromIdentifier(id);
+    }
+
     private static DiagnosticTransaction Build(
         int sequence,
         IsoTpMessage? request,
@@ -381,14 +505,17 @@ public static class UdsTransactionAnalyzer
         IReadOnlyList<DidCatalog> catalogs,
         IReadOnlyDictionary<(int Source, int Channel), FlowControlIndexEntry> flowControlIndex,
         IReadOnlyList<CanFrame> frames,
-        Func<int, int>? sourceAt)
+        Func<int, int>? sourceAt,
+        IReadOnlyDictionary<(int Channel, uint Identifier, bool Extended), int>? prefixes = null,
+        DtcFormat? dtcFormat = null)
     {
         // Only a unique catalog-confirmed endpoint constrains ECU-specific
         // DID and DTC layouts. Inferred CAN addressing is not a verified
         // OEM identity; retain the conservative globally-unique fallback.
         var decoded = UdsServiceDecoder.Decode(
             request, responses, catalogs,
-            endpoint.Evidence == DiagnosticEvidence.Confirmed ? endpoint.Ecu : null);
+            endpoint.Evidence == DiagnosticEvidence.Confirmed ? endpoint.Ecu : null,
+            dtcFormat);
         if (decoded.Values.Count > 0 || decoded.DtcRecords.Count > 0)
         {
             // Both DID and DTC snapshot/extended-data fields have precise
@@ -402,8 +529,9 @@ public static class UdsTransactionAnalyzer
                 message.Payload.Length > 0 && message.Payload[0] != 0x7F)
                 ?? responses.LastOrDefault();
             IsoTpSourceByteIndex? sourceIndex = null;
-            if (response is { IsComplete: true })
-                IsoTpSourceByteIndex.TryBuild(frames, response, out sourceIndex);
+            if (response is { IsComplete: true } && frames.Count > 0)
+                IsoTpSourceByteIndex.TryBuild(frames, response, out sourceIndex,
+                    PrefixOf(prefixes, response));
 
             var verified = new List<DecodedDiagnosticValue>(decoded.Values.Count);
             foreach (var value in decoded.Values)
@@ -485,6 +613,10 @@ public static class UdsTransactionAnalyzer
             }
             decoded = decoded with { Values = verified };
         }
+        var usesAddressByte = PrefixOf(prefixes, request) == 1 ||
+            responses.Any(message => PrefixOf(prefixes, message) == 1);
+        if (usesAddressByte)
+            endpoint = endpoint with { Addressing = endpoint.Addressing + " · Extended addressing (address byte before PCI)" };
         var start = request?.StartTimestampNanoseconds ?? responses.First().StartTimestampNanoseconds;
         var end = responses.Count > 0 ? responses[^1].EndTimestampNanoseconds : request?.EndTimestampNanoseconds ?? start;
         var frameIndices = (request?.FrameIndices ?? [])
@@ -551,6 +683,13 @@ public static class UdsTransactionAnalyzer
             quality);
     }
 
+    private static int PrefixOf(
+        IReadOnlyDictionary<(int Channel, uint Identifier, bool Extended), int>? prefixes,
+        IsoTpMessage? message) =>
+        message is not null && prefixes is not null &&
+        prefixes.TryGetValue((message.Channel, message.Identifier, message.IsExtended), out var prefix)
+            ? prefix : 0;
+
     private static bool IsPlausibleUds(IsoTpMessage message, bool kwp = false)
     {
         if (message.Payload.Length == 0) return false;
@@ -601,7 +740,7 @@ public static class UdsTransactionAnalyzer
                 request.Length >= 4 && response.Length >= 4 &&
                 (request[1] & 0x7F) == (response[1] & 0x7F) &&
                 request[2] == response[2] && request[3] == response[3],
-            0x10 or 0x11 or 0x19 or 0x27 or 0x28 or 0x3E or 0x85 or 0x87 =>
+            0x10 or 0x11 or 0x19 or 0x27 or 0x28 or 0x29 or 0x2C or 0x3E or 0x83 or 0x85 or 0x86 or 0x87 =>
                 request.Length >= 2 && response.Length >= 2 &&
                 (request[1] & 0x7F) == (response[1] & 0x7F),
             _ => true
@@ -633,10 +772,10 @@ public static class UdsTransactionAnalyzer
     /// addressing (0x18DB target-source).</summary>
     private static bool IsFunctionalRequest(IsoTpMessage request) =>
         request.IsExtended
-            ? (request.Identifier & 0x1FFF0000u) == 0x18DB0000u
+            ? DiagnosticIdClassifier.IsFunctional29Bit(request.Identifier)
             : request.Identifier == 0x7DF;
 
-    private static bool EndpointsCompatible(
+    internal static bool EndpointsCompatible(
         IsoTpMessage request,
         IsoTpMessage response,
         IReadOnlyList<DidCatalog> catalogs)
@@ -663,13 +802,44 @@ public static class UdsTransactionAnalyzer
         {
             return response.Identifier is >= 0x7E8 and <= 0x7EF;
         }
+        if (request.IsExtended && response.IsExtended &&
+            (request.Identifier > 0x1FFFFFFFu || response.Identifier > 0x1FFFFFFFu))
+        {
+            // DoIP synthetic identifiers encode (sourceLogicalAddress << 16) | targetLogicalAddress, which can
+            // exceed the 29-bit CAN range. Pair strictly by swapped 16-bit logical addresses.
+            return (request.Identifier >> 16) == (response.Identifier & 0xFFFF) &&
+                   (request.Identifier & 0xFFFF) == (response.Identifier >> 16);
+        }
+        if (request.IsExtended && response.IsExtended &&
+            (request.Identifier >> 16) == (response.Identifier & 0xFFFF) &&
+            (request.Identifier >> 16) >= 0x0100u &&
+            !(IsNormalFixed(request.Identifier) && IsNormalFixed(response.Identifier) &&
+              (request.Identifier & 0x00FF0000u) is 0x00DA0000u or 0x00DB0000u &&
+              (response.Identifier & 0x00FF0000u) == 0x00DA0000u &&
+              (request.Identifier >> 24) == (response.Identifier >> 24)))
+        {
+            // DoIP synthetic identifiers within the 29-bit range (e.g. tester 0x0E80 -> 0x1010,
+            // or logical addresses whose low byte happens to be 0xDA/0xDB) must match both 16-bit addresses.
+            return (request.Identifier & 0xFFFF) == (response.Identifier >> 16);
+        }
         if (request.IsExtended && response.IsExtended && IsNormalFixed(request.Identifier) && IsNormalFixed(response.Identifier))
         {
             // A functional request (0x18DB) is answered physically (0x18DA) by each ECU with its
             // own source address, addressed back to the tester.
             if (IsFunctionalRequest(request))
-                return (response.Identifier & 0x1FFF0000u) == 0x18DA0000u &&
+                return IsNormalFixed(response.Identifier) && !DiagnosticIdClassifier.IsFunctional29Bit(response.Identifier) &&
                        Source(request.Identifier) == Target(response.Identifier);
+            return !DiagnosticIdClassifier.IsFunctional29Bit(response.Identifier) &&
+                   Source(request.Identifier) == Target(response.Identifier) &&
+                   Target(request.Identifier) == Source(response.Identifier);
+        }
+        if (request.IsExtended && response.IsExtended &&
+            IsJ1939Pdu1(request.Identifier) && IsJ1939Pdu1(response.Identifier) &&
+            ((request.Identifier >> 16) & 0x3FFu) == ((response.Identifier >> 16) & 0x3FFu))
+        {
+            // Custom J1939 UDS PDU1 PGNs (PF < 0xF0, e.g. PropA 0xEF00) share PF/DP and swap DA/SA.
+            if (Target(request.Identifier) == 0xFF)
+                return Source(request.Identifier) == Target(response.Identifier);
             return Source(request.Identifier) == Target(response.Identifier) &&
                    Target(request.Identifier) == Source(response.Identifier);
         }
@@ -841,11 +1011,11 @@ public static class UdsTransactionAnalyzer
     }
 
     private static bool IsConventionalDiagnosticIdentifier(IsoTpMessage message) =>
-        message.IsExtended
-            ? IsNormalFixed(message.Identifier)
-            : message.Identifier is >= 0x700 and <= 0x7FF;
+        DiagnosticIdClassifier.ClassifyId(message.Identifier, message.IsExtended) is not null;
 
-    private static bool IsNormalFixed(uint id) => (id & 0x1FFF0000u) is 0x18DA0000u or 0x18DB0000u;
+    private static bool IsNormalFixed(uint id) =>
+        DiagnosticIdClassifier.ClassifyId(id, true) is not null;
+    private static bool IsJ1939Pdu1(uint id) => ((id >> 16) & 0xFFu) < 0xF0u && (id & 0x02000000u) == 0;
     private static byte Target(uint id) => (byte)((id >> 8) & 0xFF);
     private static byte Source(uint id) => (byte)(id & 0xFF);
 }

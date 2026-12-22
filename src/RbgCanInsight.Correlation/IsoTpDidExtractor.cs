@@ -63,6 +63,53 @@ public static class IsoTpDidExtractor
                 });
     }
 
+    /// <summary>
+    /// Values of catalog DIDs that were read through a dynamically defined DID (service 0x2C define by identifier,
+    /// then 0x22 of the dynamic DID). A slice is only decoded when it is the complete data of its source DID
+    /// (position 1, exactly the scalar's length); parts of larger records stay raw. The value is attributed to the
+    /// SOURCE DID so it lands in the same series as a direct 0x22 read.
+    /// </summary>
+    public static IReadOnlyList<DidObservedValue> ExtractDynamic(
+        IReadOnlyList<CanFrame> frames,
+        IReadOnlyList<DidParameter> dids,
+        Func<int, int>? sourceAt = null)
+    {
+        ArgumentNullException.ThrowIfNull(frames);
+        ArgumentNullException.ThrowIfNull(dids);
+        var definitions = dids
+            .GroupBy(did => did.Did)
+            .Where(group => group.Select(did => did.Ecu)
+                .Distinct(StringComparer.OrdinalIgnoreCase).Count() == 1)
+            .ToDictionary(group => group.Key, group => group.First());
+        if (definitions.Count == 0 || frames.Count == 0) return [];
+
+        // Like the direct extractor: never combine independent physical recordings.
+        if (sourceAt is not null)
+        {
+            var first = sourceAt(0);
+            for (var i = 0; i < frames.Count; i++)
+                if (sourceAt(i) < 0 || sourceAt(i) != first) return [];
+        }
+
+        var messages = RbgCanInsight.Diagnostics.IsoTpReassembler.Reassemble(frames, sourceAt: sourceAt);
+        var analysis = RbgCanInsight.Diagnostics.DynamicDidTracker.Analyze(messages);
+        var result = new List<DidObservedValue>();
+        foreach (var read in analysis.Reads)
+        {
+            foreach (var slice in read.Slices)
+            {
+                if (slice.IsTruncated ||
+                    slice.Source.Kind != RbgCanInsight.Diagnostics.DynamicDidSourceKind.ByIdentifier ||
+                    slice.Source.Position != 1 ||
+                    !definitions.TryGetValue(slice.Source.SourceDid, out var definition) ||
+                    !TryDecodeValue(slice.Data, definition, out var value))
+                    continue;
+                result.Add(new DidObservedValue(slice.Source.SourceDid, value, read.TimestampNanoseconds, read.FrameIndex));
+            }
+        }
+        return result.OrderBy(v => v.TimestampNanoseconds).ToArray();
+    }
+
     private static IReadOnlyList<DidObservedValue> Extract(
         IReadOnlyList<CanFrame> frames,
         IReadOnlyDictionary<int, DidParameter> definitions,

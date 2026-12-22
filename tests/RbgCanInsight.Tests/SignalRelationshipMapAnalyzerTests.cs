@@ -80,7 +80,7 @@ public sealed class SignalRelationshipMapAnalyzerTests
         var report = SignalRelationshipMapAnalyzer.Analyze(curves, sourceAt, 1);
         Assert.Empty(report.Edges);
         Assert.Empty(report.Groups);
-        Assert.Single(curves.Where(item => item.OriginalSourceIndex == 1));
+        Assert.Single(curves, item => item.OriginalSourceIndex == 1);
 
         var missingSource = SignalRelationshipMapAnalyzer.Analyze(curves, _ => -1, 0);
         Assert.Empty(missingSource.Edges);
@@ -102,10 +102,10 @@ public sealed class SignalRelationshipMapAnalyzerTests
         // vanish just because the automatic discovery cap is small.
         var alreadyShown = capped.Groups.SelectMany(group => group.Members)
             .Select(signal => signal.Key).ToHashSet(StringComparer.Ordinal);
-        var userSelected = Assert.Single(curves.Where(signal =>
+        var userSelected = Assert.Single(curves, signal =>
             signal.OriginalSourceIndex == 0 &&
             signal.Signal.Name != "SteadyState" &&
-            !alreadyShown.Contains(signal.Key)));
+            !alreadyShown.Contains(signal.Key));
         var focused = SignalRelationshipMapAnalyzer.Analyze(curves, sourceAt, 0,
             maxSignals: 2, focusSignalKeys:
                 new HashSet<string>(StringComparer.Ordinal) { userSelected.Key });
@@ -123,8 +123,8 @@ public sealed class SignalRelationshipMapAnalyzerTests
         Assert.Single(limitedLinks.Edges);
         Assert.Contains("omitted from display", limitedLinks.Summary);
 
-        var speed = Assert.Single(curves.Where(item =>
-            item.Signal.Name == "EngineSpeed" && item.OriginalSourceIndex == 0));
+        var speed = Assert.Single(curves, item =>
+            item.Signal.Name == "EngineSpeed" && item.OriginalSourceIndex == 0);
         var duplicate = SignalRelationshipMapAnalyzer.Analyze(
             [..curves, speed], sourceAt, 0);
         Assert.DoesNotContain(duplicate.Edges, edge =>

@@ -3,7 +3,7 @@
 This is an **opt-in, real-process, UI Automation 3 suite** using FlaUI 5,
 .NET 10 and xUnit. It is separate from the headless unit tests, so normal
 dotnet test on RbgCanInsight.sln does **not** launch a graphical process.
-There is **no GitHub Actions workflow**. Use an interactive, **unlocked**
+CI runs this suite on GitHub-hosted Windows runners (.github/workflows/ci.yml). Locally, use an interactive, **unlocked**
 Windows desktop session, with .NET 10 Desktop SDK and a working display.
 
 Run from the repository root on the Windows development PC:
@@ -24,10 +24,22 @@ desktop automation that may steal keyboard focus. File picker tests use
 English Windows Ctrl+A and Alt+N fallback and may require adjustment for
 localized picker templates; UIA IDs take precedence.
 
+## File dialog seam
+
+Some hosted Windows runners ignore the filename typed into a native Save dialog. When the test process sets
+`RBG_CAN_INSIGHT_GUI_DIALOG_SEAM=1` (CI does), the harness starts the app with the same variable and every
+Open/Save/Folder dialog of the app (all created through `src/RbgCanInsight.App/Common/FileDialogs.cs`) is
+answered from `dialog-answer.txt` in the isolated test root instead of being shown. The app only honours the
+seam when `RBG_CAN_INSIGHT_GUI_TEST_ROOT` is set too, waits up to 10 s for the answer and deletes the file when
+it reads it. An empty answer or `CANCEL` cancels; a path without extension gets the dialog's default extension;
+several quoted paths answer a multi-select. `GuiSession.ChooseFile`, `ChooseFiles` and `CancelFileDialog` write
+the answer and wait until the app consumed it. Without the variable the real native dialogs are driven, so
+local runs still exercise them. The parsing is unit-tested in `DialogAnswerTests`.
+
 ## Covered external-user workflows
 
 - All 10 workspace navigation choices and their primary controls.
-- Search-everywhere UI, query-builder add/reset/close, first-run tour, high
+- Search-everywhere UI, query-builder add/reset/close, first-run welcome and demo, high
   contrast theme and direct UDS investigation navigation.
 - Real file-picker import of synthetic ASC and DBC, Trace filter/reset.
 - DBC definition XLSX export, including Bit Positions, Bit Layout Issues
@@ -99,9 +111,10 @@ declares 182 unique explicit Automation IDs (no duplicates found in source).
 
 | Area | Real UI actions exercised |
 | --- | --- |
-| Navigation and accessibility | All 10 workspaces; all 12 UDS views; quick-view navigation; Dark/Light/High Contrast; 1280x720 window; reopened tour and global search |
+| Navigation and accessibility | All 10 workspaces; all 13 UDS views; quick-view navigation; Dark/Light/High Contrast; 1280x720 window; reopened welcome and global search |
 | Search and filters | Trace, DBC, Signals, Change Matrix, Byte Matrix, Statistics, Mapping, UDS transactions and diagnostic-definition search; clear/reset |
 | Trace and UDS | Synthetic ASC import, recorded rows, UDS transactions, transport head/tail/step, go-to-time, marker navigation, trace export and health dialog |
+| Events & Diagnostics | Events grid, filters and jump to frame; DTC stories; ECU identity; flash, security (no secrets) and state; conformance report with CSV export; event settings dialog; Essential-profile visibility |
 | DBC | Source import, signal inspector, bit-layout tab, stage/discard/save-copy workflow, catalog search, read-only file version comparison, comparison export, XLSX content including Motorola bits, unsigned raw limits and value meanings |
 | CDD/ODX and engineering parameters | Synthetic nested-PAR catalog import, field inspector, Sub-PAR search, Engineering export, general diagnostic catalog export, read-only diagnostic version comparison |
 | DID ↔ CAN | Source-backed offline auto-correlation, map JSON save/reopen, CSV export, mapping version diff/export, source immutability checks |

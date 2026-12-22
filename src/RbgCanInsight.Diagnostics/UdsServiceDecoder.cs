@@ -119,7 +119,8 @@ public static class UdsServiceDecoder
         IsoTpMessage? request,
         IReadOnlyList<IsoTpMessage> responses,
         IReadOnlyList<DidCatalog> catalogs,
-        string? ecu = null)
+        string? ecu = null,
+        DtcFormat? dtcFormat = null)
     {
         var response = responses.LastOrDefault(item => item.Payload.Length > 0 && item.Payload[0] != 0x7F) ??
                        responses.LastOrDefault();
@@ -165,7 +166,7 @@ public static class UdsServiceDecoder
             ? KwpServiceDecoder.DescribeResponse(serviceId, responsePayload)
             : null;
         responseSummary ??= DescribeResponse(serviceId, responsePayload, requestPayload, catalogs,
-            values, dtcs, ref objectText, out didPayloadFullyDecoded, ecu);
+            values, dtcs, ref objectText, out didPayloadFullyDecoded, ecu, dtcFormat);
         if (nrc is not null)
         {
             responseSummary = $"Negative response: {nrcText}";
@@ -175,7 +176,7 @@ public static class UdsServiceDecoder
         if (serviceId == 0x19 && nrc is null && responsePayload.Length > 2 && responsePayload[0] == 0x59 &&
             DtcRecordDecoder.IsRecordSubFunction((byte)(responsePayload[1] & 0x7F)))
         {
-            dtcRecords = DtcRecordDecoder.Decode(responsePayload, requestPayload, catalogs, ecu);
+            dtcRecords = DtcRecordDecoder.Decode(responsePayload, requestPayload, catalogs, ecu, dtcFormat);
             if (dtcRecords.Count > 0)
             {
                 // Replace the raw hex tail of the DTC entries with the decoded record text.
@@ -184,7 +185,7 @@ public static class UdsServiceDecoder
                 if ((responsePayload[1] & 0x7F) == 0x05)
                 {
                     foreach (var record in dtcRecords)
-                        dtcs.Add(new DecodedDtc(record.Code, $"0x{record.Code:X6}",
+                        dtcs.Add(new DecodedDtc(record.Code, CodeText(record.Code, dtcFormat),
                             FindUniqueDtc(record.Code, catalogs, ecu)?.DisplayName ?? string.Empty,
                             record.Status, record.Status is { } st ? DtcStatus(st) : string.Empty, record.SummaryText));
                     responseSummary = $"{subName}: {dtcRecords.Count} record(s) · {recordText}";
@@ -193,7 +194,7 @@ public static class UdsServiceDecoder
                 {
                     for (var i = 0; i < dtcs.Count; i++)
                         dtcs[i] = dtcs[i] with { ExtraData = recordText };
-                    responseSummary = $"{subName}: 0x{dtcRecords[0].Code:X6} · {recordText}";
+                    responseSummary = $"{subName}: {CodeText(dtcRecords[0].Code, dtcFormat)} · {recordText}";
                 }
             }
         }
@@ -236,13 +237,20 @@ public static class UdsServiceDecoder
                     if (sid != 0x22) break;
                 }
                 objectText = string.Join(", ", dids);
+                if (sid == 0x2F)
+                {
+                    var ioTail = UdsServiceParameters.DescribeIoControlTail(data);
+                    return ioTail.Length > 0
+                        ? $"{Services.GetValueOrDefault(sid)} {objectText} · {ioTail}"
+                        : $"{Services.GetValueOrDefault(sid)} {objectText}";
+                }
                 return sid == 0x22 ? $"Read {objectText}" : $"{Services.GetValueOrDefault(sid)} {objectText}";
 
             case 0x19:
                 var sub = data.Length > 1 ? (byte)(data[1] & 0x7F) : (byte)0;
                 objectText = DtcSubFunctions.GetValueOrDefault(sub, $"sub 0x{sub:X2}");
                 return data.Length > 2
-                    ? $"{objectText} · mask/record {FormatHex(data.AsSpan(2))}"
+                    ? $"{objectText} · {DescribeDtcRequestArguments(sub, data)}"
                     : objectText;
 
             case 0x14:
@@ -280,6 +288,9 @@ public static class UdsServiceDecoder
             case 0x29 or 0x83 or 0x84:
                 return UdsExtendedServices.DescribeRequest(sid, data, out objectText);
 
+            case 0x38:
+                return UdsFileTransfer.DescribeRequest(data, out objectText);
+
             case 0x3E:
                 return data.Length > 1 && (data[1] & 0x80) != 0 ? "Tester present · suppress response" : "Tester present";
 
@@ -296,6 +307,11 @@ public static class UdsServiceDecoder
             case 0x23 or 0x3D:
                 if (data.Length < 2) return "Truncated memory request";
                 return DescribeAddressAndLength(data.AsSpan(1), out objectText);
+
+            case 0x11 or 0x28 or 0x2A or 0x2C or 0x37 or 0x85 or 0x86 or 0x87
+                when UdsServiceParameters.DescribeRequest(sid, data, out var paramObject) is { } paramText:
+                objectText = paramObject;
+                return paramText;
 
             case 0x11 or 0x28 or 0x2C or 0x85 or 0x86 or 0x87:
                 if (data.Length > 1)
@@ -337,7 +353,8 @@ public static class UdsServiceDecoder
         List<DecodedDtc> dtcs,
         ref string objectText,
         out bool didPayloadFullyDecoded,
-        string? ecu)
+        string? ecu,
+        DtcFormat? dtcFormat = null)
     {
         didPayloadFullyDecoded = true;
         if (data.Length == 0) return "No response";
@@ -349,7 +366,7 @@ public static class UdsServiceDecoder
                 return DecodeDidResponse(data, requestPayload, catalogs, values,
                     ref objectText, out didPayloadFullyDecoded, ecu);
             case 0x19:
-                return DecodeDtcResponse(data, catalogs, dtcs, ecu);
+                return DecodeDtcResponse(data, catalogs, dtcs, ecu, dtcFormat);
             case 0x31:
                 if (data.Length >= 4)
                 {
@@ -370,6 +387,12 @@ public static class UdsServiceDecoder
                 return data.Length > 2 ? $"Security data {FormatHex(data.AsSpan(2))}" : "Security step accepted";
             case 0x14:
                 return "Clear request accepted";
+            case 0x38:
+                return UdsFileTransfer.DescribeResponse(data);
+            case 0x11 or 0x28 or 0x2A or 0x2C or 0x2F or 0x23 or 0x3D or 0x34 or 0x35 or 0x36 or 0x37 or 0x85 or 0x86 or 0x87
+                when UdsServiceParameters.DescribeResponse(sid, data, requestPayload, out var paramObject) is { } paramText:
+                if (paramObject.Length > 0 && objectText.Length == 0) objectText = paramObject;
+                return paramText;
         }
 
         return data.Length > 1 ? FormatHex(data.AsSpan(1)) : "Positive response";
@@ -445,7 +468,10 @@ public static class UdsServiceDecoder
             if (definition is null || definition.EngineeringIssues.Count > 0)
                 didPayloadFullyDecoded = false;
             var available = data.Length - (offset + 2);
-            var declaredBits = definition?.Fields.Count > 0
+            var wwhApplies = definition is null && !catalogs.Any(catalog => catalog.Parameters.Any(item => item.Did == did));
+            var wwhLength = wwhApplies ? WwhObdDecoder.ExpectedLength(did) : null;
+            var declaredBits = wwhLength is { } wwhBytes ? wwhBytes * 8
+                : definition?.Fields.Count > 0
                 ? definition.Fields.All(field => field.BitOffset >= 0 && field.BitLength > 0 &&
                     (long)field.BitOffset + field.BitLength <= int.MaxValue)
                     ? definition.Fields.Max(field => field.BitOffset + field.BitLength)
@@ -525,6 +551,18 @@ public static class UdsServiceDecoder
                         Provenance: trustedLayout && field.Odx is not null
                             ? $"{field.Odx.Provenance} · {definition.SourceFile}" : string.Empty));
                 }
+            }
+            else if (wwhApplies && WwhObdDecoder.DecodeDid(did, raw) is { } wwh)
+            {
+                // ISO 27145 OBD identifiers (0xF4xx PID, 0xF5xx-F7xx test results, 0xF8xx info type): same decoders as OBD on CAN.
+                if (!wwh.IsKnown || wwh.Issue.Length > 0) didPayloadFullyDecoded = false;
+                var first = wwh.Values.FirstOrDefault();
+                values.Add(new DecodedDiagnosticValue(
+                    $"DID 0x{did:X4}", wwh.Name, FormatHex(raw), wwh.Text, first?.Unit ?? string.Empty,
+                    wwh.Issue.Length > 0 ? wwh.Issue : "WWH-OBD (ISO 27145) identifier", did,
+                    wwh.Kind == WwhDidKind.ObdPid && first?.NumericValue is { } wn && double.IsFinite(wn) ? wn : null,
+                    ResponseBitOffset: wwhLength is not null ? (offset + 2) * 8 : null,
+                    ResponseBitLength: wwhLength is { } wl ? wl * 8 : null));
             }
             else
             {
@@ -698,6 +736,22 @@ public static class UdsServiceDecoder
                       (raw & (1UL << (field.BitLength - 1))) != 0
             ? unchecked((long)(raw | (ulong.MaxValue << field.BitLength)))
             : unchecked((long)raw);
+        if (field.Odx is { BcdDigits: > 0 } bcd)
+        {
+            // Packed BCD wider than the scale-table path: the raw word (in the field's byte order) is read as digits.
+            rawText = $"0x{raw:X}";
+            if (!bcd.TryBcdValue(raw, out var decimalValue))
+            {
+                physical = $"invalid BCD raw value {rawText}";
+                meaning = $"{bcd.Provenance}: raw value {rawText} has a nibble above 9 or exceeds 2^53; kept raw, not converted.";
+                return true;
+            }
+            var bcdResult = bcd.Evaluate(decimalValue, rawText);
+            physical = bcdResult.Physical;
+            numeric = bcdResult.Numeric;
+            meaning = bcdResult.Meaning;
+            return true;
+        }
         if (field.Odx is { } odx)
         {
             // The DOP's COMPU-METHOD decides. Raw stays visible next to the interpreted value, a value the
@@ -800,20 +854,55 @@ public static class UdsServiceDecoder
         return true;
     }
 
+    /// <summary>Readable arguments of a ReadDTCInformation request; falls back to the raw hex when the
+    /// layout of the sub-function is not tabulated or the request is shorter than its layout.</summary>
+    internal static string DescribeDtcRequestArguments(byte sub, byte[] data)
+    {
+        var raw = FormatHex(data.AsSpan(2));
+        var layout = DtcReportCatalog.Find(sub);
+        if (layout is null) return $"mask/record {raw}";
+        switch (layout.Request)
+        {
+            case DtcRequestKind.StatusMask when data.Length == 3:
+                return $"status mask {DtcStatusMask.Describe(data[2])}";
+            case DtcRequestKind.DtcAndRecord when data.Length >= 6:
+                return $"DTC 0x{(data[2] << 16) | (data[3] << 8) | data[4]:X6} · record 0x{data[5]:X2}" +
+                       (data.Length > 6 ? $" · extra {FormatHex(data.AsSpan(6))}" : string.Empty);
+            case DtcRequestKind.RecordNumber when data.Length >= 3:
+                return $"record 0x{data[2]:X2}" + (data.Length > 3 ? $" · extra {FormatHex(data.AsSpan(3))}" : string.Empty);
+            case DtcRequestKind.DtcOnly when data.Length == 5:
+                return $"DTC 0x{(data[2] << 16) | (data[3] << 8) | data[4]:X6}";
+            case DtcRequestKind.SeverityMask when data.Length == 4:
+                return $"severity mask 0x{data[2]:X2} · status mask {DtcStatusMask.Describe(data[3])}";
+            default:
+                return $"mask/record {raw}";
+        }
+    }
+
     private static string DecodeDtcResponse(
         byte[] data,
         IReadOnlyList<DidCatalog> catalogs,
         List<DecodedDtc> dtcs,
-        string? ecu)
+        string? ecu,
+        DtcFormat? dtcFormat = null)
     {
         if (data.Length < 2) return "Truncated DTC response";
         var sub = (byte)(data[1] & 0x7F);
         var name = DtcSubFunctions.GetValueOrDefault(sub, $"sub 0x{sub:X2}");
-        if (sub is 0x01 or 0x07 or 0x11 or 0x12 && data.Length >= 6)
+        if (DtcReportCatalog.Find(sub)?.Response == DtcResponseKind.Count)
         {
-            var count = (data[^2] << 8) | data[^1];
-            return $"{name}: {count} DTC(s) · availability 0x{data[2]:X2}";
+            if (data.Length < 6) return $"{name}: truncated count response · {FormatHex(data.AsSpan(2))}".TrimEnd(' ', '·');
+            var count = (data[4] << 8) | data[5];
+            return $"{name}: {count} DTC(s) · availability {DtcStatusMask.Describe(data[2])} · DTC format {DtcFormats.Name(data[3])}" +
+                   (data.Length > 6 ? $" · {data.Length - 6} unexpected trailing byte(s)" : string.Empty);
         }
+
+        if (DtcFormats.IsNonStandardJ1939Layout(data, dtcFormat))
+            return $"{name}: {DtcFormats.NonStandardLayoutNote} · {FormatHex(data.AsSpan(2))}";
+
+        // WWH-OBD reports name their own format; other lists use the one the ECU announced earlier.
+        var wwhReport = sub is 0x42 or 0x55 or 0x56 ? DtcReportParser.Parse(data, dtcFormat) : null;
+        var format = wwhReport?.Format ?? dtcFormat;
 
         if (sub == 0x05)
         {
@@ -823,16 +912,17 @@ public static class UdsServiceDecoder
 
         // ISO 14229-1 11.3: with no stored snapshot/extended record the response holds just the
         // 4-byte DTCAndStatusRecord (59 sub DTC[3] status), i.e. 6 bytes.
-        if (sub is 0x04 or 0x06 or 0x10 && data.Length >= 6)
+        if (sub is 0x04 or 0x06 or 0x10 or 0x18 or 0x19 && data.Length >= (sub is 0x18 or 0x19 ? 7 : 6))
         {
-            var code = (data[2] << 16) | (data[3] << 8) | data[4];
-            var status = data[5];
+            var shift = sub is 0x18 or 0x19 ? 1 : 0; // MemorySelection byte of the user-defined memory variants
+            var code = (data[2 + shift] << 16) | (data[3 + shift] << 8) | data[4 + shift];
+            var status = data[5 + shift];
             var definition = FindUniqueDtc(code, catalogs, ecu);
-            var recordType = sub == 0x04 ? "snapshot" : "extended data";
-            var extra = $"{recordType}: {FormatHex(data.AsSpan(6))}";
-            dtcs.Add(new DecodedDtc(code, $"0x{code:X6}", definition?.DisplayName ?? string.Empty,
+            var recordType = sub is 0x04 or 0x18 ? "snapshot" : "extended data";
+            var extra = $"{recordType}: {FormatHex(data.AsSpan(6 + shift))}";
+            dtcs.Add(new DecodedDtc(code, CodeText(code, format), definition?.DisplayName ?? string.Empty,
                 status, DtcStatus(status), extra));
-            return $"{name}: 0x{code:X6} · {extra}";
+            return $"{name}: {CodeText(code, format)} · {extra}";
         }
 
         if (sub == 0x03)
@@ -843,9 +933,9 @@ public static class UdsServiceDecoder
                 var code = (data[index] << 16) | (data[index + 1] << 8) | data[index + 2];
                 var record = data[index + 3];
                 var definition = FindUniqueDtc(code, catalogs, ecu);
-                dtcs.Add(new DecodedDtc(code, $"0x{code:X6}", definition?.DisplayName ?? string.Empty,
+                dtcs.Add(new DecodedDtc(code, CodeText(code, format), definition?.DisplayName ?? string.Empty,
                     null, "snapshot identified", $"snapshot record 0x{record:X2}"));
-                snapshotRecords.Add($"0x{code:X6}/0x{record:X2}");
+                snapshotRecords.Add($"{CodeText(code, format)}/0x{record:X2}");
             }
             return $"{name}: {string.Join(", ", snapshotRecords)}";
         }
@@ -856,43 +946,27 @@ public static class UdsServiceDecoder
             for (var index = 2; index + 3 < data.Length; index += 4)
             {
                 var code = (data[index] << 16) | (data[index + 1] << 8) | data[index + 2];
-                var counter = data[index + 3];
+                var counter = unchecked((sbyte)data[index + 3]);
                 var definition = FindUniqueDtc(code, catalogs, ecu);
-                dtcs.Add(new DecodedDtc(code, $"0x{code:X6}", definition?.DisplayName ?? string.Empty,
+                dtcs.Add(new DecodedDtc(code, CodeText(code, format), definition?.DisplayName ?? string.Empty,
                     null, "fault detection counter", counter.ToString(CultureInfo.InvariantCulture)));
-                counters.Add($"0x{code:X6}={counter}");
+                counters.Add($"{CodeText(code, format)}={counter}");
             }
             return $"{name}: {string.Join(", ", counters)}";
         }
 
-        // Record layout per ISO 14229-1 for each report type. A report type whose layout is not
-        // listed stays raw: reading DTCs at a guessed offset would invent fault codes.
-        //   prefix   = bytes between the sub-function and the first record
-        //   leading  = bytes of each record before the 3-byte DTC (severity / functional unit)
-        int prefix, leading;
-        switch (sub)
-        {
-            case 0x02 or 0x0A or 0x0B or 0x0C or 0x0D or 0x0E or 0x0F or 0x13 or 0x15:
-                (prefix, leading) = (1, 0); // DTCStatusAvailabilityMask
-                break;
-            case 0x17:
-                (prefix, leading) = (2, 0); // MemorySelection, DTCStatusAvailabilityMask
-                break;
-            case 0x08 or 0x09:
-                (prefix, leading) = (1, 2); // mask; records = severity, functionalUnit, DTC, status
-                break;
-            case 0x42:
-                (prefix, leading) = (4, 1); // FGID, status mask, severity mask, format; records = severity, DTC, status
-                break;
-            case 0x55:
-                (prefix, leading) = (3, 0); // FGID, status mask, format
-                break;
-            default:
-                return $"{name} · {FormatHex(data.AsSpan(2))}".TrimEnd(' ', '·');
-        }
+        // Record layout per ISO 14229-1 for each report type (table: DtcReportCatalog). A report type
+        // whose layout is not listed stays raw: reading DTCs at a guessed offset would invent fault codes.
+        var layout = DtcReportCatalog.Find(sub);
+        if (layout is not { Response: DtcResponseKind.StatusList })
+            return $"{name} · {FormatHex(data.AsSpan(2))}".TrimEnd(' ', '·');
+        var prefix = layout.Prefix;
+        var leading = layout.Leading;
 
         var offset = 2 + prefix;
         var recordLength = leading + 4;
+        // WWH-OBD reports (0x42 / 0x55 / 0x56) get severity, class, DTC format and status described per ISO 27145.
+        var entryIndex = 0;
         while (offset + recordLength <= data.Length)
         {
             var codeAt = offset + leading;
@@ -905,9 +979,12 @@ public static class UdsServiceDecoder
                 1 => $"severity 0x{data[offset]:X2}",
                 _ => string.Empty
             };
+            if (wwhReport is not null && entryIndex < wwhReport.Entries.Count && wwhReport.Entries[entryIndex].Code == code)
+                extra = WwhObdDecoder.DescribeEntry(wwhReport, wwhReport.Entries[entryIndex]);
+            entryIndex++;
             dtcs.Add(new DecodedDtc(
                 code,
-                $"0x{code:X6}",
+                CodeText(code, format),
                 definition?.DisplayName ?? string.Empty,
                 status,
                 DtcStatus(status),
@@ -921,6 +998,10 @@ public static class UdsServiceDecoder
                 string.IsNullOrWhiteSpace(item.Name) ? item.CodeText : $"{item.CodeText} {item.Name}")) +
               (dtcs.Count > 4 ? " …" : string.Empty);
     }
+
+    /// <summary>SPN / FMI for the J1939 format; every other format keeps the 24-bit number here.</summary>
+    private static string CodeText(int code, DtcFormat? format) =>
+        format == DtcFormat.J1939 ? DtcFormats.Render(code, format) : $"0x{code:X6}";
 
     /// <summary>Only render catalog-declared, byte-aligned ASCII which is
     /// printable after optional trailing NUL padding. Keep embedded
@@ -1096,8 +1177,17 @@ public static class UdsServiceDecoder
     {
         var definition = FindUniqueDid(did, catalogs, ecu);
         var name = definition?.DisplayName ?? StandardDids.GetValueOrDefault(did, string.Empty);
+        if (string.IsNullOrWhiteSpace(name) && definition is null && !catalogs.Any(catalog => catalog.Parameters.Any(item => item.Did == did)))
+            name = WwhObdDecoder.DidLabel(did) ?? string.Empty;
         return string.IsNullOrWhiteSpace(name) ? $"DID 0x{did:X4}" : $"DID 0x{did:X4} · {name}";
     }
+
+    /// <summary>Routine definition for the ECU under the same uniqueness rules as the DID lookup (null when absent or ambiguous).</summary>
+    internal static DiagnosticRoutine? FindUniqueRoutine(
+        int identifier, IReadOnlyList<DidCatalog> catalogs, string? ecu) =>
+        FindUniqueForEcu(
+            catalogs.SelectMany(catalog => catalog.RoutineDefinitions).Where(item => item.Identifier == identifier),
+            ecu, item => item.Ecu);
 
     private static string RoutineText(int identifier, IReadOnlyList<DidCatalog> catalogs, string? ecu = null)
     {

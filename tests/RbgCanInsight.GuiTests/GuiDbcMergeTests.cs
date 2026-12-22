@@ -42,6 +42,7 @@ public sealed class GuiDbcMergeTests
         ui.Until(() => Control("dbcMerge.status").Name.Contains("Merged DBC saved") ? "saved" : null,
             "merge saved", 40);
 
+        ui.AwaitFile(mergedPath);
         var merged = File.ReadAllText(mergedPath);
         Assert.Contains("MergeSig", merged);
         Assert.Contains("SG_ Extra", merged);

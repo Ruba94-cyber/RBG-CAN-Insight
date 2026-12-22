@@ -51,15 +51,15 @@ public sealed class DiagnosticDefinitionFileComparisonTests
             Assert.Equal(0xF194, baselineDid.Did);
             Assert.False(Assert.Single(baselineDid.Fields).SupportsPhysicalConversion);
             var report = DiagnosticDefinitionComparer.Compare(before, after);
-            var field = Assert.Single(report.Rows.Where(row =>
+            var field = Assert.Single(report.Rows, row =>
                 row.Scope == "DID Field" &&
-                row.Change == DiagnosticDefinitionChange.Changed));
-            var par = Assert.Single(report.Rows.Where(row =>
+                row.Change == DiagnosticDefinitionChange.Changed);
+            var par = Assert.Single(report.Rows, row =>
                 row.Scope == "Engineering PAR" &&
-                row.Change == DiagnosticDefinitionChange.Changed));
-            var parent = Assert.Single(report.Rows.Where(row =>
+                row.Change == DiagnosticDefinitionChange.Changed);
+            var parent = Assert.Single(report.Rows, row =>
                 row.Scope == "DID" &&
-                row.Change == DiagnosticDefinitionChange.Changed));
+                row.Change == DiagnosticDefinitionChange.Changed);
             Assert.Equal(DiagnosticDefinitionImpact.Encoding, field.Impact);
             Assert.Contains("Raw meanings", field.ChangedFields);
             Assert.Equal(DiagnosticDefinitionImpact.Structure, par.Impact);

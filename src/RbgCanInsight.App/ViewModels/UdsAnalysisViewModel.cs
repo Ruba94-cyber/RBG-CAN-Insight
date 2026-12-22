@@ -1,3 +1,4 @@
+using RbgCanInsight.Analysis.Query;
 using System.IO;
 using System.Globalization;
 using RbgCanInsight.Analysis;
@@ -186,8 +187,229 @@ public sealed class UdsAnalysisViewModel : ObservableObject
     private RecordedEcuValueRowViewModel? _selectedEcuValue;
 
     public IReadOnlyList<string> ViewChoices { get; } =
-        ["Overview", "Transactions", "DID samples", "Fault memory", "Routines", "UDS ↔ CAN", "Transport",
+        ["Conversations", "Overview", "Transactions", "DID samples", "Fault memory", "Routines", "UDS ↔ CAN", "Transport",
          "Findings", "Sequence", "ECU snapshot", "Catalog coverage", "Catalog definitions"];
+
+    // ---- Conversations (default sub-view): plain-language request -> response list. All row building,
+    // filtering and sorting is the pure DiagnosticConversationRows; this class only holds UI state.
+    public const int ConversationsViewIndex = 0;
+
+    public IReadOnlyList<string> ConversationFilterChoices { get; } = DiagnosticConversationRows.PresetChoices;
+    public IReadOnlyList<string> ConversationProtocolChoices { get; } = ["All protocols", "UDS", "OBD-II", "J1939 DM"];
+    public IReadOnlyList<string> ConversationCertaintyChoices { get; } =
+        ["Any certainty", "Probable or better", "Confirmed only"];
+
+    private IReadOnlyList<DiagnosticConversationRowViewModel> _conversationRows = [];
+    private IReadOnlyList<DiagnosticConversationRowViewModel> _visibleConversationRows = [];
+    private DiagnosticConversationRowViewModel? _selectedConversationRow;
+    private int _selectedConversationFilterIndex;
+    private int _selectedConversationProtocolIndex;
+    private int _selectedConversationCertaintyIndex;
+    private string _conversationSearchText = string.Empty;
+    private RelayCommand? _openConversationFrameCommand;
+
+    public IReadOnlyList<DiagnosticConversationRowViewModel> ConversationRows => _conversationRows;
+    public IReadOnlyList<DiagnosticConversationRowViewModel> VisibleConversationRows => _visibleConversationRows;
+    public bool HasConversations => _conversationRows.Count > 0;
+    public bool HasNoConversations => _conversationRows.Count == 0;
+    public string ConversationSummaryText => DiagnosticConversationRows.SummaryText(
+        _conversationRows.Select(r => r.Row).ToArray(), _visibleConversationRows.Count);
+
+    public int SelectedConversationFilterIndex
+    {
+        get => _selectedConversationFilterIndex;
+        set
+        {
+            if (SetProperty(ref _selectedConversationFilterIndex,
+                    Math.Clamp(value, 0, ConversationFilterChoices.Count - 1)))
+            {
+                OnPropertyChanged(nameof(SelectedConversationFilter));
+                RefreshConversationRows();
+            }
+        }
+    }
+
+    public string SelectedConversationFilter => ConversationFilterChoices[_selectedConversationFilterIndex];
+
+    public int SelectedConversationProtocolIndex
+    {
+        get => _selectedConversationProtocolIndex;
+        set
+        {
+            if (SetProperty(ref _selectedConversationProtocolIndex,
+                    Math.Clamp(value, 0, ConversationProtocolChoices.Count - 1)))
+                RefreshConversationRows();
+        }
+    }
+
+    public int SelectedConversationCertaintyIndex
+    {
+        get => _selectedConversationCertaintyIndex;
+        set
+        {
+            if (SetProperty(ref _selectedConversationCertaintyIndex,
+                    Math.Clamp(value, 0, ConversationCertaintyChoices.Count - 1)))
+                RefreshConversationRows();
+        }
+    }
+
+    public string ConversationSearchText
+    {
+        get => _conversationSearchText;
+        set
+        {
+            if (SetProperty(ref _conversationSearchText, value ?? string.Empty))
+                RefreshConversationRows();
+        }
+    }
+
+    private string _conversationQueryText = string.Empty;
+    private string _conversationQueryFeedback = string.Empty;
+    private readonly SavedQueryList _savedQueryList = new();
+    private RelayCommand? _saveConversationQueryCommand;
+    private RelayCommand? _removeConversationQueryCommand;
+
+    /// <summary>Diagnostic query language text (svc=22 nrc=31 ...). Combines with the filter controls; invalid text keeps
+    /// all rows and shows the reason in <see cref="ConversationQueryFeedback"/>.</summary>
+    public string ConversationQueryText
+    {
+        get => _conversationQueryText;
+        set
+        {
+            if (SetProperty(ref _conversationQueryText, value ?? string.Empty)) RefreshConversationRows();
+        }
+    }
+
+    public string ConversationQueryFeedback
+    {
+        get => _conversationQueryFeedback;
+        private set => SetProperty(ref _conversationQueryFeedback, value);
+    }
+
+    public IReadOnlyList<string> SavedConversationQueries
+    {
+        get
+        {
+            EnsureSavedQueryListCurrent();
+            return _savedQueryList.Names;
+        }
+    }
+
+    private bool _savedQueryHookInstalled;
+
+    private void EnsureSavedQueryListCurrent()
+    {
+        if (!_savedQueryHookInstalled)
+        {
+            _savedQueryHookInstalled = true;
+            // The list is bound once; a project opened later must refresh it.
+            RbgCanInsight.App.Projects.ProjectSession.ProjectChanged += (_, _) => RefreshSavedConversationQueries();
+        }
+        _savedQueryList.Refresh(RbgCanInsight.App.Projects.ProjectSession.Current);
+    }
+
+    private void RefreshSavedConversationQueries()
+    {
+        if (!_savedQueryList.Refresh(RbgCanInsight.App.Projects.ProjectSession.Current)) return;
+        OnPropertyChanged(nameof(SavedConversationQueries));
+        OnPropertyChanged(nameof(SelectedSavedConversationQuery));
+    }
+
+    public string? SelectedSavedConversationQuery
+    {
+        get => _savedQueryList.Selected;
+        set
+        {
+            if (_savedQueryList.Selected == value) return;
+            _savedQueryList.Select(value);
+            OnPropertyChanged();
+            if (value is null) return;
+            var saved = SavedQueries.List(RbgCanInsight.App.Projects.ProjectSession.Current)
+                .FirstOrDefault(f => f.Name == value);
+            if (saved?.SearchText is { } text) ConversationQueryText = text;
+        }
+    }
+
+    public RelayCommand SaveConversationQueryCommand => _saveConversationQueryCommand ??= new RelayCommand(() =>
+    {
+        var (saved, message) = ConversationQueryState.Save(RbgCanInsight.App.Projects.ProjectSession.Current, _conversationQueryText);
+        ConversationQueryFeedback = message;
+        if (!saved) return;
+        RbgCanInsight.App.Projects.ProjectSession.MarkDirty();
+        RefreshSavedConversationQueries();
+    });
+
+    public RelayCommand RemoveConversationQueryCommand => _removeConversationQueryCommand ??= new RelayCommand(() =>
+    {
+        if (_savedQueryList.Selected is not { } selected) return;
+        if (SavedQueries.Remove(RbgCanInsight.App.Projects.ProjectSession.Current, selected))
+            RbgCanInsight.App.Projects.ProjectSession.MarkDirty();
+        _savedQueryList.Select(null);
+        OnPropertyChanged(nameof(SelectedSavedConversationQuery));
+        RefreshSavedConversationQueries();
+        OnPropertyChanged(nameof(SavedConversationQueries));
+        ConversationQueryFeedback = "Saved query removed.";
+    });
+
+    public DiagnosticConversationRowViewModel? SelectedConversationRow
+    {
+        get => _selectedConversationRow;
+        set => SetProperty(ref _selectedConversationRow, value);
+    }
+
+    public RelayCommand OpenConversationFrameCommand =>
+        _openConversationFrameCommand ??= new RelayCommand(() =>
+        {
+            if (SelectedConversationRow is { FirstFrameIndex: >= 0 } row)
+                OpenEvidence(row.FirstFrameIndex);
+        });
+
+    /// <summary>The query currently described by the filter controls.</summary>
+    public ConversationQuery CurrentConversationQuery => new(
+        DiagnosticConversationRows.PresetAt(_selectedConversationFilterIndex),
+        Protocol: _selectedConversationProtocolIndex switch
+        {
+            1 => RbgCanInsight.Diagnostics.RecognitionProtocol.Uds,
+            2 => RbgCanInsight.Diagnostics.RecognitionProtocol.Obd,
+            3 => RbgCanInsight.Diagnostics.RecognitionProtocol.J1939Dm,
+            _ => null
+        },
+        MinimumConfidence: _selectedConversationCertaintyIndex switch
+        {
+            1 => RbgCanInsight.Diagnostics.RecognitionConfidence.Probable,
+            2 => RbgCanInsight.Diagnostics.RecognitionConfidence.Confirmed,
+            _ => null
+        },
+        SearchText: _conversationSearchText);
+
+    private void SetConversations(
+        IReadOnlyList<DiagnosticConversation> conversations, Func<int, string?>? sourceNameAt)
+    {
+        _conversationRows = DiagnosticConversationRows.Build(conversations, sourceNameAt)
+            .Select(row => new DiagnosticConversationRowViewModel(row)).ToArray();
+        OnPropertyChanged(nameof(ConversationRows));
+        OnPropertyChanged(nameof(HasConversations));
+        OnPropertyChanged(nameof(HasNoConversations));
+        RefreshConversationRows();
+    }
+
+    private void RefreshConversationRows()
+    {
+        var previous = _selectedConversationRow?.Sequence;
+        var byRow = _conversationRows.ToDictionary<DiagnosticConversationRowViewModel, object>(
+            r => r.Row, ReferenceEqualityComparer.Instance);
+        var applied = DiagnosticConversationRows
+            .Apply(_conversationRows.Select(r => r.Row).ToArray(), CurrentConversationQuery);
+        var outcome = ConversationQueryState.Evaluate(_conversationQueryText, applied);
+        ConversationQueryFeedback = outcome.Feedback;
+        _visibleConversationRows = (outcome.IsActive && outcome.IsValid ? outcome.Rows! : applied)
+            .Select(r => byRow[r]).ToArray();
+        OnPropertyChanged(nameof(VisibleConversationRows));
+        OnPropertyChanged(nameof(ConversationSummaryText));
+        SelectedConversationRow = (previous is { } seq
+            ? _visibleConversationRows.FirstOrDefault(r => r.Sequence == seq) : null)
+            ?? _visibleConversationRows.FirstOrDefault();
+    }
 
     public int SelectedViewIndex
     {
@@ -233,7 +455,7 @@ public sealed class UdsAnalysisViewModel : ObservableObject
             return false;
         _focusedDid = identifier;
         RefreshDidSampleRows();
-        SelectedViewIndex = 2;
+        SelectedViewIndex = 3;
         return true;
     }
 
@@ -353,7 +575,7 @@ public sealed class UdsAnalysisViewModel : ObservableObject
         CorrelationSourcePairsOnly = false;
         RefreshCorrelationRows();
         SelectedCorrelation = correlation;
-        SelectedViewIndex = 5;
+        SelectedViewIndex = 6;
         return true;
     }
 
@@ -678,8 +900,10 @@ public sealed class UdsAnalysisViewModel : ObservableObject
         IReadOnlyList<string>? physicalSourcePaths = null,
         Func<int, int>? physicalSourceAt = null,
         Func<int, string?>? sourceNameAt = null,
-        Func<int, string?>? sourceEvidenceAt = null)
+        Func<int, string?>? sourceEvidenceAt = null,
+        IReadOnlyList<DiagnosticConversation>? conversations = null)
     {
+        SetConversations(conversations ?? [], sourceNameAt);
         _analysisSourceFrames = sourceFrames;
         _physicalSourceAt = physicalSourceAt;
         // Preserve a selected physical logger when diagnostic catalogs are
@@ -690,14 +914,14 @@ public sealed class UdsAnalysisViewModel : ObservableObject
             ? _physicalSourcePaths[_selectedSourceIndex - 1] : null;
         var sources = physicalSourcePaths ?? [];
         _physicalSourcePaths = sources.ToArray();
-        var duplicateFileNames = sources.GroupBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase)
+        var duplicateFileNames = sources.GroupBy(RbgCanInsight.Analysis.SourceDisplayName.Label, StringComparer.OrdinalIgnoreCase)
             .Where(group => group.Count() > 1)
             .Select(group => group.Key)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         _physicalSourceChoices = ["All recordings", .. sources.Select(path =>
-            duplicateFileNames.Contains(Path.GetFileName(path))
-                ? $"{Path.GetFileName(path)} — {Path.GetFileName(Path.GetDirectoryName(path))}"
-                : Path.GetFileName(path))];
+            duplicateFileNames.Contains(RbgCanInsight.Analysis.SourceDisplayName.Label(path))
+                ? RbgCanInsight.Analysis.SourceDisplayName.LabelWithFolder(path)
+                : RbgCanInsight.Analysis.SourceDisplayName.Label(path))];
         _selectedSourceIndex = previousSourcePath is null ? 0 :
             Array.FindIndex(_physicalSourcePaths.ToArray(), path =>
                 string.Equals(path, previousSourcePath, StringComparison.OrdinalIgnoreCase)) + 1;
@@ -775,7 +999,7 @@ public sealed class UdsAnalysisViewModel : ObservableObject
         var match = _allRows.FirstOrDefault(row =>
             row.Transaction.FrameIndices.Contains(frameIndex));
         if (match is null) return false;
-        SelectedViewIndex = 1; // Transactions
+        SelectedViewIndex = 2; // Transactions
         SearchText = string.Empty;
         FilterIndex = 0;
         SelectedRow = Rows.FirstOrDefault(row =>
@@ -881,10 +1105,11 @@ public sealed record DiagnosticDidSampleRow(
     int Channel = -1,
     string? OriginalSourcePath = null)
 {
+    public string OriginalSourceLocation => RbgCanInsight.Analysis.SourceDisplayName.Location(OriginalSourcePath);
     public string RecordingText => OriginalSourceIndex < 0 ? "Current recording" :
         $"Logger {OriginalSourceIndex + 1}" +
         (string.IsNullOrWhiteSpace(OriginalSourcePath)
-            ? "" : $" · {Path.GetFileName(OriginalSourcePath)}");
+            ? "" : $" · {RbgCanInsight.Analysis.SourceDisplayName.Label(OriginalSourcePath)}");
     public string ChannelText => Channel < 0 ? "CAN channel unknown" : $"CAN {Channel + 1}";
     public string DidText => $"0x{Did:X4}";
     public int SampleCount => Samples.Count;

@@ -20,6 +20,10 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/Ruba94-cyber/RBG-CAN-Insight/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Ruba94-cyber/RBG-CAN-Insight/actions/workflows/ci.yml/badge.svg" /></a>
+</p>
+
+<p align="center">
   <img alt="Windows desktop" src="https://img.shields.io/badge/Windows-desktop-263238?logo=windows&logoColor=white" />
   <img alt=".NET 10" src="https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet&logoColor=white" />
   <img alt="Offline analysis" src="https://img.shields.io/badge/Analysis-offline%20only-24786E" />
@@ -55,10 +59,11 @@ The goal is a straightforward first view, with more specialized analysis availab
 | **DBC & ARXML** | Decode messages and physical signals, inspect message/signal definitions, set bus assignments, handle J1939 PGN matching and review unmatched IDs. |
 | **Signals & Plot** | Search observed signals, launch Quick Plot, compare multiple curves, inspect values at X1/X2 cursors and navigate to actual changes and source frames. |
 | **Change & Byte Matrix** | Find changing or stable signals, inspect the exact transition time and watch payload bytes evolve during offline replay. |
-| **UDS / ISO-TP** | Reconstruct recorded requests and responses, including multi-frame transport, NRCs, DID reads, DTC memory, routines, timing and transport findings. |
+| **UDS / ISO-TP** | Reconstruct recorded requests and responses, including multi-frame transport, NRCs, DID reads, DTC memory (including J1939 SPN / FMI rendering and snapshot/extended records), IO control, routines, timing and transport findings. |
 | **CDD / ODX / PDX** | Load diagnostic descriptions, inspect catalog parameters and engineering PARs/Sub-PARs, and export supported diagnostic definitions. |
 | **DID ↔ CAN correlation** | Compare recorded diagnostic values with decoded CAN timelines; review fit metrics, alternative candidates and the source observations supporting each result. |
 | **Comparison & quality checks** | Inspect DBC/catalog consistency, compare definition versions and investigate signal, byte and diagnostic differences. |
+| **Vehicle events & diagnostics** | Timeline of bus, network, timing, gateway, E2E and plausibility events; DTC stories, J1939 DM1/DM2/DM4/DM12 lifecycles, UDS over J1939 (user-confirmed PGNs), ResponseOnEvent windows and a conformance report with CSV and XLSX export. |
 | **Projects & reporting** | Save projects, notes, presets, layouts and watch lists; export data, evidence tables and a diagnostic report package. |
 | **Command line** | Convert, inspect, merge, cut and shift traces; export physical signals; run supported definition checks and diagnostic reports. |
 

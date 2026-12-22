@@ -73,7 +73,7 @@ public partial class MainWindow
             return;
         }
 
-        var dialog = new SaveFileDialog
+        var dialog = new RbgCanInsight.App.Common.SeamSaveFileDialog
         {
             Title = "Save native analysis configuration",
             Filter = "RBG analysis configuration (*.rbgconfig)|*.rbgconfig",
@@ -103,7 +103,8 @@ public partial class MainWindow
             var configurationName = Path.GetFileNameWithoutExtension(dialog.FileName);
             // Source files are hashed off the UI thread (SHA-256 + size, so a later load can tell "same / modified / missing").
             var configurationDirectory = Path.GetDirectoryName(Path.GetFullPath(dialog.FileName)) ?? string.Empty;
-            var sources = await Task.Run(() => _viewModel.CaptureConfigurationSources(configurationDirectory));
+            var unreadable = new List<string>();
+            var sources = await Task.Run(() => _viewModel.CaptureConfigurationSources(configurationDirectory, unreadable));
             var extras = _viewModel.CaptureConfigurationState(sources, out var markersOmitted);
             new NativeAnalysisConfigurationStore(dialog.FileName).Write(new NativeAnalysisConfiguration(
                 NativeAnalysisConfigurationStore.CurrentSchemaVersion,
@@ -116,7 +117,8 @@ public partial class MainWindow
                 extras));
             _viewModel.StatusText = $"Saved {bindings.Length:N0} signal binding(s), {sources.Count:N0} source file reference(s), " +
                 $"{extras.MarkerList.Count:N0} marker(s) and the current filters/cursor to {Path.GetFileName(dialog.FileName)}." +
-                (markersOmitted > 0 ? $" {markersOmitted:N0} marker(s) were NOT saved (limit 5,000)." : string.Empty);
+                (markersOmitted > 0 ? $" {markersOmitted:N0} marker(s) were NOT saved (limit 5,000)." : string.Empty) +
+                (unreadable.Count > 0 ? $" {unreadable.Count:N0} source file(s) could not be read and are NOT referenced." : string.Empty);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException or NotSupportedException or System.Text.Json.JsonException)
         {
@@ -130,7 +132,7 @@ public partial class MainWindow
         // A later load supersedes any pending resolution even when its picker
         // is cancelled or the selected file is invalid.
         var generation = ++_analysisConfigurationLoadGeneration;
-        var dialog = new OpenFileDialog
+        var dialog = new RbgCanInsight.App.Common.SeamOpenFileDialog
         {
             Title = "Load native analysis configuration",
             Filter = "Native or Vector configuration (*.rbgconfig;*.cfg)|*.rbgconfig;*.cfg|RBG analysis configuration (*.rbgconfig)|*.rbgconfig|Vector configuration candidate (*.cfg)|*.cfg",
@@ -242,7 +244,7 @@ public partial class MainWindow
         var savedUpdatedMapping = false;
         if (hasManualRemap)
         {
-            var save = new SaveFileDialog
+            var save = new RbgCanInsight.App.Common.SeamSaveFileDialog
             {
                 Title = "Save configuration with manual signal mappings",
                 Filter = "RBG analysis configuration (*.rbgconfig)|*.rbgconfig",
@@ -250,7 +252,7 @@ public partial class MainWindow
                 AddExtension = true,
                 OverwritePrompt = true,
                 FileName = Path.GetFileNameWithoutExtension(dialog.FileName) + "-mapped.rbgconfig",
-                InitialDirectory = Path.GetDirectoryName(dialog.FileName)
+                InitialDirectory = Path.GetDirectoryName(dialog.FileName) ?? ""
             };
             if (save.ShowDialog(this) == true)
             {
@@ -421,7 +423,7 @@ public partial class MainWindow
 
     private async void OnImportVectorConfigurationClick(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFileDialog
+        var dialog = new RbgCanInsight.App.Common.SeamOpenFileDialog
         {
             Title = "Import Vector configuration (non-destructive)",
             Filter = "Vector configuration & exports (*.cfg;*.vector-snapshot.json;*.xvp;*.vsysvar)|*.cfg;*.vector-snapshot.json;*.xvp;*.vsysvar|Vector configuration (*.cfg)|*.cfg|Vector snapshot JSON (*.json)|*.json|Vector panel (*.xvp)|*.xvp|Vector system variables (*.vsysvar)|*.vsysvar",
@@ -535,7 +537,7 @@ public partial class MainWindow
                     _viewModel.StatusText = "No XVP panel signals matched currently loaded DBC/trace timelines; load the trace and DBC first.";
                     return;
                 }
-                var saveViz = new SaveFileDialog
+                var saveViz = new RbgCanInsight.App.Common.SeamSaveFileDialog
                 {
                     Title = "Save shared RBG analysis visualization",
                     Filter = "RBG analysis configuration (*.rbgconfig)|*.rbgconfig",
@@ -551,7 +553,7 @@ public partial class MainWindow
 
             if (choice == Projects.VectorImportDialogAction.SavePortableProject)
             {
-                var save = new SaveFileDialog
+                var save = new RbgCanInsight.App.Common.SeamSaveFileDialog
                 {
                     Title = "Save portable RBG analysis project",
                     Filter = Projects.ProjectCommands.FileFilter,

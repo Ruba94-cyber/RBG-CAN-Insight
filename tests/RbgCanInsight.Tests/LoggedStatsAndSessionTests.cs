@@ -108,11 +108,11 @@ public sealed class LoggedStatsAndSessionTests
 
             var report = TraceSourceCoverage.Analyze(collected, result.SourceIndex,
                 TraceMergeMode.SeparateChannels);
-            var shared = Assert.Single(report.Rows.Where(r => r.Identifier == 0x100));
+            var shared = Assert.Single(report.Rows, r => r.Identifier == 0x100);
             Assert.Equal(0, shared.OriginalChannel);
             Assert.Equal(new long[] { 1, 1 }, shared.Counts);
             Assert.Equal(2, shared.PresentSources);
-            var oneFileOnly = Assert.Single(report.Rows.Where(r => r.Identifier == 0x300));
+            var oneFileOnly = Assert.Single(report.Rows, r => r.Identifier == 0x300);
             Assert.Equal(new long[] { 0, 1 }, oneFileOnly.Counts);
             Assert.Equal("Single source", oneFileOnly.Finding);
             Assert.Equal(1, report.SingleSourceIdentifiers);

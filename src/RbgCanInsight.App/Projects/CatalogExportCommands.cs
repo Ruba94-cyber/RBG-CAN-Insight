@@ -13,7 +13,7 @@ public static class CatalogExportCommands
     public static void ExportOdx(Window owner, DidCatalog catalog)
     {
         ArgumentNullException.ThrowIfNull(catalog);
-        var dialog = new SaveFileDialog
+        var dialog = new RbgCanInsight.App.Common.SeamSaveFileDialog
         {
             Title = "Export catalog as ODX-D",
             Filter = "ODX diagnostic layer (*.odx-d)|*.odx-d",

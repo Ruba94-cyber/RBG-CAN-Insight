@@ -169,6 +169,12 @@ public sealed record DiagnosticInsightSnapshot(
 
     /// <summary>P2/P2*, NRC 0x78, S3/TesterPresent and ISO-TP timing findings with their source frames.</summary>
     public DiagnosticTimingReport TimingReport => Timing ?? DiagnosticTimingReport.Empty;
+
+    /// <summary>Per (ECU, DTC) story of the UDS 0x19 / 0x14 traffic: first sighting, status-bit changes,
+    /// acknowledged clears and reappearances. OBD and J1939 observations are merged by the event detectors.</summary>
+    public DtcStoryReport DtcStories => Transactions.Count == 0
+        ? DtcStoryReport.Empty
+        : DtcLifecycleBuilder.Build(DtcObservationSources.FromUds(Transactions));
 }
 
 /// <summary>Builds reusable diagnostic evidence from transaction-level UDS decoding. This is

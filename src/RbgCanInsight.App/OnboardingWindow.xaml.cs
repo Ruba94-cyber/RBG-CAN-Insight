@@ -1,401 +1,722 @@
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Media;
-using System.Windows.Shapes;
+using RbgCanInsight.Analysis;
 using RbgCanInsight.App.Common;
 using RbgCanInsight.App.ViewModels;
 
 namespace RbgCanInsight.App;
 
+/// <summary>What the user picked on the welcome window.</summary>
+public enum WelcomeChoice { OpenDemo, OpenFile, Skip }
+
 /// <summary>
-/// First-launch interactive tour. Each step describes one workspace with an invented worked
-/// example (nothing on disk is required), and switches the main window behind it to the
-/// workspace being described so the user sees the real UI while reading. Fully skippable:
-/// "Skip tour" or Esc closes it at any point, and it never comes back on its own — it can be
-/// reopened from the "Quick tour" button in the navigation rail.
+/// Interactive 12-chapter guided onboarding for RBG CAN Insight with live demo integration.
+/// Closing it any way (including Esc) counts as Skip and records that the welcome was shown, so it
+/// never comes back on its own; it can be reopened anytime with F1 or the "Interactive guide" button.
+/// Nothing is loaded from disk in the constructor, so opening and clicking Skip stays instant.
 /// </summary>
 public partial class OnboardingWindow : Window
 {
-    private sealed record TourStep(
-        string Kicker,
-        string Title,
-        string Body,
-        string? ExampleTitle,
-        string? Example,
-        string? Tip,
-        int? NavIndex,
-        int? UdsViewIndex = null);
+    private readonly MainViewModel? _viewModel;
+    private readonly List<GuideChapter> _chapters;
+    private readonly HashSet<int> _visited = [];
+    private int _currentIndex;
+    private bool _syncingSelection;
+    private bool _actionBusy;
 
-    private readonly MainViewModel _viewModel;
-    private readonly IReadOnlyList<TourStep> _steps;
-    private int _stepIndex;
+    public OnboardingWindow() : this(null) { }
 
-    public OnboardingWindow(MainViewModel viewModel)
+    public OnboardingWindow(MainViewModel? viewModel)
     {
         _viewModel = viewModel;
+        _chapters = BuildChapters();
+
         InitializeComponent();
         TitleBarTheme.Hook(this);
-        _steps = BuildSteps();
-        Closed += (_, _) => AppSettingsStore.SaveOnboardingShown();
-        ShowStep(0);
-    }
 
-    private static IReadOnlyList<TourStep> BuildSteps() =>
-    [
-        new TourStep(
-            "WELCOME",
-            "Welcome to RBG CAN Insight",
-            "RBG CAN Insight is an offline studio for analysing automotive CAN traces: open a recorded " +
-            "trace, decode it with your DBC databases, find what changed, and map diagnostic DIDs to CAN " +
-            "signals — all without connecting to a vehicle.\n\n" +
-            "This short tour walks through every workspace with small invented examples. It takes about " +
-            "two minutes, and you can leave at any time with Skip tour or Esc.",
-            "SUPPORTED FILES",
-            "Traces:      ASC · BLF · TRC · CSV · candump LOG · MF4\n" +
-            "Databases:   DBC (and best-effort ARXML)\n" +
-            "Diagnostics: CDD · ODX",
-            "Press F1 to reopen this tour. Ctrl+K searches across loaded data; Ctrl+F finds inside the current workspace.",
-            0),
+        ChapterList.ItemsSource = _chapters;
 
-        new TourStep(
-            "STEP 1 · DASHBOARD",
-            "Load your files from the Dashboard",
-            "The Dashboard is the starting point: card 1 opens a CAN trace, card 2 loads one or more DBC " +
-            "databases, card 3 loads diagnostic data (CDD/ODX). It also shows the top changing signals of " +
-            "the loaded trace and your recent files.\n\n" +
-            "You can also drag && drop any mix of these files anywhere in the window — the tool sorts out " +
-            "what each file is.",
-            "A TYPICAL SESSION",
-            "1. Open  road_test_brake_noise.blf   (a 20-minute recording)\n" +
-            "2. Load  powertrain.dbc + chassis.dbc\n" +
-            "3. Load  brake_ecu.cdd               (optional, for diagnostics)\n" +
-            "4. Save session → reopen everything with one click tomorrow",
-            "\"Save session\" remembers the loaded files, filters, watch list and plots. \"Save preset\" only remembers UI settings.",
-            0),
-
-        new TourStep(
-            "STEP 2 · TRACE",
-            "Explore frames in the Trace view",
-            "Every frame of the trace in a fast virtual table: timestamp, ID, ECU, decoded message name, " +
-            "payload bytes and a live interpretation column. Click any row to expand its decoded signals " +
-            "inline — with previous value, delta and meaning per signal.\n\n" +
-            "One search box does two jobs: press Enter to filter rows, or F3/▲▼ to jump between matches " +
-            "without hiding anything. Replay the trace at any speed, scrub the timeline, and mark rows " +
-            "with categorised markers (manual, timing, diagnostic, range).",
-            "SEARCH EXAMPLES",
-            "18FEF100            → frames of this hex ID\n" +
-            "payload:62F190      → frames whose data contains 62 F1 90\n" +
-            "ch1 EngineData      → channel 1 AND message name\n" +
-            "Bookmark rule:  VehicleSpeed > 120   marks every match",
-            "Bookmark rules (the collapsible bar above the table) can mark hundreds of matching frames in one click — e.g. every frame where a signal crosses a threshold.",
-            1),
-
-        new TourStep(
-            "STEP 2b · TRACE + UDS",
-            "Read diagnostic (UDS) traffic in the trace",
-            "Frames on diagnostic identifiers are interpreted automatically in the UDS column: ISO-TP " +
-            "framing plus the UDS service inside — session control, ECU reset, security access, routine " +
-            "control, and Read/WriteDataByIdentifier with the DID spelled out.\n\n" +
-            "If a CDD/ODX file is loaded, the DID number is resolved to its parameter name, so you can " +
-            "see at a glance which diagnostic value the tester was reading.",
-            "EXAMPLE (INVENTED)",
-            "ID 7E0  data 03 22 F1 90 …   → UDS Req ReadDataByIdentifier — DID 0xF190 (VIN)\n" +
-            "ID 7E8  data 10 17 62 F1 90… → UDS Resp ReadDataByIdentifier — DID 0xF190 (VIN) · first frame\n" +
-            "ID 7E8  data 03 7F 22 31 …   → UDS Neg ✗ ReadDataByIdentifier → requestOutOfRange",
-            "Tip: type \"uds\" in the search box (then Enter) to keep only diagnostic frames — or \"uds:f190\" to isolate one DID conversation.",
-            1),
-
-        new TourStep(
-            "STEP 2c · UDS ANALYSIS",
-            "Reconstruct complete diagnostic conversations",
-            "UDS Analysis is a read-only forensic workspace built from the recorded trace. Overview " +
-            "counts each service and its positive, negative or missing responses. Transactions joins " +
-            "single-frame and multi-frame ISO-TP traffic into tester/ECU conversations, keeps responsePending " +
-            "inside the same transaction, measures response time and links every result back to its raw CAN frames.\n\n" +
-            "DID samples turns positive ReadDataByIdentifier responses into timestamped physical values using " +
-            "CDD/ODX scaling, units, structured fields and enumerations.",
-            "INVENTED OFFLINE RESULT",
-            "0x22 ReadDataByIdentifier · DID 0xF405 Coolant temperature\n" +
-            "Request frame 18,420 → response frames 18,427–18,429\n" +
-            "Value: 91.0 °C · response time 18.6 ms · addressing confirmed from catalog",
-            "No Send, Start, Clear or Unlock command exists: this area only explains traffic already present in the recording.",
-            8,
-            0),
-
-        new TourStep(
-            "STEP 2d · FAULTS & ROUTINES",
-            "Follow fault memory and recorded routines",
-            "Fault Memory groups all ReadDTCInformation observations into one lifecycle per DTC: first and " +
-            "last observation, ISO status bits, snapshot/extended data, occurrence count and any successful " +
-            "ClearDiagnosticInformation event found later in the trace. Select a DTC to inspect its chronological evidence.\n\n" +
-            "Routines reconstruct recorded Start, Stop and RequestResults steps, including input bytes, output/result " +
-            "bytes, negative responses, responsePending count, duration and every contributing frame. This does not " +
-            "execute a routine; it analyses one that another tester already executed while the trace was recorded.",
-            "INVENTED ROUTINE TIMELINE",
-            "0x0203 Sensor calibration\n" +
-            "12.400 s  Start · input StaticMode\n" +
-            "12.430 s  NRC 0x78 responsePending\n" +
-            "15.910 s  RequestResults · Completed · deviation 0.42°",
-            "A missing terminal result is shown as Incomplete; a negative response is shown as Failed with its NRC.",
-            8,
-            3),
-
-        new TourStep(
-            "STEP 2e · UDS ↔ CAN",
-            "Validate diagnostic values against CAN signals",
-            "The UDS ↔ CAN view does more than compare names. It aligns physical DID samples with decoded DBC " +
-            "signal samples, searches for timing lag, fits scale and offset, and calculates coverage, Pearson " +
-            "correlation, R², mean absolute error and residuals. Confirmed requires enough aligned values and strong " +
-            "numeric evidence; weak or constant look-alikes remain Candidate, Rejected or InsufficientData.\n\n" +
-            "The normalized overlay makes the two recorded curves easy to compare. The ZIP report exports the " +
-            "transactions, DID samples, fault memory, routines and correlation evidence as HTML, JSON, CSV and PDF.",
-            "HOW TO READ A RESULT",
-            "DID 0x4A21 → VehicleData.VehicleSpeed\n" +
-            "Confirmed 96% · 148/152 paired values · lag +20 ms\n" +
-            "R² 0.992 · MAE 0.18 km/h · fit y=1.000x+0.02",
-            "Treat Candidate as a review queue, not as proof. Confirmed is based on recorded values; the explanation always states why.",
-            8,
-            5),
-
-        new TourStep(
-            "STEP 3 · DBC MANAGER",
-            "Manage databases in the DBC Manager",
-            "A master-detail catalog of every loaded database: databases → messages → signals, with live " +
-            "decode coverage against the open trace. Per database you can enable J1939 PGN matching or " +
-            "pin it to one bus so multi-bus traces are not mis-decoded.\n\n" +
-            "The \"Unmatched trace IDs\" panel explains why an identifier did not match any database — " +
-            "and fixes the options automatically when only one explanation exists.",
-            "EXAMPLE",
-            "Unmatched ID 18F00503x · 1,204 frames\n" +
-            "Hint: matches J1939 PGN 0xF005 in powertrain.dbc —\n" +
-            "      enabled \"Match by J1939 PGN\" automatically.",
-            "Hover a database's ⚠ badge to read its parse warnings without leaving the view.",
-            2),
-
-        new TourStep(
-            "STEP 4 · SIGNALS & PLOT",
-            "Plot signals over time",
-            "Use Ctrl+K to find an observed signal from anywhere and open its exact CAN channel. " +
-            "In Signals & Plot, the FIRST columns show signal name, physical value and age of the " +
-            "last recorded source frame. Tick Plot for the shared chart or press ↗ Plot for its own " +
-            "Quick Plot (Ctrl+Enter on a selected row). Click 'Clear filters' to reveal all recorded " +
-            "signals without losing your plotted curves.\n\n" +
-            "Click the graph to set X1, Shift/right-click to set X2 and measure Δt. The mouse wheel " +
-            "zooms, Shift+wheel pans and Ctrl+0 resets. F3 / Shift+F3 jump to the next/previous " +
-            "real value change for the selected signal. By default lines HOLD the last recorded " +
-            "value; turn on 'Linear lines' only for visual interpolation. Signals with no new " +
-            "samples in the current time window are explicitly marked as such.",
-            "MEASURING WITH CURSORS (INVENTED)",
-            "Plot EngineSpeed and VehicleSpeed.\n" +
-            "Click just before the rev spike → X1\n" +
-            "Shift+click at the peak         → X2\n" +
-            "Readout:  Δt = 250.000 ms (4.00 Hz)\n" +
-            "          EngineSpeed: 840 → 3120 rpm  (Δ 2280)",
-            "A hollow full-scale marker identifies an all-ones raw code, NOT necessarily an error or unavailable sensor. Only the actual DBC value table can establish its meaning. Quick Plot shows source frame and age; no fabricated intermediate samples.",
-            3),
-
-        new TourStep(
-            "STEP 5 · CHANGE MATRIX",
-            "Find what changed in the Change Matrix",
-            "Every decoded signal ranked by activity: stable, variable, anomalous or missing, with change " +
-            "counts, first/last values, amplitude and the largest single step. Select a row to list every " +
-            "individual change with timestamps — double-click a change to open its exact frame in Trace.\n\n" +
-            "This is the fastest way to answer \"what happened at second 12?\" or \"which signal moved " +
-            "when the fault appeared?\".",
-            "EXAMPLE WORKFLOW (INVENTED)",
-            "Symptom: warning lamp at ~12.4 s.\n" +
-            "1. Sort by \"last change\", filter Changed only\n" +
-            "2. LampStatus jumps 0 → 1 at 12.402 s\n" +
-            "3. One row above: BrakePressure spiked 2.1 → 9.8 bar at 12.398 s\n" +
-            "4. Double-click → the exact frame opens in Trace",
-            "Use \"Min step\" to hide jittery signals whose largest change is below a threshold you choose.",
-            4),
-
-        new TourStep(
-            "STEP 6 · BYTE MATRIX",
-            "Watch raw payloads in the Byte Matrix",
-            "One row per CAN ID showing its payload bytes B0…B7 at any point of the trace timeline — " +
-            "changed bytes and bits are highlighted as you scrub or replay. Perfect for reverse " +
-            "engineering an unknown message before any DBC exists.\n\n" +
-            "Select a row to open the decoded signal panel for that ID; it live-updates during playback.",
-            "EXAMPLE (INVENTED)",
-            "ID 3B2:  B0 00 · B1 4C · B2 FF · B3 27 …\n" +
-            "Scrub the timeline: B1 counts up with vehicle speed,\n" +
-            "B3 flips 27 → A7 exactly when the door opens\n" +
-            "→ bit 7 of B3 is the door switch.",
-            "The tooltip on a changed byte lists exactly which bits flipped.",
-            5),
-
-        new TourStep(
-            "STEP 7 · STATISTICS",
-            "Check bus health in Statistics",
-            "Per-ID frame counts, average rate, min/max period, jitter and DLC — sortable, so a message " +
-            "that should be cyclic at 100 Hz but shows 7 Hz average stands out immediately.\n\n" +
-            "\"Compare trace…\" loads a second file and compares frame counts, rates and decoded signal " +
-            "ranges against it: ideal for before/after-fix recordings. The Trace view's \"Health…\" button " +
-            "complements this with a chronological timeline of timing gaps and estimated missing frames.",
-            "EXAMPLE (INVENTED)",
-            "ID 0C4 EngineData   expected 100.0 Hz\n" +
-            "  baseline.blf   → 100.1 Hz\n" +
-            "  after_fix.blf  →  99.8 Hz    Status: OK\n" +
-            "ID 3D2 ClimateCtrl  baseline 10 Hz → missing in compare ⚠",
-            "Right-click a row to jump straight to that ID's first or last frame in the Trace view.",
-            6),
-
-        new TourStep(
-            "STEP 8 · DID ↔ CAN MAPPING",
-            "Correlate diagnostics to CAN in Mapping",
-            "Load CDD/ODX files listing the ECU's DIDs, then press Auto-correlate: every DID is scored " +
-            "against every DBC signal using names, units, ranges, scaling, bit lengths — and, when a " +
-            "trace is open, actual observed values. Review each proposal, pick another candidate from the " +
-            "drop-down, confirm ✓ or reject ✕, add notes, then save or export the map.\n\n" +
-            "\"Remember this mapping\" teaches the tool an alias so the same DID name is proposed first " +
-            "in every future project.",
-            "EXAMPLE (INVENTED)",
-            "DID 0x4A21 \"CoolantTemperature\" (°C, 0–150)\n" +
-            "  → EngineData.EngCoolantTemp   confidence 92%\n" +
-            "     same unit · same range · trace evidence:\n" +
-            "     UDS readings 88–92 °C match the CAN signal",
-            "Everything stays offline: the correlation uses only the files you load and the open trace.",
-            7),
-
-        new TourStep(
-            "DATA STUDIO",
-            "Build and save an analysis",
-            "Data Studio guides you through Datasets, Analyses, Results and Compare. Load your " +
-            "recordings, create analysis tabs and review results against their original sources.\n\n" +
-            "In Analyses, Save analysis stores a local recipe and fingerprints of the source files. " +
-            "Open saved checks those files before rebuilding the analysis; keep the originals available.",
-            "EXAMPLE WORKFLOW",
-            "1. Load a recording and its DBC\n" +
-            "2. Create a Trace analysis tab and add notes\n" +
-            "3. Save analysis → reopen it later from Analyses",
-            "Saved analyses do not contain CAN frames or computed results. Changed sources require confirmation; missing sources prevent reopening.",
-            MainViewModel.DataStudioNavIndex),
-
-        new TourStep(
-            "CUSTOMIZE THE WORKSPACE",
-            "Fit the studio to your screen and workflow",
-            "Drag any workspace button in the left rail to move it above or below the others. The visual " +
-            "order is remembered, while saved sessions and shortcuts keep using stable workspace identities.\n\n" +
-            "Session & tools is collapsed by default so Save/Load session, presets, reports, layouts, theme " +
-            "and About do not consume height on a small display. Expand it only when needed. In Trace, drag " +
-            "the horizontal splitter below the density overview to give the graph more or less height; that " +
-            "height is also remembered.",
-            "SMALL-SCREEN SETUP",
-            "1. Drag Trace and UDS Analysis to the top\n" +
-            "2. Collapse Session & tools\n" +
-            "3. Reduce the Trace overview to ~100 px\n" +
-            "4. Keep the raw frame table as the largest area",
-            "These are local UI preferences; they do not modify trace, DBC, CDD/ODX or report data.",
-            1),
-
-        new TourStep(
-            "FINISH",
-            "Shortcuts & where to go next",
-            "That's the whole studio. A few power features to remember:\n\n" +
-            "•  Ctrl+K — search everywhere (IDs, messages, signals, DIDs)\n" +
-            "•  Ctrl+F — focus the current view's filter box\n" +
-            "•  Ctrl+1…8 — switch workspace  ·  Space — play/pause replay\n" +
-            "•  M — mark the selected trace row  ·  F3 — find next\n" +
-            "•  Ctrl+O — open trace  ·  Ctrl+Shift+O — load DBC  ·  Ctrl+E — export report\n\n" +
-            "The theme selector (Dark, Light, High Contrast), session save/restore, named presets, " +
-            "column layouts and the ZIP report export all live in the left rail.",
-            null,
-            null,
-            "Enjoy! You can replay this tour any time via the \"Quick tour\" button in the left rail.",
-            0)
-    ];
-
-    private void ShowStep(int index)
-    {
-        _stepIndex = Math.Clamp(index, 0, _steps.Count - 1);
-        var step = _steps[_stepIndex];
-
-        StepKicker.Text = step.Kicker;
-        StepTitle.Text = step.Title;
-        StepBody.Text = step.Body.Replace("&&", "&");
-
-        var hasExample = !string.IsNullOrEmpty(step.Example);
-        ExampleCard.Visibility = hasExample ? Visibility.Visible : Visibility.Collapsed;
-        ExampleTitle.Text = step.ExampleTitle ?? string.Empty;
-        ExampleBody.Text = step.Example ?? string.Empty;
-
-        TipCard.Visibility = string.IsNullOrEmpty(step.Tip) ? Visibility.Collapsed : Visibility.Visible;
-        TipBody.Text = step.Tip ?? string.Empty;
-
-        BackButton.IsEnabled = _stepIndex > 0;
-        var isLast = _stepIndex == _steps.Count - 1;
-        NextButton.Content = isLast ? "Finish ✓" : "Next ▶";
-        SkipButton.Visibility = isLast ? Visibility.Hidden : Visibility.Visible;
-        LiveHint.Visibility = step.NavIndex is > 0 ? Visibility.Visible : Visibility.Collapsed;
-
-        // Switch the real app behind the tour to the workspace being described.
-        if (step.NavIndex is { } navIndex && _viewModel.SelectedNavIndex != navIndex)
+        if (_viewModel is not null)
         {
-            _viewModel.SelectedNavIndex = navIndex;
-        }
-        if (step.UdsViewIndex is { } udsViewIndex)
-        {
-            _viewModel.Uds.SelectedViewIndex = udsViewIndex;
+            _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         }
 
-        RebuildDots();
-    }
-
-    private void RebuildDots()
-    {
-        var accent = TryFindResource("AccentBrush") as Brush ?? Brushes.DodgerBlue;
-        var idle = TryFindResource("BorderBrush") as Brush ?? Brushes.Gray;
-        var dots = new List<UIElement>(_steps.Count);
-        for (var index = 0; index < _steps.Count; index++)
+        Closed += (_, _) =>
         {
-            dots.Add(new Ellipse
+            if (_viewModel is not null)
             {
-                Width = index == _stepIndex ? 10 : 7,
-                Height = index == _stepIndex ? 10 : 7,
-                Margin = new Thickness(3, 0, 3, 0),
-                VerticalAlignment = VerticalAlignment.Center,
-                Fill = index <= _stepIndex ? accent : idle,
-                ToolTip = _steps[index].Title
-            });
-        }
+                _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+            }
+            AppSettingsStore.SaveOnboardingShown();
+        };
 
-        StepDots.ItemsSource = dots;
+        UpdateDemoStatus();
+        GoToChapter(0);
     }
 
-    private void OnBackClick(object sender, RoutedEventArgs e) => ShowStep(_stepIndex - 1);
+    /// <summary>The picked action. Skip unless a bottom quick-choice button was used.</summary>
+    public WelcomeChoice Choice { get; private set; } = WelcomeChoice.Skip;
 
-    private void OnNextClick(object sender, RoutedEventArgs e)
+    /// <summary>Total number of chapters in the interactive guide.</summary>
+    public int ChapterCount => _chapters.Count;
+
+    private void Choose(WelcomeChoice choice)
     {
-        if (_stepIndex == _steps.Count - 1)
+        Choice = choice;
+        Close();
+    }
+
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(MainViewModel.FrameCount)
+            or nameof(MainViewModel.TraceName)
+            or nameof(MainViewModel.DbcSummary)
+            or nameof(MainViewModel.IsBusy)
+            or nameof(MainViewModel.BusyText))
         {
-            Close();
+            Dispatcher.BeginInvoke(UpdateDemoStatus);
+        }
+    }
+
+    private void UpdateDemoStatus()
+    {
+        if (_viewModel is null)
+        {
+            DemoStatusBadge.Text = "Standalone";
+            DemoStatusText.Text = "Open via main window to load interactively.";
+            LoadDemoTourButton.IsEnabled = false;
             return;
         }
 
-        ShowStep(_stepIndex + 1);
+        if (_actionBusy || _viewModel.IsBusy)
+        {
+            DemoStatusBadge.Text = "Loading";
+            DemoStatusText.Text = string.IsNullOrWhiteSpace(_viewModel.BusyText)
+                ? "Loading demo bundle…"
+                : _viewModel.BusyText;
+            LoadDemoTourButton.IsEnabled = false;
+            TryStepButton.IsEnabled = false;
+            return;
+        }
+
+        LoadDemoTourButton.IsEnabled = true;
+        TryStepButton.IsEnabled = true;
+
+        if (_viewModel.Frames.Count > 0)
+        {
+            DemoStatusBadge.Text = "Loaded";
+            var traceLabel = string.IsNullOrWhiteSpace(_viewModel.TraceName) ? "Trace" : _viewModel.TraceName;
+            DemoStatusText.Text =
+                $"{traceLabel} · {_viewModel.Frames.Count:N0} frames · {_viewModel.DbcDatabases.Count} DBC · {_viewModel.Mapping.CatalogCount} CDD/ODX";
+        }
+        else
+        {
+            DemoStatusBadge.Text = "Ready";
+            DemoStatusText.Text = "Not loaded yet — click below to load all 3 files.";
+        }
     }
 
-    private void OnSkipClick(object sender, RoutedEventArgs e) => Close();
+    private void GoToChapter(int index)
+    {
+        if (index < 0 || index >= _chapters.Count) return;
+
+        _currentIndex = index;
+        var chapter = _chapters[index];
+        _visited.Add(index);
+        chapter.MarkVisited();
+
+        _syncingSelection = true;
+        try
+        {
+            ChapterList.SelectedIndex = index;
+            ChapterList.ScrollIntoView(chapter);
+        }
+        finally
+        {
+            _syncingSelection = false;
+        }
+
+        ProgressText.Text = $"Chapter {index + 1} of {_chapters.Count} · {_visited.Count}/{_chapters.Count} explored";
+        TourProgressBar.Maximum = _chapters.Count;
+        TourProgressBar.Value = index + 1;
+
+        StepKicker.Text = $"CHAPTER {index + 1} OF {_chapters.Count} · {chapter.Section}";
+        StepTitle.Text = chapter.Title;
+        StepBody.Text = chapter.Body;
+        ExampleTitle.Text = chapter.ExampleTitle;
+        ExampleBody.Text = chapter.ExampleBody;
+        TryStepButton.Content = chapter.ActionLabel;
+        ActionFeedbackText.Text = chapter.ActionHint;
+        TipBody.Text = chapter.Tip;
+
+        BackButton.IsEnabled = index > 0;
+        NextButton.Content = index == _chapters.Count - 1 ? "Finish ✓" : "Next ▶";
+        NextButton.SetValue(System.Windows.Automation.AutomationProperties.NameProperty,
+            index == _chapters.Count - 1 ? "Finish interactive guide" : "Next chapter");
+
+        ContentScrollViewer.ScrollToHome();
+    }
+
+    private void OnChapterSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingSelection) return;
+        if (ChapterList.SelectedIndex >= 0 && ChapterList.SelectedIndex != _currentIndex)
+        {
+            GoToChapter(ChapterList.SelectedIndex);
+        }
+    }
+
+    private async Task<bool> EnsureDemoLoadedAsync(bool forceLoad)
+    {
+        if (_viewModel is null)
+        {
+            ActionFeedbackText.Text = "Interactive workspace actions require opening this guide from the main window.";
+            return false;
+        }
+
+        if (!forceLoad && _viewModel.Frames.Count > 0)
+        {
+            return true;
+        }
+
+        _actionBusy = true;
+        UpdateDemoStatus();
+        try
+        {
+            ActionFeedbackText.Text = "Loading bundled demo (demo.asc, demo.dbc, demo.cdd)…";
+            await _viewModel.OpenDemoAsync();
+            return _viewModel.Frames.Count > 0;
+        }
+        catch (Exception ex)
+        {
+            ActionFeedbackText.Text = $"Could not load demo bundle: {ex.Message}";
+            return false;
+        }
+        finally
+        {
+            _actionBusy = false;
+            UpdateDemoStatus();
+        }
+    }
+
+    private async void OnLoadDemoTourClick(object sender, RoutedEventArgs e)
+    {
+        if (_actionBusy) return;
+        if (await EnsureDemoLoadedAsync(forceLoad: true) && _viewModel is not null)
+        {
+            ActionFeedbackText.Text =
+                $"Loaded {_viewModel.Frames.Count:N0} frames, {_viewModel.DbcDatabases.Count} DBC ({_viewModel.DbcSignals.Count} signals), and {_viewModel.Mapping.CatalogCount} CDD catalog. Guide stays open so you can explore every chapter.";
+        }
+    }
+
+    private async void OnTryStepClick(object sender, RoutedEventArgs e)
+    {
+        if (_actionBusy) return;
+        var chapter = _chapters[_currentIndex];
+        if (!await EnsureDemoLoadedAsync(forceLoad: false) || _viewModel is null)
+        {
+            return;
+        }
+
+        _actionBusy = true;
+        UpdateDemoStatus();
+        try
+        {
+            ActionFeedbackText.Text = chapter.Execute(_viewModel);
+        }
+        catch (Exception ex)
+        {
+            ActionFeedbackText.Text = $"Action could not complete: {ex.Message}";
+        }
+        finally
+        {
+            _actionBusy = false;
+            UpdateDemoStatus();
+        }
+    }
+
+    private void OnBackClick(object sender, RoutedEventArgs e)
+    {
+        if (_currentIndex > 0) GoToChapter(_currentIndex - 1);
+    }
+
+    private void OnNextClick(object sender, RoutedEventArgs e)
+    {
+        if (_currentIndex < _chapters.Count - 1)
+            GoToChapter(_currentIndex + 1);
+        else
+            Choose(WelcomeChoice.Skip);
+    }
+
+    private void OnOpenDemoClick(object sender, RoutedEventArgs e) => Choose(WelcomeChoice.OpenDemo);
+
+    private void OnOpenFileClick(object sender, RoutedEventArgs e) => Choose(WelcomeChoice.OpenFile);
+
+    private void OnSkipClick(object sender, RoutedEventArgs e) => Choose(WelcomeChoice.Skip);
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        switch (e.Key)
+        if (e.Key == Key.Escape)
         {
-            case Key.Escape:
-                Close();
+            e.Handled = true;
+            Choose(WelcomeChoice.Skip);
+            return;
+        }
+
+        if ((e.Key == Key.Left && Keyboard.Modifiers == ModifierKeys.Alt) || e.Key == Key.PageUp)
+        {
+            if (_currentIndex > 0)
+            {
+                GoToChapter(_currentIndex - 1);
                 e.Handled = true;
-                break;
-            case Key.Right or Key.Enter:
-                OnNextClick(sender, e);
+            }
+            return;
+        }
+
+        if ((e.Key == Key.Right && Keyboard.Modifiers == ModifierKeys.Alt) || e.Key == Key.PageDown)
+        {
+            if (_currentIndex < _chapters.Count - 1)
+            {
+                GoToChapter(_currentIndex + 1);
                 e.Handled = true;
-                break;
-            case Key.Left:
-                ShowStep(_stepIndex - 1);
-                e.Handled = true;
-                break;
+            }
         }
     }
+
+    private sealed class GuideChapter : ObservableObject
+    {
+        private bool _isVisited;
+
+        public required int Number { get; init; }
+        public required string Section { get; init; }
+        public required string ShortTitle { get; init; }
+        public required string Title { get; init; }
+        public required string Body { get; init; }
+        public required string ExampleTitle { get; init; }
+        public required string ExampleBody { get; init; }
+        public required string ActionLabel { get; init; }
+        public required string ActionHint { get; init; }
+        public required string Tip { get; init; }
+        public required Func<MainViewModel, string> Execute { get; init; }
+
+        public string NumberText => Number.ToString();
+        public string VisitedGlyph => _isVisited ? "✓" : string.Empty;
+
+        public void MarkVisited()
+        {
+            if (!_isVisited)
+            {
+                _isVisited = true;
+                OnPropertyChanged(nameof(VisitedGlyph));
+            }
+        }
+    }
+
+    private static List<GuideChapter> BuildChapters() =>
+    [
+        new GuideChapter
+        {
+            Number = 1,
+            Section = "GETTING STARTED",
+            ShortTitle = "Welcome & Formats",
+            Title = "Welcome to RBG CAN Insight — Offline & Format Guide",
+            Body =
+                "RBG CAN Insight is a 100% offline engineering studio for recorded CAN, CAN FD, CAN XL, LIN, FlexRay, and DoIP captures. " +
+                "Your traces, DBCs, and diagnostic catalogs never leave your machine — no telemetry, no cloud uploads, and zero network calls.\n\n" +
+                "Supported input formats:\n" +
+                "• Traces: Vector ASCII (.asc), Vector binary (.blf), ASAM MDF4 (.mf4/.mdf), PCAN trace (.trc), CSV (.csv), candump (.log/.txt), and SocketCAN/DoIP captures (.pcap/.pcapng).\n" +
+                "• Databases: CAN DBC (.dbc) and AUTOSAR ARXML (.arxml).\n" +
+                "• Diagnostic catalogs: Vector CANdela (.cdd), ASAM ODX (.odx), and packed PDX (.pdx).\n" +
+                "• Vector project metadata: .cfg, .xvp panels, and .vsysvar system variables (imported non-destructively).",
+            ExampleTitle = "INCLUDED SYNTHETIC DEMO BUNDLE (SAFE TO EXPLORE)",
+            ExampleBody =
+                "demo.asc  — 4,580 frames over 30.000 s (synthetic, no real vehicle data)\n" +
+                "            • Periodic CAN IDs: 0x100, 0x200, 0x300\n" +
+                "            • UDS 11-bit (0x7E0/0x7E8), UDS 29-bit (0x18DA10F1/0x18DAF110)\n" +
+                "            • J1939 DM1 (0x18FECA00), ErrorFrames (~14.3 s), Reset gap (21.95–23.50 s)\n" +
+                "demo.dbc  — 3 messages / 8 signals (EngineData, VehicleData, BodyStatus)\n" +
+                "demo.cdd  — DemoEngineEcu catalog (DIDs F190/F186, Routine FF00, DTC P0123)",
+            ActionLabel = "Open Dashboard with demo",
+            ActionHint = "Loads the demo bundle if needed and opens the Dashboard behind this guide.",
+            Tip =
+                "You can keep this guide open while clicking around the workspace behind it! Press F1 anytime to reopen it, or use Alt+Left / Alt+Right (PageUp / PageDown) to flip chapters.",
+            Execute = vm =>
+            {
+                vm.SelectedNavIndex = NavigationProfile.DashboardIndex;
+                return $"Dashboard active with {vm.Frames.Count:N0} frames, {vm.DbcDatabases.Count} DBC, and {vm.Mapping.CatalogCount} catalog loaded.";
+            }
+        },
+        new GuideChapter
+        {
+            Number = 2,
+            Section = "SESSION & IMPORT",
+            ShortTitle = "Dashboard & Multi-File",
+            Title = "Dashboard, Multi-File Sessions, DBC Memory & Vector Import",
+            Body =
+                "The Dashboard gives an instant health snapshot of every loaded recording, DBC coverage, and diagnostic finding. " +
+                "You can open multiple trace files at once as a single aligned session — choose time-merge or sequential mode, focus on one logger source, or remove a source without reloading the rest.\n\n" +
+                "DBC Folder Memory remembers which DBC(s), channel index, and J1939 PGN matching mode you last used for each trace folder. " +
+                "When you open another recording from that folder, the matching databases load automatically (and missing files are clearly reported).\n\n" +
+                "Importing Vector configurations (.cfg, .xvp, .vsysvar) is read-only: your original Vector files are never modified.",
+            ExampleTitle = "DEMO WORKSPACE COUNTS & SESSION EXAMPLES",
+            ExampleBody =
+                "Single-file session : demo.asc (Logger 1, Ch 1, 30.000 s)\n" +
+                "Auto-paired DBC     : demo.dbc (BU_: ECM BCM)\n" +
+                "Auto-paired CDD     : demo.cdd (ECU: DemoEngineEcu)\n" +
+                "Dashboard quick-links: Load trace · Open session folder · Open demo ·\n" +
+                "                       UDS failures · Export for AI · Search (Ctrl+K)",
+            ActionLabel = "Inspect Dashboard",
+            ActionHint = "Switches to the Dashboard so you can inspect source rows and quick actions.",
+            Tip =
+                "Select multiple .asc/.blf/.mf4 files in the Open dialog to merge them into one session. Use 'Open session folder…' to discover split logger-card recordings automatically.",
+            Execute = vm =>
+            {
+                vm.SelectedNavIndex = NavigationProfile.DashboardIndex;
+                return $"Dashboard shows {vm.TraceSummary} · {vm.DbcSummary} · {vm.Mapping.CatalogCount} catalog(s).";
+            }
+        },
+        new GuideChapter
+        {
+            Number = 3,
+            Section = "RAW TRAFFIC",
+            ShortTitle = "Trace Explorer",
+            Title = "Trace Explorer — Latest per ID, Ghost Rows & Search",
+            Body =
+                "The Trace workspace displays every frame in a virtualized grid capable of handling huge multi-megabyte captures.\n\n" +
+                "• View modes: All frames (chronological log), Latest per ID (fixed CANalyzer-style rows updated in place), and Changes only (hides duplicate consecutive payloads).\n" +
+                "• Ghost Rows (Latest per ID): briefly fade and retain the previous payload right beneath an updated row (configurable 1–10 s or Off) so transient flips never vanish before you spot them.\n" +
+                "• Search & Quick Lenses: filter by hex ID, signal/message name, payload bytes, or keywords like 'uds', 'uds:neg', 'error', 'fd', 'remote', and 'unmatched'.\n" +
+                "• Bookmark Rules & Panels: define editable colour/bookmark rules, toggle Absolute / Relative / Δ prev / Δ same-ID timestamps, and expand Replay Tools or Source Explorer only when needed.",
+            ExampleTitle = "TRY THESE IN demo.asc TRACE EXPLORER",
+            ExampleBody =
+                "0x100 EngineData  : 10 ms cycle · EngineSpeed, Throttle, EngineState\n" +
+                "0x200 VehicleData : 20 ms cycle · VehicleSpeed, Gear\n" +
+                "0x300 BodyStatus  : 100 ms cycle · CoolantTemp, FuelLevel, DoorOpen\n" +
+                "Quick query 'uds'     → shows 0x7E0/0x7E8 & 0x18DA10F1/0x18DAF110\n" +
+                "Quick query 'uds:neg' → 8.0 s NRC 0x31 (RC FF00) & 16.0 s NRC 0x37 (SecAcc)\n" +
+                "Quick query 'error'   → 3 ErrorFrames at 14.300 s, 14.310 s, 14.550 s",
+            ActionLabel = "Open Trace (Latest per ID)",
+            ActionHint = "Navigates to Trace Explorer in Latest per ID mode with Ghost Rows active.",
+            Tip =
+                "Shortcuts in Trace: Ctrl+F focuses search, F3 / Shift+F3 jumps between matches, Ctrl+G jumps to a timestamp (e.g. 21.9), M toggles a frame marker, and Space toggles playback.",
+            Execute = vm =>
+            {
+                vm.Trace.SearchText = string.Empty;
+                vm.Trace.ViewModeIndex = 1; // Latest per ID
+                vm.Trace.ApplyFilterCommand.Execute(null);
+                vm.SelectedNavIndex = NavigationProfile.TraceIndex;
+                return "Trace Explorer opened in Latest per ID mode (Ghost Rows active). Try typing 'uds:neg' or 'error' in the search box.";
+            }
+        },
+        new GuideChapter
+        {
+            Number = 4,
+            Section = "SIGNAL DEFINITIONS",
+            ShortTitle = "DBC Manager",
+            Title = "DBC Manager & Signal Decoding",
+            Body =
+                "The DBC Manager loads one or more CAN DBC or AUTOSAR ARXML files, showing parse warnings, message coverage against the open trace, nominal cycle times (GenMsgCycleTime), bit layout, scaling, offsets, ranges, and value tables (VAL_).\n\n" +
+                "Per-database options let you scope a DBC to a specific CAN channel (e.g. Ch 1 only) or enable J1939 PGN matching so frames match by 18-bit PGN instead of the full 29-bit identifier. " +
+                "Built-in Signal Inspector, Value Explorer, Bit-Position Workbook Export (.xlsx), DBC Diff/Merge, and Consistency Checks (DBC-0xx rules) help catch overlapping bits or missing value tables before trusting a plot.",
+            ExampleTitle = "EXACT DEFINITIONS INSIDE demo.dbc",
+            ExampleBody =
+                "BO_ 256 (0x100) EngineData  [ECM, 8 B, 10 ms]\n" +
+                "  EngineSpeed : 0|16@1+  (0.25, 0)   [0..16383.75] rpm\n" +
+                "  Throttle    : 16|8@1+  (0.4, 0)    [0..100] %\n" +
+                "  EngineState : 24|2@1+  (1, 0)      0=Off, 1=Cranking, 2=Running\n\n" +
+                "BO_ 512 (0x200) VehicleData [BCM, 8 B, 20 ms]\n" +
+                "  VehicleSpeed: 0|16@1+  (0.01, 0)   [0..250] km/h\n" +
+                "  Gear        : 16|4@1+  (1, 0)      0=Neutral, 1..4, 15=Reverse\n\n" +
+                "BO_ 768 (0x300) BodyStatus  [BCM, 8 B, 100 ms]\n" +
+                "  CoolantTemp : 0|8@1+   (1, -40)    [-40..215] degC\n" +
+                "  FuelLevel   : 8|8@1+   (0.4, 0)    [0..100] %\n" +
+                "  DoorOpen    : 16|1@1+  (1, 0)      0=Closed, 1=Open (open 18.0–18.8 s)",
+            ActionLabel = "Open DBC Manager",
+            ActionHint = "Opens the DBC Manager showing EngineData, VehicleData, and BodyStatus.",
+            Tip =
+                "Use the DBC Inspector to verify raw-to-physical limits and bit order (Intel vs Motorola). Right-click any message to jump straight to its frames in Trace.",
+            Execute = vm =>
+            {
+                vm.SelectedNavIndex = NavigationProfile.DbcManagerIndex;
+                return $"DBC Manager active: {vm.DbcDatabases.Count} database(s), {vm.DbcSignals.Count} signal definition(s) matched against the demo trace.";
+            }
+        },
+        new GuideChapter
+        {
+            Number = 5,
+            Section = "VISUAL ANALYSIS",
+            ShortTitle = "Signals & Plot",
+            Title = "Signals Plot — Fit-All, Moving Playhead & Event Strip",
+            Body =
+                "Signals & Plot renders decoded physical timelines with a colorblind-safe 8-hue palette that adapts to Dark, Light, and High Contrast themes (dark ink-on-light canvas in Light mode; dark canvas with bright axes in Dark & High Contrast).\n\n" +
+                "Key features:\n" +
+                "• Fit-All & Zoom: mouse wheel zooms around the pointer; drag pans; Fit-All (Ctrl+0) snaps back to the full 30 s capture.\n" +
+                "• Moving Playhead & Cursors: scrub or press Space to replay while watching exact values at the playhead and reading Δt / Δy between cursors.\n" +
+                "• Event Strip: plots diagnostic events, DTC changes, error bursts, and reset silence gaps right beneath the signal traces so cause and effect line up visually.\n" +
+                "• Quick Plot (Ctrl+Enter): pop out any single signal with full stats and histogram.",
+            ExampleTitle = "SIGNALS TO WATCH IN demo.asc + demo.dbc",
+            ExampleBody =
+                "EngineSpeed  : ramps 800..3200 rpm triangle wave (period 12 s); 0 when Off (<0.5 s)\n" +
+                "Throttle     : 15..75 % triangle wave (period 9 s)\n" +
+                "VehicleSpeed : accelerates 0..90 km/h from 2.0 s\n" +
+                "Gear         : steps 0 (Neutral) → 1 → 2 → 3 → 4 → 3 → 2\n" +
+                "CoolantTemp  : warms 20 °C → 90 °C; DoorOpen pulses 1 at 18.0–18.8 s\n" +
+                "Reset Gap    : flat silence on all signals from 21.95 s to 23.50 s",
+            ActionLabel = "Plot demo signals & Fit-All",
+            ActionHint = "Opens Signals & Plot, plots EngineSpeed, Throttle & VehicleSpeed, and fits all 30 s.",
+            Tip =
+                "Shortcuts in Signals: Ctrl+0 resets zoom (Fit-All), F3 / Shift+F3 steps to the next/previous value change, Ctrl+Enter opens Quick Plot, and Space starts/pauses replay.",
+            Execute = vm =>
+            {
+                vm.Signals.SearchText = string.Empty;
+                var targets = new[] { "EngineSpeed", "Throttle", "VehicleSpeed" };
+                var plotted = new List<string>();
+                foreach (var series in vm.Signals.AllSeries)
+                {
+                    if (targets.Contains(series.SignalName, StringComparer.OrdinalIgnoreCase))
+                    {
+                        series.IsPlotted = true;
+                        if (!plotted.Contains(series.SignalName)) plotted.Add(series.SignalName);
+                    }
+                }
+                vm.SelectedNavIndex = NavigationProfile.SignalsIndex;
+                vm.Signals.FitAllCommand.Execute(null);
+                return plotted.Count > 0
+                    ? $"Plotted {string.Join(", ", plotted)} and ran Fit-All across the 30 s demo capture."
+                    : "Opened Signals & Plot. Load demo.dbc to plot decoded physical signals.";
+            }
+        },
+        new GuideChapter
+        {
+            Number = 6,
+            Section = "DISCOVERY & HEALTH",
+            ShortTitle = "CAN Explorer & Bus Health",
+            Title = "CAN Explorer, Byte Matrix & Bus Health Analysis",
+            Body =
+                "When you don't have a complete DBC — or you want to verify bus timing integrity — three complementary views help:\n\n" +
+                "• CAN Explorer (Essential): beginner-friendly entry workspace to browse changing signals, inspect decoded values, and spot activity quickly.\n" +
+                "• Byte Matrix (Advanced): heat-map view of raw bytes D0–D7 per CAN ID, making counters, checksums, and bit-flips jump out visually.\n" +
+                "• Statistics & Trace Health (Advanced): per-ID frame counts, average/min/max cycle time, jitter, std-dev, bursts, assumed-bitrate bus load, and chronological timing incidents with estimated missing frames.",
+            ExampleTitle = "REAL ANOMALIES PLANTED IN demo.asc",
+            ExampleBody =
+                "1) Bus Error Burst (~14.3 s)\n" +
+                "   14.300 s : CAN 1 ErrorFrame\n" +
+                "   14.310 s : CAN 1 ErrorFrame\n" +
+                "   14.550 s : CAN 1 ErrorFrame\n\n" +
+                "2) ECU HardReset & Silence Gap (~21.95–23.50 s)\n" +
+                "   21.900 s : 0x7E0  02 11 01  (ECUReset: HardReset)\n" +
+                "   21.950 s : 0x7E8  02 51 01  (Positive response)\n" +
+                "   21.950 → 23.500 s : 1.55 s total bus silence (~155 missing 0x100 frames!)\n" +
+                "   23.500 s : EngineState restarts in Cranking (1) then Running (2)",
+            ActionLabel = "Open CAN Explorer",
+            ActionHint = "Opens CAN Explorer and summarizes detected error frames in the demo trace.",
+            Tip =
+                "Toggle 'Show advanced views' in the navigation rail to unlock Byte Matrix, Change Matrix, Statistics, UDS Analysis, Data Studio, and Events & Diagnostics.",
+            Execute = vm =>
+            {
+                var errorFrames = vm.Frames.Count(f => f.IsError);
+                vm.SelectedNavIndex = NavigationProfile.InvestigationNavIndex;
+                return $"CAN Explorer active ({vm.Frames.Count:N0} frames, {errorFrames} ErrorFrame(s) around 14.3 s). Enable 'Show advanced views' for Byte Matrix & Statistics.";
+            }
+        },
+        new GuideChapter
+        {
+            Number = 7,
+            Section = "DIAGNOSTICS",
+            ShortTitle = "UDS, ISO-TP, J1939 & DoIP",
+            Title = "UDS Conversations, ISO-TP, OBD-II, J1939 & DoIP",
+            Body =
+                "The UDS Analysis workspace turns raw CAN frames into structured diagnostics across 13 sub-views: Conversations, Overview, Transactions, DID samples, Fault memory, Routines, UDS↔CAN, Transport, Findings, Sequence, ECU snapshot, Catalog coverage, and Catalog definitions.\n\n" +
+                "• ISO-TP Reassembly: automatically joins Single Frame (SF), First Frame (FF), Flow Control (FC), and Consecutive Frames (CF) — flagging timeouts or sequence mismatches.\n" +
+                "• Multi-protocol: supports 11-bit & 29-bit UDS, OBD-II, J1939 (DM1/DM2, BAM/RTS-CTS), and DoIP from PCAP/PCAPNG captures.\n" +
+                "• Certainty & Query Language: every conversation shows evidence badges and supports structured queries like 'svc=22 did=F190', 'nrc=31|37', or 'dtc=P0123'.\n" +
+                "• Raw Frame Jump: click 'Open raw frames' on any transaction to jump to the exact source frame in Trace.",
+            ExampleTitle = "7 REAL UDS & J1939 EXCHANGES IN demo.asc",
+            ExampleBody =
+                " 5.0 s  0x7E0→0x7E8  0x10 0x03          ExtendedDiagnosticSession (OK)\n" +
+                " 5.5 s  0x7E0→0x7E8  0x22 0xF190        Multi-frame ISO-TP VIN (FF+FC+CF):\n" +
+                "                                        \"DEMOVIN0000000001\"\n" +
+                " 6.5 s  0x7E0→0x7E8  0x19 0x02 0xFF     ReadDTCInformation → P0123 (0x2F)\n" +
+                " 8.0 s  0x7E0→0x7E8  0x31 0x01 0xFF00   RoutineControl → NRC 0x31 (OutOfRange)\n" +
+                " 9.0 s  18DA10F1→F110 0x22 0xF186       29-bit ActiveSession → 0x03\n" +
+                "10–15 s 0x18FECA00   J1939 DM1 (1 Hz)   SPN 110 / FMI 3, MIL ON\n" +
+                "16.0 s  0x7E0→0x7E8  0x27 0x01          SecurityAccess → NRC 0x37 (TimeDelay)\n" +
+                "21.9 s  0x7E0→0x7E8  0x11 0x01          HardReset → 0x51 0x01 + 1.55 s silence",
+            ActionLabel = "Open UDS Conversations",
+            ActionHint = "Reveals Advanced views and opens UDS Analysis on the Conversations view.",
+            Tip =
+                "In UDS ↔ CAN correlation view, press F3 / Shift+F3 to jump through evidence pairs. Press Esc inside the UDS search box to clear filters quickly.",
+            Execute = vm =>
+            {
+                vm.ShowAdvancedViews = true;
+                vm.Uds.SelectedViewIndex = 0; // Conversations
+                vm.Uds.SearchText = string.Empty;
+                vm.SelectedNavIndex = NavigationProfile.UdsIndex;
+                return $"UDS Analysis (Conversations) active — {vm.Uds.ConversationRows.Count} conversation(s) decoded from demo.asc.";
+            }
+        },
+        new GuideChapter
+        {
+            Number = 8,
+            Section = "CATALOGS & CORRELATION",
+            ShortTitle = "CDD/ODX & DID Mapping",
+            Title = "CDD/ODX Catalogs, DID Mapping & UDS ↔ CAN Correlation",
+            Body =
+                "Loading a Vector CANdela (.cdd), ASAM ODX (.odx), or PDX (.pdx) catalog enriches raw UDS bytes with engineering names, scaling formulas, units, text tables, routine parameters, and DTC snapshot/extended-data layouts.\n\n" +
+                "In the DID ↔ CAN Mapping workspace, you can:\n" +
+                "• Browse every DID definition across all loaded catalogs.\n" +
+                "• Auto-correlate DID samples against decoded DBC signals using timestamped evidence — statistical fit alone is never marked as verified without source provenance.\n" +
+                "• Review status tags (Suggested, Confirmed, To verify, Rejected, Unmatched), save reviewed snapshots (.rbgmap.json), export CSV, and export full engineering PAR hierarchies to Excel (.xlsx).",
+            ExampleTitle = "CATALOG ITEMS DEFINED IN demo.cdd (DemoEngineEcu)",
+            ExampleBody =
+                "ECU             : DemoEngineEcu\n" +
+                "DID 0xF190      : VehicleIdentificationNumber (ASCII 17 B → DEMOVIN0000000001)\n" +
+                "DID 0xF186      : ActiveDiagnosticSession (1=default, 2=prog, 3=extended)\n" +
+                "Routine 0xFF00  : CheckProgrammingPreconditions (in: Mode, out: Result)\n" +
+                "Services        : 0x10 (01/02/03), 0x27 (01/02), 0x11 (01 HardReset)\n" +
+                "DTC P0123       : Throttle position sensor circuit high\n" +
+                "                  Snapshot #1: EngineSpeed (rpm), CoolantTemp (degC)\n" +
+                "                  ExtData  #1: OccurrenceCounter",
+            ActionLabel = "Open DID ↔ CAN Mapping",
+            ActionHint = "Reveals Advanced views and opens the DID ↔ CAN Mapping workspace with demo.cdd.",
+            Tip =
+                "Catalog definitions also power 'Check CDD/ODX' (CAT-0xx rules) and ODX 2.2 export. Every decoded UDS field links back to its exact original CAN source frame.",
+            Execute = vm =>
+            {
+                vm.ShowAdvancedViews = true;
+                vm.SelectedNavIndex = NavigationProfile.MappingIndex;
+                return $"DID ↔ CAN Mapping active: {vm.Mapping.CatalogCount} catalog(s), {vm.Mapping.DidCount} DID row(s) loaded from demo.cdd.";
+            }
+        },
+        new GuideChapter
+        {
+            Number = 9,
+            Section = "INSIGHT & CONFORMANCE",
+            ShortTitle = "Events & Diagnostics",
+            Title = "Events & Diagnostics — Timeline, DTC Stories, State & Conformance",
+            Body =
+                "Events & Diagnostics brings five high-level diagnostic lenses into one workspace:\n" +
+                "1. Events Timeline: chronological vehicle events with category/severity filters, search, and J1939 freeze-frames filter.\n" +
+                "2. DTC Stories: stitches fault appearances, snapshots, cleared states, and active J1939 DM1 warnings into readable narratives.\n" +
+                "3. ECU Identity: summarizes discovered VINs/IDs with one-click masking for sharing.\n" +
+                "4. Flash, Security & State: tracks transfer sessions, SecurityAccess attempts (no secrets stored!), ECU state lanes, and Auth/ROE rows.\n" +
+                "5. Conformance & XLSX: validates traffic against UDS, ISO-TP, and CDD/ODX rules (SPC-0xx), exporting Summary, Findings, and Rules sheets to Excel.",
+            ExampleTitle = "HIGHLIGHTS FOUND IN demo.asc + demo.cdd",
+            ExampleBody =
+                "DTC Story   : P0123 (UDS 0x19 0x02 at 6.5 s, status 0x2F)\n" +
+                "              J1939 DM1 active SPN 110 / FMI 3, MIL ON (10–15 s)\n" +
+                "Security    : 0x27 0x01 seed denied at 16.0 s (NRC 0x37 TimeDelay)\n" +
+                "ECU State   : Extended session (5.0 s) → HardReset (21.9 s) → 1.55 s silence\n" +
+                "Bus Errors  : 3 ErrorFrames clustered at 14.30–14.55 s\n" +
+                "Settings    : Customize E2E profiles, J1939 UDS PGNs & event thresholds\n" +
+                "              directly from the Vehicle Event Settings dialog.",
+            ActionLabel = "Open Events & Diagnostics",
+            ActionHint = "Reveals Advanced views and opens the Events Timeline for demo.asc.",
+            Tip =
+                "Double-click any event, DTC step, or conformance finding to jump straight to its raw CAN frame in Trace. Use 'Event settings' to tailor rules without re-reading the trace file.",
+            Execute = vm =>
+            {
+                vm.ShowAdvancedViews = true;
+                vm.OpenInsightSection(DiagnosticInsightViewModel.EventsSection);
+                return $"Events & Diagnostics active — {vm.Insight.TotalEventCount} event(s), {vm.Insight.DtcStoryCount} DTC stor(ies), {vm.Insight.ConformanceFindingCount} conformance finding(s).";
+            }
+        },
+        new GuideChapter
+        {
+            Number = 10,
+            Section = "COMPARE & STUDIO",
+            ShortTitle = "Compare, Studio & Windowed Load",
+            Title = "Trace Comparison, Data Studio & Windowed Partial Load",
+            Body =
+                "When diagnosing regressions across software builds or huge multi-GB captures, use these tools:\n\n" +
+                "• Trace Comparison: compare a baseline recording against a test recording with clock alignment, per-ID frame/rate deltas, and signal regression diffs (remembered reference trace for one-click re-runs).\n" +
+                "• Data Studio: four guided sections — Recordings, Saved Analyses (trace notebooks), Read-Only Results (aggregate bursts/counts/UDS per logger), and Compare.\n" +
+                "• Windowed Partial Load: when opening a giant trace, choose 'Open time window…' to load only the slice you need (e.g. 5.0–25.0 s); the status banner clearly marks the view as partial.",
+            ExampleTitle = "SAMPLE REGRESSION & PARTIAL-LOAD WORKFLOWS",
+            ExampleBody =
+                "Partial load example : Open demo.asc with window 5.0 s → 22.5 s\n" +
+                "                       Captures every UDS exchange, error burst, and reset!\n" +
+                "Data Studio sections : 1) Recordings  2) Analyses  3) Results  4) Compare\n" +
+                "Compare output       : Frame Δ, Rate Δ (Hz), Signal min/max/last Δ,\n" +
+                "                       click 'Plot' on any signal to overlay both runs.",
+            ActionLabel = "Open Data Studio",
+            ActionHint = "Reveals Advanced views and opens Data Studio on the Recordings section.",
+            Tip =
+                "Trace notebooks save only your query recipe, view mode, time mode, and source identity — never duplicate raw CAN frames — so opening them is instant.",
+            Execute = vm =>
+            {
+                vm.ShowAdvancedViews = true;
+                vm.DataStudio.SectionIndex = 0;
+                vm.SelectedNavIndex = NavigationProfile.DataStudioNavIndex;
+                return "Data Studio active on Recordings. Switch across Analyses, Results, and Compare tabs to build reusable recipes.";
+            }
+        },
+        new GuideChapter
+        {
+            Number = 11,
+            Section = "EXPORT & AUTOMATION",
+            ShortTitle = "AI Export, Reports & CLI",
+            Title = "Export for AI, Unified HTML/PDF Reports & rbgcan CLI",
+            Body =
+                "Share accurate, reproducible evidence without risking sensitive vehicle data:\n\n" +
+                "• Export for AI (Dashboard): builds a compact, structured context pack with live progress and Cancel support, optional VIN/serial/path redaction, and E2E/event summaries — ready to paste into your offline or approved assistant.\n" +
+                "• Unified HTML/PDF Reports: self-contained reports covering summary, ECU identity, conversations, DTC stories, events, conformance, transfers, security, markers, and annotations (byte-identical when no timestamp stamp is requested).\n" +
+                "• rbgcan CLI: automate CI checks and batch pipelines — supports CSV/JSON/JSONL output and pass/fail --assert expressions.",
+            ExampleTitle = "REAL rbgcan CLI COMMANDS TO TRY",
+            ExampleBody =
+                "rbgcan info demo.asc --dbc demo.dbc\n" +
+                "rbgcan query demo.asc \"svc=22 did=F190|F186\" --catalog demo.cdd\n" +
+                "rbgcan diag-check demo.asc --catalog demo.cdd --fail-on warning\n" +
+                "rbgcan report html demo.asc out.html --dbc demo.dbc --catalog demo.cdd --redact\n" +
+                "rbgcan check-dbc demo.dbc --out dbc-check.csv\n" +
+                "rbgcan export-signals demo.asc demo.dbc signals.csv --signals EngineSpeed,Throttle\n" +
+                "rbgcan batch pipeline.rbgbatch.json --threads 4",
+            ActionLabel = "Open Dashboard (Export for AI)",
+            ActionHint = "Navigates to Dashboard where 'Export for AI' and report buttons live.",
+            Tip =
+                "Always enable VIN redaction (--redact in CLI or checkbox in Export for AI) before sharing captures containing DEMOVIN0000000001 or real vehicle VINs. In CLI, exit code 0 = ok, 1 = findings/errors, 2 = usage.",
+            Execute = vm =>
+            {
+                vm.SelectedNavIndex = NavigationProfile.DashboardIndex;
+                return "Dashboard active — click 'Export for AI' to create a structured summary (with progress, cancel, and optional VIN redaction).";
+            }
+        },
+        new GuideChapter
+        {
+            Number = 12,
+            Section = "PRODUCTIVITY & SETUP",
+            ShortTitle = "Shortcuts, Themes & Projects",
+            Title = "Shortcuts Cheat-Sheet, Themes, Projects & Next Steps",
+            Body =
+                "Make RBG CAN Insight fit your workflow and monitor setup:\n\n" +
+                "• Themes: switch instantly between Dark, Light, and High Contrast in the Utilities expander — every grid, dialog, and plot canvas re-colors live.\n" +
+                "• Customization: reorder workspace panels, adjust trace density-strip height, toggle Essential vs Advanced views, and reset window position if a monitor disconnects.\n" +
+                "• Projects (.rbgproj) & Configs (.rbgconfig): save linked traces, DBCs, catalogs, markers, annotations, event settings, and filters together. Source files are hash-checked on reload so changes are never silently ignored.\n" +
+                "• Next Steps Panel: suggests context-aware actions whenever you open a trace.",
+            ExampleTitle = "GLOBAL KEYBOARD SHORTCUT CHEAT-SHEET",
+            ExampleBody =
+                "F1               Open / focus this Interactive Guide\n" +
+                "Ctrl+K           Universal search (signals, DBC, IDs, DIDs)\n" +
+                "Ctrl+F           Focus active workspace search (Esc clears it)\n" +
+                "Ctrl+S           Save project (.rbgproj)\n" +
+                "F3 / Shift+F3    Next / previous match (Trace, Signals, UDS↔CAN)\n" +
+                "Ctrl+G           Go To Time (Trace)\n" +
+                "Ctrl+0           Fit-All / reset zoom (Signals)\n" +
+                "Ctrl+Enter       Open Quick Plot for selected signal (Signals)\n" +
+                "M / Space        Toggle marker (Trace) / Play-Pause replay\n" +
+                "Alt+← / Alt+→    Previous / next chapter inside this guide",
+            ActionLabel = "Open Dashboard & Next steps",
+            ActionHint = "Switches to Dashboard and opens the context-aware Next steps panel.",
+            Tip =
+                "You're ready to go! Click 'Finish ✓' to close the guide, or pick 'Open my file…' on the bottom left to load your own capture. Press F1 whenever you want a refresher.",
+            Execute = vm =>
+            {
+                vm.SelectedNavIndex = NavigationProfile.DashboardIndex;
+                vm.NextSteps.ShowOnRequest();
+                return "Dashboard and Next steps panel are now active. Press Finish ✓ to close this guide, or jump back to any chapter on the left.";
+            }
+        }
+    ];
 }

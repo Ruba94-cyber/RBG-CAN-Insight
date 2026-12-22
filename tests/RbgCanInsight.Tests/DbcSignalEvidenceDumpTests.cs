@@ -28,7 +28,7 @@ public sealed class DbcSignalEvidenceDumpTests
         Assert.Equal(2, dump.WriteFrame(output, 7, frame));
         var rows = output.ToString().Trim().Split('\n');
         Assert.Equal(2, rows.Length);
-        var speed = Assert.Single(rows.Where(row => row.Contains(",EngineSpeed,")));
+        var speed = Assert.Single(rows, row => row.Contains(",EngineSpeed,"));
         var fields = speed.TrimEnd('\r').Split(',');
         Assert.Equal("7", fields[0]);           // immutable source frame index
         Assert.Equal("123456789", fields[1]);

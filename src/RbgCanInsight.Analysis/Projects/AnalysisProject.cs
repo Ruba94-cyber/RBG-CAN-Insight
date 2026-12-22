@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using RbgCanInsight.Analysis;
 
 namespace RbgCanInsight.Analysis.Projects;
 
@@ -25,6 +26,8 @@ public sealed class AnalysisProject
     [JsonPropertyOrder(11)] public string? TraceColumnLayout { get; set; }
     // Explicitly persist how multiple traces were aligned. Old projects default to ByTime.
     [JsonPropertyOrder(12)] public string TraceMergeMode { get; set; } = "ByTime";
+    // Vehicle-event detector configuration (NM mapping, power-state options, signal rules). Absent in old projects.
+    [JsonPropertyOrder(13)] public ProjectVehicleEventSettings? VehicleEvents { get; set; }
 
     [JsonExtensionData] public SortedDictionary<string, JsonElement>? ExtensionData { get; set; }
 
@@ -38,6 +41,15 @@ public sealed class AnalysisProject
         TraceFiles ??= new(); DbcFiles ??= new(); CatalogFiles ??= new(); Filters ??= new();
         Markers ??= new(); Annotations ??= new(); PlottedSignals ??= new();
         foreach (var a in Annotations) a.Tags ??= new();
+        foreach (var t in TraceFiles)
+        {
+            if (!t.IsSession) { t.SessionFiles = null; continue; }
+            t.SessionFiles ??= new();
+            // Stored paths may come from another OS: normalise separators; unsafe entries are kept verbatim so that
+            // validation reports them instead of silently dropping them.
+            foreach (var f in t.SessionFiles)
+                if (SessionRelativePath.TryNormalize(f.Path, out var n)) f.Path = n;
+        }
     }
 }
 
@@ -54,7 +66,32 @@ public class ProjectFileRef
     [JsonExtensionData] public SortedDictionary<string, JsonElement>? ExtensionData { get; set; }
 }
 
-public sealed class TraceFileRef : ProjectFileRef { }
+/// <summary>A trace source of the project. For an ordinary file <see cref="ProjectFileRef.Path"/> is the file. For a log
+/// session (<see cref="SessionId"/> set) <see cref="ProjectFileRef.Path"/> is the session's ROOT FOLDER (relative inside the
+/// project directory, or absolute with <see cref="ProjectFileRef.External"/>), <see cref="SessionId"/> identifies the session
+/// below it and <see cref="SessionFiles"/> lists its split files relative to the root. Old projects have none of these.</summary>
+public sealed class TraceFileRef : ProjectFileRef
+{
+    [JsonPropertyOrder(10)] public string? SessionId { get; set; }
+    [JsonPropertyOrder(11)] public List<ProjectSessionFile>? SessionFiles { get; set; }
+
+    /// <summary>R2-21: time shift (nanoseconds, added to this trace's timestamps) that aligns it to the project baseline
+    /// trace. Additive: absent in older projects (null means unaligned); older readers keep it in ExtensionData.</summary>
+    [JsonPropertyOrder(12)] public long? AlignmentOffsetNanoseconds { get; set; }
+    /// <summary>R2-21: residual clock drift in parts per million relative to the baseline, when estimated.</summary>
+    [JsonPropertyOrder(13)] public double? AlignmentDriftPpm { get; set; }
+
+    [JsonIgnore] public bool IsSession => !string.IsNullOrEmpty(SessionId);
+}
+
+/// <summary>One split file of a session reference: path relative to the session root ('/' separators) and its size.
+/// Sizes (not hashes) are recorded: sessions can hold many gigabytes.</summary>
+public sealed class ProjectSessionFile
+{
+    public string Path { get; set; } = "";
+    public long Length { get; set; }
+    [JsonExtensionData] public SortedDictionary<string, JsonElement>? ExtensionData { get; set; }
+}
 
 public sealed class DbcFileRef : ProjectFileRef
 {
@@ -68,11 +105,21 @@ public sealed class CatalogFileRef : ProjectFileRef
     [JsonPropertyOrder(10)] public string Kind { get; set; } = "";
 }
 
+public static class SavedFilterKinds
+{
+    public const string Frame = "Frame";
+    public const string Diagnostic = "Diagnostic";
+}
+
 public sealed class SavedFilter
 {
     public string Name { get; set; } = "";
     public string? SearchText { get; set; }
     public string? FilterExpression { get; set; }
+    /// <summary>Which language <see cref="SearchText"/> / <see cref="FilterExpression"/> is written in: null or
+    /// "Frame" (the Trace filter, all projects written before this field existed) or "Diagnostic" (see
+    /// <see cref="SavedFilterKinds"/>). Unknown values are preserved.</summary>
+    public string? Kind { get; set; }
     [JsonExtensionData] public SortedDictionary<string, JsonElement>? ExtensionData { get; set; }
 }
 

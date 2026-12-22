@@ -154,6 +154,15 @@ public static class DiagnosticSpecTraceChecker
             declaredRoutines.Count, routineFrames.Count, StandardLimitations);
     }
 
+    /// <summary>Per-transaction spec-vs-trace conformance (rules SPC-0xx): undefined services/DIDs/routines,
+    /// session and security preconditions, response length vs layout, value ranges, undeclared NRCs and
+    /// P2/P2* timing. See <see cref="SpecConformanceChecker"/>.</summary>
+    public static SpecConformanceReport CheckConformance(
+        IReadOnlyList<DiagnosticTransaction> transactions,
+        IReadOnlyList<DidCatalog> catalogs,
+        CancellationToken cancellationToken = default) =>
+        SpecConformanceChecker.Check(transactions, catalogs, cancellationToken);
+
     /// <summary>Declared session text → UDS session id: "0x03", "3", or the ISO names.</summary>
     public static int? ParseSession(string text)
     {
@@ -187,7 +196,7 @@ public static class DiagnosticSpecTraceChecker
 
     /// <summary>"A | B" = any of the allowed states. Returns null when the text is empty or any part
     /// cannot be parsed: an unparseable prerequisite is not evaluated, never guessed.</summary>
-    private static int[]? ParseSet(string text, Func<string, int?> parse)
+    internal static int[]? ParseSet(string text, Func<string, int?> parse)
     {
         if (string.IsNullOrWhiteSpace(text)) return null;
         var values = new List<int>();
@@ -199,7 +208,7 @@ public static class DiagnosticSpecTraceChecker
         return values.Count == 0 ? null : [.. values.Distinct()];
     }
 
-    private static string Hex(int[] values) =>
+    internal static string Hex(int[] values) =>
         values.Length == 1 ? $"0x{values[0]:X2}" : "one of " + string.Join("/", values.Select(v => $"0x{v:X2}"));
 
     private static void AddRoutinePrerequisiteFindings(

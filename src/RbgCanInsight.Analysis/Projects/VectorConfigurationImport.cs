@@ -102,6 +102,7 @@ public static class VectorConfigurationImportManager
 
     private static VectorConfigurationImportReport ImportSnapshotJson(string fullPath)
     {
+        RbgCanInsight.DiagData.InputLimits.EnsureWithin(fullPath, "Vector snapshot JSON");
         var json = File.ReadAllText(fullPath);
         var snapshot = JsonSerializer.Deserialize<VectorMetadataSnapshot>(json, JsonOptions)
             ?? throw new InvalidDataException("Snapshot JSON could not be deserialized.");
@@ -577,6 +578,9 @@ public static class VectorConfigurationImportManager
             XmlResolver = null,
             MaxCharactersFromEntities = 1024
         };
+        using (var guardStream = File.OpenRead(path))
+        using (var guard = XmlReader.Create(guardStream, settings))
+            RbgCanInsight.DiagData.XmlDepthGuard.Check(guard);
         using var stream = File.OpenRead(path);
         using var reader = XmlReader.Create(stream, settings);
         return XDocument.Load(reader, LoadOptions.None);

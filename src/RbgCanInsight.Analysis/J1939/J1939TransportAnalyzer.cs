@@ -11,6 +11,12 @@ public static class J1939TransportAnalyzer
 {
     public const uint TpCmPgn = 0xEC00;
     public const uint TpDtPgn = 0xEB00;
+    /// <summary>ETP.CM (J1939-21 extended transport protocol connection management) PGN 51200.</summary>
+    public const uint EtpCmPgn = 0xC800;
+    /// <summary>ETP.DT (extended transport protocol data transfer) PGN 50944.</summary>
+    public const uint EtpDtPgn = 0xC700;
+    /// <summary>Largest ETP message that is buffered; larger declarations are reported but not reassembled.</summary>
+    public const int MaxEtpBufferedBytes = 16 * 1024 * 1024;
     public const long BamTimeoutNanoseconds = 750L * 1_000_000;
     public const long RtsCtsTimeoutNanoseconds = 1250L * 1_000_000;
     public const long RtsCtsHoldTimeoutNanoseconds = 1050L * 1_000_000;
@@ -31,6 +37,8 @@ public static class J1939TransportAnalyzer
         public readonly List<string> Notes = [];
         public bool OutOfOrder;
         public int Highest;
+        public int DataPacketOffset;
+        public bool Unbuffered;
         public long Start;
         public long LastActivity;
         public bool LastCtsHold;
@@ -68,6 +76,8 @@ public static class J1939TransportAnalyzer
             var ps = (byte)((f.Identifier >> 8) & 0xFF);
             if (pgn == TpCmPgn) HandleCm(active, results, f, i, sa, ps, source);
             else if (pgn == TpDtPgn) HandleDt(active, results, f, i, sa, ps, source);
+            else if (pgn == EtpCmPgn) HandleEtpCm(active, results, f, i, sa, ps, source);
+            else if (pgn == EtpDtPgn) HandleEtpDt(active, results, f, i, sa, ps, source);
         }
 
         if (maxTsBySource is not null)
@@ -144,7 +154,7 @@ public static class J1939TransportAnalyzer
             }
             case 17 or 19: // CTS / EndOfMsgACK are sent by the receiver
             {
-                if (!active.TryGetValue(new Key(source, f.Channel, ps, sa), out var s)) return;
+                if (!active.TryGetValue(new Key(source, f.Channel, ps, sa), out var s) || s.Kind == J1939TransportKind.Etp) return;
                 Touch(s, f, index);
                 if (control == 17) s.LastCtsHold = f.GetByte(1) == 0;
                 break;
@@ -153,6 +163,7 @@ public static class J1939TransportAnalyzer
             {
                 if (!active.TryGetValue(new Key(source, f.Channel, sa, ps), out var s) &&
                     !active.TryGetValue(new Key(source, f.Channel, ps, sa), out s)) return;
+                if (s.Kind == J1939TransportKind.Etp) return;
                 Touch(s, f, index);
                 Finish(active, results, s, J1939TransportStatus.Aborted, f.GetByte(1), "Connection abort received.");
                 break;
@@ -163,7 +174,8 @@ public static class J1939TransportAnalyzer
     private static void HandleDt(Dictionary<Key, Session> active, List<(int, J1939TransportMessage)> results,
         CanFrame f, int index, byte sa, byte ps, int source)
     {
-        if (f.DataLength < 1 || !active.TryGetValue(new Key(source, f.Channel, sa, ps), out var s)) return;
+        if (f.DataLength < 1 || !active.TryGetValue(new Key(source, f.Channel, sa, ps), out var s) ||
+            s.Kind == J1939TransportKind.Etp) return;
         Touch(s, f, index);
         var seq = f.GetByte(0);
         if (f.DataLength < 8)
@@ -188,6 +200,112 @@ public static class J1939TransportAnalyzer
         if (seq < s.Highest) s.OutOfOrder = true;
         s.Highest = Math.Max(s.Highest, seq);
         s.Received[seq] = new J1939TransportPacket(seq, index, f.TimestampNanoseconds, data);
+        if (s.Received.Count == s.PacketCount)
+            Finish(active, results, s, J1939TransportStatus.Complete, null, null);
+    }
+
+    // ---------------------------------------------------------------- ETP (J1939-21 extended transport protocol)
+    // ETP.CM control bytes: 20 RTS (size in bytes 2-5, PGN 6-8), 21 CTS (packet count byte 2, next packet 3-5),
+    // 22 DPO (packet count byte 2, data packet offset 3-5), 23 EOMA (total size 2-5), 255 abort.
+    // ETP.DT carries a sequence number 1..255 that is relative to the last DPO.
+
+    private static void HandleEtpCm(Dictionary<Key, Session> active, List<(int, J1939TransportMessage)> results,
+        CanFrame f, int index, byte sa, byte ps, int source)
+    {
+        if (f.DataLength < 8) return;
+        var control = f.GetByte(0);
+        switch (control)
+        {
+            case 20:
+            {
+                var key = new Key(source, f.Channel, sa, ps);
+                if (active.TryGetValue(key, out var old))
+                    Finish(active, results, old, J1939TransportStatus.Incomplete, null,
+                        "Superseded by a new connection from the same source/destination.");
+                var size = (long)f.GetByte(1) | ((long)f.GetByte(2) << 8) | ((long)f.GetByte(3) << 16) | ((long)f.GetByte(4) << 24);
+                var pgn = (uint)(f.GetByte(5) | (f.GetByte(6) << 8) | (f.GetByte(7) << 16));
+                var buffered = size <= MaxEtpBufferedBytes;
+                var cappedSize = (int)Math.Min(size, int.MaxValue);
+                var s = new Session
+                {
+                    Key = key,
+                    Kind = J1939TransportKind.Etp,
+                    Pgn = pgn,
+                    Size = cappedSize,
+                    PacketCount = (int)Math.Min((size + 6) / 7, int.MaxValue),
+                    Start = f.TimestampNanoseconds,
+                    LastActivity = f.TimestampNanoseconds,
+                    Unbuffered = !buffered
+                };
+                if (size < 1786 || size > 117_440_505)
+                    s.Notes.Add($"Declared size {size} is outside the 1786..117440505 range.");
+                if (!buffered)
+                    s.Notes.Add($"Declared size {size} exceeds the {MaxEtpBufferedBytes}-byte reassembly limit; packets are counted but not buffered.");
+                Touch(s, f, index);
+                active[key] = s;
+                break;
+            }
+            case 21 or 23: // CTS / EOMA are sent by the receiver
+            {
+                if (!active.TryGetValue(new Key(source, f.Channel, ps, sa), out var s) || s.Kind != J1939TransportKind.Etp) return;
+                Touch(s, f, index);
+                if (control == 21) s.LastCtsHold = f.GetByte(1) == 0;
+                break;
+            }
+            case 22: // DPO is sent by the transmitter
+            {
+                if (!active.TryGetValue(new Key(source, f.Channel, sa, ps), out var s) || s.Kind != J1939TransportKind.Etp) return;
+                Touch(s, f, index);
+                s.DataPacketOffset = f.GetByte(2) | (f.GetByte(3) << 8) | (f.GetByte(4) << 16);
+                break;
+            }
+            case 255:
+            {
+                if (!active.TryGetValue(new Key(source, f.Channel, sa, ps), out var s) &&
+                    !active.TryGetValue(new Key(source, f.Channel, ps, sa), out s)) return;
+                if (s.Kind != J1939TransportKind.Etp) return;
+                Touch(s, f, index);
+                Finish(active, results, s, J1939TransportStatus.Aborted, f.GetByte(1), "Connection abort received.");
+                break;
+            }
+        }
+    }
+
+    private static void HandleEtpDt(Dictionary<Key, Session> active, List<(int, J1939TransportMessage)> results,
+        CanFrame f, int index, byte sa, byte ps, int source)
+    {
+        if (f.DataLength < 1 || !active.TryGetValue(new Key(source, f.Channel, sa, ps), out var s) ||
+            s.Kind != J1939TransportKind.Etp) return;
+        Touch(s, f, index);
+        var seq = f.GetByte(0);
+        if (f.DataLength < 8)
+        {
+            s.Notes.Add($"ETP.DT #{seq} at frame {index} has only {f.DataLength} bytes and was ignored.");
+            return;
+        }
+        var absolute = s.DataPacketOffset + seq;
+        if (seq < 1 || absolute > s.PacketCount)
+        {
+            s.Notes.Add($"ETP.DT sequence {seq} (packet {absolute}) at frame {index} is outside 1..{s.PacketCount} and was ignored.");
+            return;
+        }
+        if (s.Unbuffered)
+        {
+            s.Highest = Math.Max(s.Highest, absolute);
+            return;
+        }
+        var data = new byte[7];
+        for (var b = 0; b < 7; b++) data[b] = f.GetByte(b + 1);
+        if (s.Received.TryGetValue(absolute, out var first))
+        {
+            s.Duplicates.Add(absolute);
+            if (!first.Data.AsSpan().SequenceEqual(data))
+                s.Notes.Add($"Duplicate ETP.DT packet {absolute} at frame {index} differs from the first copy; the first was kept.");
+            return;
+        }
+        if (absolute < s.Highest) s.OutOfOrder = true;
+        s.Highest = Math.Max(s.Highest, absolute);
+        s.Received[absolute] = new J1939TransportPacket(absolute, index, f.TimestampNanoseconds, data);
         if (s.Received.Count == s.PacketCount)
             Finish(active, results, s, J1939TransportStatus.Complete, null, null);
     }
@@ -227,7 +345,9 @@ public static class J1939TransportAnalyzer
                 pos += n;
             }
         }
-        var missing = Enumerable.Range(1, s.PacketCount).Where(n => !s.Received.ContainsKey(n)).ToArray();
+        var missing = s.Unbuffered
+            ? []
+            : Enumerable.Range(1, s.PacketCount).Where(n => !s.Received.ContainsKey(n)).Take(4096).ToArray();
         if (note != null) s.Notes.Add(note);
         var message = new J1939TransportMessage(
             s.Key.Channel, s.Key.Sa, s.Key.Da, s.Kind, s.Pgn, s.Size, s.PacketCount, status, payload,

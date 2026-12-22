@@ -32,7 +32,7 @@ public sealed class SignalRelationshipReviewTests
         var curves = SignalTimelineBuilder.Build(frames, [dbc],
             sourceAt: _ => 0, sourcePaths: ["recorded.asc"]);
         SignalTimeline Get(string name) =>
-            Assert.Single(curves.Where(item => item.Signal.Name == name));
+            Assert.Single(curves, item => item.Signal.Name == name);
         return (Get("TorqueRequest"), Get("TorqueActual"), Get("EngineSpeed"));
     }
 

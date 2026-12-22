@@ -1,4 +1,5 @@
 using RbgCanInsight.Domain;
+using RbgCanInsight.TraceIO.Sessions;
 
 namespace RbgCanInsight.TraceIO;
 
@@ -14,10 +15,10 @@ public static class TraceSession
     /// Prefer <see cref="ImportIntoAsync"/> for large analysis sessions.</summary>
     public static async Task<List<CanFrame>> ImportAsync(
         IReadOnlyList<string> paths, TraceMergeMode mode, TraceImportHealth health,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, ILogFileProvider? logProvider = null)
     {
         var frames = new List<CanFrame>();
-        await ImportIntoAsync(paths, mode, health, frames.Add, cancellationToken);
+        await ImportIntoAsync(paths, mode, health, frames.Add, cancellationToken, logProvider);
         return frames;
     }
 
@@ -30,7 +31,8 @@ public static class TraceSession
     /// </summary>
     public static async Task<TraceSessionImportResult> ImportIntoAsync(
         IReadOnlyList<string> paths, TraceMergeMode mode, TraceImportHealth health,
-        Action<CanFrame> append, CancellationToken cancellationToken = default)
+        Action<CanFrame> append, CancellationToken cancellationToken = default,
+        ILogFileProvider? logProvider = null)
     {
         ArgumentNullException.ThrowIfNull(paths);
         ArgumentNullException.ThrowIfNull(health);
@@ -39,6 +41,9 @@ public static class TraceSession
         if (!Enum.IsDefined(mode)) throw new ArgumentOutOfRangeException(nameof(mode));
         var stores = new List<CanFrameCollection>(paths.Count);
         var snapshots = new List<TraceImportHealthSnapshot>(paths.Count);
+        // One entry per source: the resolved log session (null for an ordinary file).
+        var sessions = new List<LogSession?>(paths.Count);
+        var sessionWarnings = new List<(int Source, LogSessionWarning Warning)>();
         try
         {
             // An upper bound on the combined source-buffer footprint even when
@@ -52,8 +57,24 @@ public static class TraceSession
                     spillThresholdFrames: sourceThreshold);
                 var diagnostics = new TraceImportHealth();
                 long sourceOrdinal = 0;
-                await foreach (var frame in TraceImporter.ReadAsync(path, cancellationToken, diagnostics))
-                    sourceCollector.Add(frame with { Sequence = ++sourceOrdinal });
+                LogSession? logSession = null;
+                if (LogSessionKey.IsSessionKey(path))
+                {
+                    logSession = await ResolveSessionAsync(path, logProvider, cancellationToken);
+                    var report = new LogSessionReport();
+                    await foreach (var frame in LogSessionSource.ReadAsync(
+                                       logSession, logProvider, report, diagnostics, cancellationToken))
+                        sourceCollector.Add(frame with { Sequence = ++sourceOrdinal });
+                    foreach (var warning in report.Warnings)
+                        sessionWarnings.Add((stores.Count, warning));
+                }
+                else
+                {
+                    await foreach (var frame in TraceImporter.ReadAsync(path, cancellationToken, diagnostics))
+                        sourceCollector.Add(frame with { Sequence = ++sourceOrdinal });
+                }
+
+                sessions.Add(logSession);
                 var snapshot = diagnostics.Snapshot();
                 stores.Add(sourceCollector.Complete(sortByTime: snapshot.OutOfOrderTimestamps > 0));
                 snapshots.Add(snapshot);
@@ -87,7 +108,32 @@ public static class TraceSession
                 }
             }
 
+            // Several log sessions each start at 0. When EVERY source is a session with a recorded absolute start
+            // they are placed on the recorded clock; with any ordinary file or session without absolute time the
+            // timelines stay as they are and an information issue says so.
+            var alignedOnClock = false;
+            if (paths.Count > 1 && mode != TraceMergeMode.Sequential && sessions.Any(s => s is not null))
+            {
+                var allAbsolute = sessions.All(s => s is { TimeBasis: LogTimeBasis.Absolute });
+                if (allAbsolute)
+                {
+                    var earliest = sessions.Min(s => s!.StartUnixNanoseconds!.Value);
+                    for (var i = 0; i < shifts.Length; i++)
+                        shifts[i] = checked(sessions[i]!.StartUnixNanoseconds!.Value - earliest);
+                    alignedOnClock = true;
+                }
+            }
+
             health.Start(".session");
+            if (alignedOnClock)
+                health.RecordInformation("SESSION_ALIGNED_ON_RECORDED_CLOCK",
+                    "The log sessions were placed on their recorded absolute start times.");
+            else if (paths.Count > 1 && mode != TraceMergeMode.Sequential && sessions.Any(s => s is not null))
+                health.RecordInformation("SESSION_NOT_ALIGNED_ON_CLOCK",
+                    "Time merge did not use recorded clocks: at least one source is an ordinary file or a session " +
+                    "without absolute time, so every source keeps its own timeline starting at 0.");
+            foreach (var (source, warning) in sessionWarnings)
+                health.RecordFileMetadataWarning(warning.Code, $"Session {source + 1}: {warning.Message}");
             // Interleaving independent loggers on one channel can fabricate
             // ISO-TP, UDS and cycle-timing continuity. Warn, never silently
             // interpret a timestamp overlap as proof of one physical bus.
@@ -101,7 +147,8 @@ public static class TraceSession
                 summaries.Add(new TraceSessionSourceSummary(paths[i], s.Frames,
                     s.Channels.Count, s.OutOfOrderTimestamps, s.RequiresReview, s.Format,
                     sourceFrames.Count > 0 ? sourceFrames[0].TimestampNanoseconds : null,
-                    sourceFrames.Count > 0 ? sourceFrames[^1].TimestampNanoseconds : null));
+                    sourceFrames.Count > 0 ? sourceFrames[^1].TimestampNanoseconds : null,
+                    sessions[i]));
                 if (s.RequiresReview)
                     health.RecordFileMetadataWarning("SESSION_SOURCE_REVIEW",
                         $"Session file {i + 1} ({Path.GetFileName(paths[i])}): {s.Summary}");
@@ -157,6 +204,16 @@ public static class TraceSession
         {
             foreach (var store in stores) store.Dispose();
         }
+    }
+
+    private static async Task<LogSession> ResolveSessionAsync(
+        string key, ILogFileProvider? provider, CancellationToken cancellationToken)
+    {
+        if (!LogSessionKey.TryParse(key, out var parsed))
+            throw new FormatException("The log session reference is malformed.");
+        return await LogSessionDiscovery.ResolveAsync(parsed, provider: provider, cancellationToken: cancellationToken)
+               ?? throw new FileNotFoundException(
+                   "The log session no longer exists in its folder (files moved, renamed or removed).");
     }
 
     /// <summary>Observational warning, not an automatic source clock correction.

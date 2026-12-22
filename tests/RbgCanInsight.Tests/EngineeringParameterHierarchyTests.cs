@@ -53,19 +53,19 @@ public sealed class EngineeringParameterHierarchyTests
             Assert.Equal("EngineeringStatus", did.Name);
             Assert.Empty(did.Fields); // Defining PARs is not the same as decoding a DID.
             Assert.Equal(4, did.EngineeringParameters.Count);
-            var master = Assert.Single(did.EngineeringParameters.Where(p => p.Name == "EngineeringPackage"));
+            var master = Assert.Single(did.EngineeringParameters, p => p.Name == "EngineeringPackage");
             Assert.Equal(0, master.Depth);
             Assert.Equal("par.master", master.SourceId);
             Assert.Equal("Top-level package", master.Description);
-            var speed = Assert.Single(did.EngineeringParameters.Where(p => p.Name == "VehicleSpeed"));
+            var speed = Assert.Single(did.EngineeringParameters, p => p.Name == "VehicleSpeed");
             Assert.Equal(master.Path, speed.ParentPath);
             Assert.Equal(16, speed.DeclaredBitLength);
             Assert.Equal("Encoded speed", speed.Description);
             Assert.Equal("p.speed", speed.SourceId);
             Assert.Equal("0x0A", speed.DeclaredParCode);
             Assert.Equal("", master.DeclaredParCode); // XML ID is not a PAR code.
-            var group = Assert.Single(did.EngineeringParameters.Where(p => p.Name == "ModeGroup"));
-            var bit = Assert.Single(did.EngineeringParameters.Where(p => p.Name == "ModeFlag"));
+            var group = Assert.Single(did.EngineeringParameters, p => p.Name == "ModeGroup");
+            var bit = Assert.Single(did.EngineeringParameters, p => p.Name == "ModeFlag");
             Assert.Equal(group.Path, bit.ParentPath);
             Assert.Equal("One status bit", bit.Description);
             Assert.DoesNotContain(did.EngineeringParameters, p => p.Name == "NRC");
@@ -135,9 +135,9 @@ public sealed class EngineeringParameterHierarchyTests
             Assert.Equal(0xF190, did.Did);
             var nodes = did.EngineeringParameters;
             Assert.Equal(3, nodes.Count);
-            var root = Assert.Single(nodes.Where(p => p.Name == "EngineeringData"));
+            var root = Assert.Single(nodes, p => p.Name == "EngineeringData");
             Assert.Equal(0, root.Depth);
-            var selector = Assert.Single(nodes.Where(p => p.Name == "SubCode"));
+            var selector = Assert.Single(nodes, p => p.Name == "SubCode");
             Assert.Equal(root.Path, selector.ParentPath);
             Assert.Equal("Internal group selector", selector.Description);
             Assert.Equal(root.Path, nodes.Single(p => p.Name == "Temperature").ParentPath);
@@ -212,7 +212,7 @@ public sealed class EngineeringParameterHierarchyTests
         Assert.Contains(coverage.Rows, row => row[2] == "0xF191" && row[4] == "1" &&
             row[9] == "1" && row[10] == "1");
 
-        var leaf = Assert.Single(onlySheet.Rows.Where(row => row[9] == "Leaf"));
+        var leaf = Assert.Single(onlySheet.Rows, row => row[9] == "Leaf");
         Assert.Equal("0xF190", leaf[2]);
         Assert.Equal("Top", leaf[4]);
         Assert.Equal("Top description", leaf[5]);

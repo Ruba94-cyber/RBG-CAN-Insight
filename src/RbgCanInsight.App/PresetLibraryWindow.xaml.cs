@@ -38,7 +38,7 @@ public partial class PresetLibraryWindow : Window
 
     private async void OnBrowseClick(object sender, RoutedEventArgs e)
     {
-        var dialog = new Microsoft.Win32.OpenFileDialog
+        var dialog = new RbgCanInsight.App.Common.SeamOpenFileDialog
         {
             Filter = "RBG CAN Insight preset (*.rbgpreset)|*.rbgpreset|JSON (*.json)|*.json|All files (*.*)|*.*",
             Title = "Load workspace preset"

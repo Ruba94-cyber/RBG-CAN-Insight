@@ -1,6 +1,7 @@
 <Window x:Class="RbgCanInsight.App.DbcMergeWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:common="clr-namespace:RbgCanInsight.App.Common"
         Title="Merge DBC versions"
         Width="1080" Height="640"
         MinWidth="760" MinHeight="460"
@@ -57,7 +58,7 @@
     <TextBlock DockPanel.Dock="Top" Text="{Binding PlanSummary}" Style="{StaticResource MutedText}"
                Margin="2,0,0,6" AutomationProperties.AutomationId="dbcMerge.summary" />
 
-    <DataGrid x:Name="MergeGrid"
+    <DataGrid common:GridEmptyState.Text="No differences to show - choose a base and an incoming DBC" x:Name="MergeGrid"
               ItemsSource="{Binding Rows}"
               AutoGenerateColumns="False"
               CanUserSortColumns="True"

@@ -96,7 +96,7 @@ public partial class DbcInspectorWindow : Window
         if (_nodeView is null) return;
         try
         {
-            var dialog = new SaveFileDialog { Filter = "CSV (*.csv)|*.csv", FileName = "dbc_network_matrix.csv" };
+            var dialog = new RbgCanInsight.App.Common.SeamSaveFileDialog { Filter = "CSV (*.csv)|*.csv", FileName = "dbc_network_matrix.csv" };
             if (dialog.ShowDialog(this) != true) return;
             File.WriteAllText(dialog.FileName, _nodeView.ToMatrixCsv(), new UTF8Encoding(false));
         }
@@ -111,7 +111,7 @@ public partial class DbcInspectorWindow : Window
         if (_consistency is null) return;
         try
         {
-            var dialog = new SaveFileDialog { Filter = "CSV (*.csv)|*.csv", FileName = "dbc_consistency.csv" };
+            var dialog = new RbgCanInsight.App.Common.SeamSaveFileDialog { Filter = "CSV (*.csv)|*.csv", FileName = "dbc_consistency.csv" };
             if (dialog.ShowDialog(this) != true) return;
             File.WriteAllText(dialog.FileName, _consistency.ToCsv(), new UTF8Encoding(true));
         }

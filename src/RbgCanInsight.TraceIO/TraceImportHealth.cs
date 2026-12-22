@@ -48,7 +48,8 @@ public sealed record TraceImportHealthSnapshot(
     long CanXlFrames = 0,
     string BusSummary = "",
     IReadOnlyList<LoggedBusStatistic>? LoggedBusStatistics = null,
-    IReadOnlyList<LoggedControllerStatus>? LoggedControllerStatuses = null)
+    IReadOnlyList<LoggedControllerStatus>? LoggedControllerStatuses = null,
+    long SkippedStatusRows = 0)
 {
     public bool RequiresReview => !Completed || RejectedRecords != 0 ||
         UnexpectedTopLevelBytes != 0 || UnexpectedContainerBytes != 0 ||
@@ -65,6 +66,7 @@ public sealed record TraceImportHealthSnapshot(
     public string Summary =>
         $"{Status} · {Frames:N0} CAN frames · {RejectedRecords:N0} rejected data records" +
         (BusSummary.Length > 0 ? " · " + BusSummary : "") +
+        (SkippedStatusRows > 0 ? $" · skipped {SkippedStatusRows:N0} status row(s)" : "") +
         (UnsupportedObjectRecords > 0 ? $" · {UnsupportedObjectRecords:N0} unsupported object(s)" : "") +
         (OutOfOrderTimestamps > 0 ? $" · {OutOfOrderTimestamps:N0} out-of-order timestamp(s)" : "");
 }
@@ -93,9 +95,19 @@ public sealed class TraceImportHealth
     private long _unexpectedContainerBytes;
     private long _outOfOrder;
     private long _frames;
+    private long _skippedStatusRows;
     private readonly List<LoggedBusStatistic> _loggedStatistics = [];
     private readonly List<LoggedControllerStatus> _loggedStatuses = [];
     private const int MaxLoggedEntries = 500_000;
+
+    /// <summary>Counts a status row (for example a PCAN-TRC ST row, or an ER/EC row in an unrecognised layout) that was
+    /// skipped on purpose. Informational: it is not a malformed record.</summary>
+    public void RecordSkippedStatusRow(string kind)
+    {
+        _skippedStatusRows++;
+        AddIssue(TraceImportIssueSeverity.Information, "STATUS_ROWS_SKIPPED",
+            $"Status rows ({kind} and similar) without a recognised layout were skipped; the count is shown in the import summary.");
+    }
 
     /// <summary>Records a logger-written bus statistic line (bounded).</summary>
     public void RecordLogged(LoggedBusStatistic statistic)
@@ -154,6 +166,10 @@ public sealed class TraceImportHealth
 
     public void RecordFileMetadataWarning(string code, string explanation) =>
         AddIssue(TraceImportIssueSeverity.Warning, code, explanation);
+
+    /// <summary>Records a purely informational observation about the source (never evidence of a problem).</summary>
+    public void RecordInformation(string code, string explanation) =>
+        AddIssue(TraceImportIssueSeverity.Information, code, explanation);
 
     public void RecordMalformedObject(uint objectType, string reason)
     {
@@ -278,5 +294,6 @@ public sealed class TraceImportHealth
         BusFrames.CanXl.Count,
         BusFrames.Summary(),
         _loggedStatistics.ToArray(),
-        _loggedStatuses.ToArray());
+        _loggedStatuses.ToArray(),
+        _skippedStatusRows);
 }

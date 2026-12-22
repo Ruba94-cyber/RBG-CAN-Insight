@@ -53,9 +53,9 @@ public sealed class CorrelationSourceIdentityTests
             SignalSourceIsExtended = false
         };
         Assert.True(CorrelationSourceIdentity.MatchesObservedTimeline(result,
-            Assert.Single(timelines.Where(t => t.OriginalSourceIndex == 1))));
+            Assert.Single(timelines, t => t.OriginalSourceIndex == 1)));
         Assert.False(CorrelationSourceIdentity.MatchesObservedTimeline(result,
-            Assert.Single(timelines.Where(t => t.OriginalSourceIndex == 0))));
+            Assert.Single(timelines, t => t.OriginalSourceIndex == 0)));
         Assert.All(timelines, timeline =>
         {
             Assert.False(CorrelationSourceIdentity.MatchesObservedTimeline(

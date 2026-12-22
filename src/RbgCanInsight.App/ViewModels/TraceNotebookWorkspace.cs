@@ -28,7 +28,7 @@ public sealed record TraceNotebookTabRow(TraceNotebookPage Page, bool IsActive)
                 3 => "Delta from previous same ID",
                 _ => "Absolute timestamp"
             };
-            return (Page.SourcePath is null ? "Source: all recordings" : "Source: " + Page.SourcePath) +
+            return (Page.SourcePath is null ? "Source: all recordings" : "Source: " + RbgCanInsight.Analysis.SourceDisplayName.Location(Page.SourcePath)) +
                    Environment.NewLine +
                    "Filter: " + (string.IsNullOrWhiteSpace(Page.Query) ? "all frames" : Page.Query) +
                    Environment.NewLine + "Rows: " + view + " · Clock: " + clock +
@@ -38,7 +38,7 @@ public sealed record TraceNotebookTabRow(TraceNotebookPage Page, bool IsActive)
                        ? Environment.NewLine + "Trace view only; UDS and DBC investigations retain their own filters."
                        : Environment.NewLine + "Saved DTC and DID↔DBC investigation filters" +
                          (Page.DiagnosticRecipe.OriginalSourcePath is { } diagnostic
-                             ? " · logger: " + diagnostic : " · all recordings"));
+                             ? " · logger: " + RbgCanInsight.Analysis.SourceDisplayName.Label(diagnostic) : " · all recordings"));
         }
     }
 }
@@ -257,6 +257,24 @@ public sealed class TraceNotebookWorkspace : ObservableObject
         }
         RefreshTabs();
         return restored;
+    }
+
+    /// <summary>Drops the analysis tabs pinned to a removed source file (their trace view or saved diagnostic
+    /// investigation) and returns how many were dropped. Tabs for all recordings are kept.</summary>
+    public int RemoveForSources(IReadOnlyCollection<string> removedPaths)
+    {
+        var dropped = _pages.RemoveAll(page =>
+            TraceSourceRemoval.IsRemoved(page.SourcePath, removedPaths) ||
+            TraceSourceRemoval.IsRemoved(page.DiagnosticRecipe?.OriginalSourcePath, removedPaths));
+        if (dropped == 0) return 0;
+        if (_activeId is not null && _pages.All(page => page.Id != _activeId))
+        {
+            _activeId = null;
+            TitleDraft = string.Empty;
+            NotesDraft = string.Empty;
+        }
+        RefreshTabs();
+        return dropped;
     }
 
     /// <summary>Discard tab recipes when a completely unrelated recording

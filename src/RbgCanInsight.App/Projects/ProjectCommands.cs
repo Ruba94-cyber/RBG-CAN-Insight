@@ -14,10 +14,29 @@ public static class ProjectSession
     public static AnalysisProject Current { get; private set; } = new();
     public static string? CurrentPath { get; private set; }
 
+    /// <summary>True when the project holds changes (for example new vehicle event settings) that were not saved yet.</summary>
+    public static bool IsDirty { get; private set; }
+
+    public static event EventHandler? DirtyChanged;
+
+    /// <summary>Raised when another project becomes the current one (opened, saved under a new name or replaced).</summary>
+    public static event EventHandler? ProjectChanged;
+
     public static void Set(AnalysisProject project, string? path)
     {
         Current = project;
         CurrentPath = path;
+        SetDirty(false);
+        ProjectChanged?.Invoke(null, EventArgs.Empty);
+    }
+
+    public static void MarkDirty() => SetDirty(true);
+
+    private static void SetDirty(bool value)
+    {
+        if (IsDirty == value) return;
+        IsDirty = value;
+        DirtyChanged?.Invoke(null, EventArgs.Empty);
     }
 }
 
@@ -27,7 +46,7 @@ public static class ProjectCommands
 
     public static void SaveProject(Window owner, MainViewModel vm)
     {
-        var dialog = new SaveFileDialog
+        var dialog = new RbgCanInsight.App.Common.SeamSaveFileDialog
         {
             Title = "Save analysis project",
             Filter = FileFilter,
@@ -36,11 +55,12 @@ public static class ProjectCommands
             FileName = string.IsNullOrWhiteSpace(ProjectSession.Current.Name) ? "analysis" : ProjectSession.Current.Name,
         };
         if (ProjectSession.CurrentPath is { } existingPath && Directory.Exists(Path.GetDirectoryName(existingPath)))
-            dialog.InitialDirectory = Path.GetDirectoryName(existingPath);
+            dialog.InitialDirectory = Path.GetDirectoryName(existingPath)!;
         if (dialog.ShowDialog(owner) != true) return;
 
         try
         {
+            ProjectSession.Current.VehicleEvents = ProjectVehicleEventSettings.FromSettings(vm.VehicleEventSettings);
             var capture = ProjectAssembler.Capture(
                 dialog.FileName,
                 ProjectSession.Current,
@@ -48,7 +68,7 @@ public static class ProjectCommands
                 vm.DbcDatabases.Select(d => new ProjectDbcSource(
                     d.Path, d.ChannelIndex > 0 ? d.ChannelIndex - 1 : null, d.MatchByPgn)),
                 vm.Mapping.CatalogPaths,
-                CaptureMarkers(vm), vm.TraceWorkspaceMergeMode.ToString());
+                CaptureMarkers(vm), vm.TraceWorkspaceMergeMode.ToString(), vm.ResolveProjectSession);
             ProjectStore.Save(dialog.FileName, capture.Project);
             ProjectSession.Set(capture.Project, dialog.FileName);
 
@@ -57,7 +77,8 @@ public static class ProjectCommands
                        $"{capture.Project.Markers.Count} marker(s) and {capture.Project.Annotations.Count} note(s). " +
                        "The files themselves are not copied or modified.";
             if (capture.SkippedFiles.Count > 0)
-                text += "\n\nNot recorded because they no longer exist:\n" + string.Join("\n", capture.SkippedFiles);
+                text += "\n\nNot recorded because they no longer exist:\n" +
+                        string.Join("\n", capture.SkippedFiles.Select(RbgCanInsight.Analysis.SourceDisplayName.Location));
             MessageBox.Show(owner, text, "Project saved", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -69,7 +90,7 @@ public static class ProjectCommands
 
     public static async void OpenProject(Window owner, MainViewModel vm)
     {
-        var dialog = new OpenFileDialog { Title = "Open analysis project", Filter = FileFilter, CheckFileExists = true };
+        var dialog = new RbgCanInsight.App.Common.SeamOpenFileDialog { Title = "Open analysis project", Filter = FileFilter, CheckFileExists = true };
         if (dialog.ShowDialog(owner) != true) return;
         await OpenProjectFileAsync(owner, vm, dialog.FileName);
     }
@@ -98,6 +119,8 @@ public static class ProjectCommands
         }
 
         var plan = ProjectAssembler.Plan(path, loaded, openChanged);
+        // Before the trace loads, so its first analysis already uses the project's detector configuration.
+        vm.VehicleEventSettings = ProjectVehicleEventSettings.ToSettings(loaded.Project.VehicleEvents);
         try
         {
             if (plan.TracePaths.Count > 0)

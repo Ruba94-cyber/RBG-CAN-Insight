@@ -24,7 +24,7 @@ public sealed class SignalsViewModel : ObservableObject
     private long _timelineStartNs = -1;
     private long _timelineEndNs = -1;
     private long _plotWindowEndNs = -1;
-    private double _plotTimeWindowSeconds = 30;
+    private double _plotTimeWindowSeconds; // 0 = fit the whole trace
     private double _playbackSpeed = 1;
     private double _timelinePercent = 100;
     private bool _isPlaying;
@@ -196,7 +196,7 @@ public sealed class SignalsViewModel : ObservableObject
         var available = _physicalSourcePaths is { Count: > 1 } paths
             ? Enumerable.Range(0, paths.Count)
                 .Select(index => new SignalLoggerChoice(index,
-                    $"Logger {index + 1} · {System.IO.Path.GetFileName(paths[index])}"))
+                    $"Logger {index + 1} · {RbgCanInsight.Analysis.SourceDisplayName.Label(paths[index])}"))
             : _allSeries
                 .Where(series => series.Timeline.OriginalSourceIndex >= 0)
                 .GroupBy(series => series.Timeline.OriginalSourceIndex)
@@ -204,7 +204,7 @@ public sealed class SignalsViewModel : ObservableObject
                 .Select(group => new SignalLoggerChoice(group.Key,
                     $"Logger {group.Key + 1} · " +
                     (group.First().Timeline.OriginalSourcePath is { Length: > 0 } path
-                        ? System.IO.Path.GetFileName(path) : "recording")));
+                        ? RbgCanInsight.Analysis.SourceDisplayName.Label(path) : "recording")));
         _loggerChoices = [new SignalLoggerChoice(-1, "All recordings"), .. available];
 
         // A different imported dataset must never inherit a stale Logger 2
@@ -294,7 +294,7 @@ public sealed class SignalsViewModel : ObservableObject
         get => _plotTimeWindowSeconds;
         set
         {
-            if (SetProperty(ref _plotTimeWindowSeconds, Math.Clamp(value, 0.05, 86_400)))
+            if (SetProperty(ref _plotTimeWindowSeconds, PlotWindowMath.Normalize(value)))
             {
                 OnPropertyChanged(nameof(OfflinePlotNavigationText));
             }
@@ -381,6 +381,7 @@ public sealed class SignalsViewModel : ObservableObject
     /// even when the currently plotted ECU is silent for part of it.</summary>
     public long TimelineStartNanoseconds => _timelineStartNs;
     public long TimelineEndNanoseconds => _timelineEndNs;
+    private long TimelineSpanNanoseconds => _timelineEndNs > _timelineStartNs ? _timelineEndNs - _timelineStartNs : 0;
 
     public string OfflinePlotNavigationText
     {
@@ -392,7 +393,9 @@ public sealed class SignalsViewModel : ObservableObject
             }
 
             var end = PlotWindowEndNanoseconds < 0 ? _timelineEndNs : PlotWindowEndNanoseconds;
-            var start = Math.Max(_timelineStartNs, end - (long)(PlotTimeWindowSeconds * 1_000_000_000d));
+            var start = PlotWindowMath.IsFit(PlotTimeWindowSeconds)
+                ? _timelineStartNs
+                : Math.Max(_timelineStartNs, end - (long)(PlotTimeWindowSeconds * 1_000_000_000d));
             return $"{start / 1_000_000_000d:F3}s .. {end / 1_000_000_000d:F3}s";
         }
     }
@@ -457,16 +460,17 @@ public sealed class SignalsViewModel : ObservableObject
     });
 
     public RelayCommand ZoomInCommand => _zoomInCommand ??= new RelayCommand(() =>
-        PlotTimeWindowSeconds = Math.Max(0.05, PlotTimeWindowSeconds / 2));
+        PlotTimeWindowSeconds = PlotWindowMath.ZoomIn(PlotTimeWindowSeconds, TimelineSpanNanoseconds));
 
     public RelayCommand ZoomOutCommand => _zoomOutCommand ??= new RelayCommand(() =>
-        PlotTimeWindowSeconds = Math.Min(86_400, PlotTimeWindowSeconds * 2));
+        PlotTimeWindowSeconds = PlotWindowMath.ZoomOut(PlotTimeWindowSeconds));
 
     public RelayCommand FitAllCommand => _fitAllCommand ??= new RelayCommand(() =>
     {
+        // Fit = window 0: the plot shows the whole trace and follows later timeline growth.
+        PlotTimeWindowSeconds = 0;
         if (_timelineEndNs > _timelineStartNs)
         {
-            PlotTimeWindowSeconds = Math.Max(0.05, (_timelineEndNs - _timelineStartNs) / 1_000_000_000d);
             PlotWindowEndNanoseconds = _timelineEndNs;
         }
     });
@@ -589,13 +593,104 @@ public sealed class SignalsViewModel : ObservableObject
     public void ReportStatus(string message) => StatusText = message;
 
     private readonly List<SignalTimeline> _derivedTimelines = [];
+    private readonly Dictionary<string, IReadOnlyList<SignalSourceRef>> _derivedInputs = [];
+
+    /// <summary>Physical file a decoded signal was recorded from, independent of the logger index (which
+    /// renumbers when a file is removed). Null for derived signals and unknown sources.</summary>
+    public SignalSourceRef SourceRefOf(SignalTimeline timeline)
+    {
+        var path = timeline.OriginalSourcePath;
+        if (string.IsNullOrEmpty(path) && timeline.OriginalSourceIndex >= 0 && _physicalSourcePaths is { } paths)
+            path = timeline.OriginalSourceIndex < paths.Count ? paths[timeline.OriginalSourceIndex]
+                : paths.Count == 1 ? paths[0] : null;
+        return new SignalSourceRef(timeline.CrossRecordingKey, string.IsNullOrEmpty(path) ? null : path);
+    }
+
+    /// <summary>Recorded (not derived) signals currently plotted, as source-independent references.</summary>
+    public IReadOnlyList<SignalSourceRef> SnapshotPlotted() => _allSeries
+        .Where(series => series.IsPlotted && !_derivedInputs.ContainsKey(series.Timeline.Key))
+        .Select(series => SourceRefOf(series.Timeline)).ToArray();
+
+    public SignalSourceRef? SnapshotSelected() =>
+        SelectedSeries is { } selected && !_derivedInputs.ContainsKey(selected.Timeline.Key)
+            ? SourceRefOf(selected.Timeline) : null;
+
+    /// <summary>Derived signals with the recorded signals they were computed from (empty when unknown).</summary>
+    public IReadOnlyList<DerivedSignalSnapshot> SnapshotDerived() => _derivedTimelines
+        .Select(timeline => new DerivedSignalSnapshot(timeline,
+            _derivedInputs.GetValueOrDefault(timeline.Key) ?? [],
+            _allSeries.Any(series => series.IsPlotted && series.Timeline.Key == timeline.Key)))
+        .ToArray();
+
+    /// <summary>Series matching each reference by cross-recording key and source path (null when absent).</summary>
+    public IReadOnlyList<PlotSeriesViewModel?> ResolveSeries(IReadOnlyList<SignalSourceRef> wanted)
+    {
+        var available = _allSeries.Select(series => SourceRefOf(series.Timeline)).ToArray();
+        return TraceSourceRemoval.Resolve(wanted, available)
+            .Select(index => index >= 0 ? _allSeries[index] : null).ToArray();
+    }
+
+    /// <summary>Re-applies a plot selection after the recorded signals were rebuilt (logger indices may have
+    /// shifted): plots exactly the signals matching <paramref name="wanted"/>, unplots the rest, and
+    /// re-selects <paramref name="selected"/>. Returns how many signals were plotted.</summary>
+    public int SetPlottedSeries(IReadOnlyList<SignalSourceRef> wanted, SignalSourceRef? selected = null)
+    {
+        var resolved = ResolveSeries(wanted);
+        var targets = resolved.Where(series => series is not null).Select(series => series!).ToHashSet();
+        _batchPlotSelection = true;
+        try
+        {
+            foreach (var series in _allSeries)
+                series.IsPlotted = targets.Contains(series);
+        }
+        finally
+        {
+            _batchPlotSelection = false;
+        }
+
+        SelectedSeries = selected is { } wantedSelection ? ResolveSeries([wantedSelection])[0] : null;
+        RebuildFiltered();
+        OnPropertyChanged(nameof(SummaryText));
+        return targets.Count;
+    }
+
+    /// <summary>Re-adds derived signals that were dropped by a rebuild (their inputs still exist).</summary>
+    public void RestoreDerivedSignals(IReadOnlyList<DerivedSignalSnapshot> items)
+    {
+        if (items.Count == 0) return;
+        foreach (var item in items)
+        {
+            _derivedTimelines.RemoveAll(existing => existing.Key == item.Timeline.Key);
+            _derivedTimelines.Add(item.Timeline);
+            _derivedInputs[item.Timeline.Key] = item.Inputs;
+        }
+
+        var recorded = _allSeries.Select(series => series.Timeline)
+            .Where(timeline => _derivedTimelines.All(item => item.Key != timeline.Key)).ToList();
+        SetTimelines(recorded, keepDerived: true);
+        _batchPlotSelection = true;
+        try
+        {
+            foreach (var item in items.Where(item => item.WasPlotted))
+                if (_allSeries.FirstOrDefault(series => series.Timeline.Key == item.Timeline.Key) is { } series)
+                    series.IsPlotted = true;
+        }
+        finally
+        {
+            _batchPlotSelection = false;
+        }
+
+        RebuildFiltered();
+        OnPropertyChanged(nameof(SummaryText));
+    }
 
     /// <summary>Adds a derived (computed, not recorded) signal to the list and the main chart. Derived signals are
     /// kept while the recorded signals are rebuilt for the same trace and dropped when a new trace is loaded.</summary>
-    public void AddDerivedSignal(SignalTimeline derived)
+    public void AddDerivedSignal(SignalTimeline derived, IReadOnlyList<SignalSourceRef>? inputs = null)
     {
         _derivedTimelines.RemoveAll(existing => existing.Key == derived.Key);
         _derivedTimelines.Add(derived);
+        _derivedInputs[derived.Key] = inputs ?? [];
         var recorded = _allSeries.Select(series => series.Timeline)
             .Where(timeline => _derivedTimelines.All(item => item.Key != timeline.Key)).ToList();
         SetTimelines(recorded, keepDerived: true);
@@ -613,6 +708,7 @@ public sealed class SignalsViewModel : ObservableObject
         if (!keepDerived)
         {
             _derivedTimelines.Clear();
+            _derivedInputs.Clear();
             _physicalSourcePaths = physicalSourcePaths?.ToArray();
         }
         else
@@ -804,7 +900,7 @@ public sealed class SignalsViewModel : ObservableObject
         }
 
         var current = PlotWindowEndNanoseconds < 0 ? _timelineEndNs : PlotWindowEndNanoseconds;
-        var step = Math.Max(1_000_000L, (long)(PlotTimeWindowSeconds * 1_000_000_000d * 0.8));
+        var step = PlotWindowMath.StepNanoseconds(PlotTimeWindowSeconds, TimelineSpanNanoseconds);
         PlotWindowEndNanoseconds = Math.Clamp(current + direction * step, _timelineStartNs, _timelineEndNs);
     }
 
@@ -837,6 +933,12 @@ public sealed class SignalsViewModel : ObservableObject
         if (_timelineStartNs < 0)
         {
             return -1;
+        }
+
+        if (PlotWindowMath.IsFit(PlotTimeWindowSeconds))
+        {
+            // Fit mode keeps showing the whole trace; the head position only seeds playback.
+            return Math.Min(_timelineEndNs, _timelineStartNs + Math.Max(1_000_000L, TimelineSpanNanoseconds / 20));
         }
 
         var window = (long)(PlotTimeWindowSeconds * 1_000_000_000d);
@@ -951,3 +1053,7 @@ public sealed class SignalsViewModel : ObservableObject
         OnPropertyChanged(nameof(EmptySignalsText));
     }
 }
+
+/// <summary>A derived signal, the recorded signals it was computed from, and whether it was plotted.</summary>
+public sealed record DerivedSignalSnapshot(
+    SignalTimeline Timeline, IReadOnlyList<SignalSourceRef> Inputs, bool WasPlotted);

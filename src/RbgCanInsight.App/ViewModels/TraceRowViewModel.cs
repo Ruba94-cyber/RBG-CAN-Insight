@@ -40,6 +40,7 @@ public sealed class TraceRowViewModel : ObservableObject
     private System.Windows.Media.Brush? _rowColourBrush;
     private readonly Action<int, bool> _setExpanded;
     private readonly Func<int, string?>? _didNameResolver;
+    private readonly RbgCanInsight.Diagnostics.CatalogUdsInterpreter? _catalog;
     private readonly Func<int, uint, bool, bool>? _isDiagnosticId;
     private readonly TraceTimeDisplayMode _timeDisplayMode;
     private readonly long _traceStartTimestampNanoseconds;
@@ -48,7 +49,9 @@ public sealed class TraceRowViewModel : ObservableObject
     private string? _udsText;
     private TracePayloadDiff? _payloadDiff;
     private IReadOnlyList<TracePayloadByteViewModel>? _sourceTaggedPayloadBytes;
+    private IReadOnlyList<SignalDetailRow>? _detailedSignals;
     private bool _isExpanded;
+    private double _ghostOpacity = 1;
 
     /// <summary>Multiplexed signals may skip occurrences; cap the back-walk so it stays O(1)-ish.</summary>
     private const int MaxPreviousLookback = 64;
@@ -68,8 +71,16 @@ public sealed class TraceRowViewModel : ObservableObject
         int previousRowFrameIndex = -1,
         Func<int, string?>? rowColour = null,
         Func<int, string?>? sourceFile = null,
-        Func<int, string?>? sourceEvidence = null)
+        Func<int, string?>? sourceEvidence = null,
+        bool isGhost = false,
+        int parentFrameIndex = -1,
+        double ghostOpacity = 1,
+        RbgCanInsight.Diagnostics.CatalogUdsInterpreter? catalog = null)
     {
+        _catalog = catalog;
+        IsGhost = isGhost;
+        ParentFrameIndex = parentFrameIndex;
+        _ghostOpacity = ghostOpacity;
         _rowColour = rowColour;
         _frames = frames;
         _decoders = decoders;
@@ -85,7 +96,7 @@ public sealed class TraceRowViewModel : ObservableObject
         Frame = frames[frameIndex];
         SourceFile = sourceFile?.Invoke(frameIndex) ?? string.Empty;
         SourceEvidenceInfo = sourceEvidence?.Invoke(frameIndex) ?? SourceFile;
-        _isExpanded = isExpanded?.Invoke(frameIndex) == true;
+        _isExpanded = !isGhost && isExpanded?.Invoke(frameIndex) == true;
         var message = FindMessage();
         MessageName = message?.Name ?? string.Empty;
         Ecu = message?.Transmitter ?? string.Empty;
@@ -113,6 +124,24 @@ public sealed class TraceRowViewModel : ObservableObject
     public bool HasRowColour => RowColourBrush is not null;
 
     public int FrameIndex { get; }
+
+    /// <summary>True for a display-only ghost row (the replaced frame of an ID, shown greyed under its
+    /// latest row). A ghost is never selectable, marked, expanded, exported, counted or searched.</summary>
+    public bool IsGhost { get; }
+
+    /// <summary>For a ghost: the frame index of the real row it hangs under; otherwise -1.</summary>
+    public int ParentFrameIndex { get; }
+
+    /// <summary>Fade of a ghost row (1 = just replaced, 0 = gone); always 1 for real rows. Changed in place
+    /// as trace time advances, without rebuilding the list.</summary>
+    public double GhostOpacity
+    {
+        get => IsGhost ? _ghostOpacity : 1d;
+        internal set
+        {
+            if (IsGhost) SetProperty(ref _ghostOpacity, Math.Clamp(value, 0d, 1d));
+        }
+    }
     /// <summary>Original source name, not an inferred CAN channel or DBC source.</summary>
     public string SourceFile { get; }
     /// <summary>Full physical file identity and source-frame position, not a
@@ -197,7 +226,7 @@ public sealed class TraceRowViewModel : ObservableObject
         return true;
     }
     public bool IsChanged => PayloadDiff.IsChanged;
-    public MarkerCategory? Category => _isMarked(FrameIndex);
+    public MarkerCategory? Category => IsGhost ? null : _isMarked(FrameIndex);
     public bool IsMarked => Category is not null;
     public string MarkerText => Category switch
     {
@@ -212,9 +241,18 @@ public sealed class TraceRowViewModel : ObservableObject
         get => _isExpanded;
         set
         {
+            if (IsGhost)
+            {
+                return;
+            }
+
             if (SetProperty(ref _isExpanded, value))
             {
                 _setExpanded(FrameIndex, value);
+                if (value)
+                {
+                    OnPropertyChanged(nameof(DetailedSignals));
+                }
             }
         }
     }
@@ -243,8 +281,40 @@ public sealed class TraceRowViewModel : ObservableObject
             Frame.Identifier,
             Frame.IsExtended,
             _didNameResolver,
-            assumeDiagnostic: _isDiagnosticId?.Invoke(Frame.Channel, Frame.Identifier, Frame.IsExtended) ?? false) ?? string.Empty;
+            assumeDiagnostic: _isDiagnosticId?.Invoke(Frame.Channel, Frame.Identifier, Frame.IsExtended) ?? false,
+            catalog: _catalog) ?? string.Empty;
     }
+
+    private (string Badge, string Reason, string CellText, string Tooltip)? _recognitionCell;
+
+    private (string Badge, string Reason, string CellText, string Tooltip) RecognitionCell =>
+        _recognitionCell ??= BuildRecognitionCell();
+
+    private (string Badge, string Reason, string CellText, string Tooltip) BuildRecognitionCell()
+    {
+        if (IsGhost)
+            return TraceRecognitionCell.Build(null, null, true);
+        Span<byte> payloadBuffer = stackalloc byte[64];
+        Frame.CopyPayloadTo(payloadBuffer[..Frame.DataLength]);
+        var recognition = UdsFrameInterpreter.Recognize(
+            payloadBuffer[..Frame.DataLength], Frame.Identifier, Frame.IsExtended,
+            _isDiagnosticId?.Invoke(Frame.Channel, Frame.Identifier, Frame.IsExtended) ?? false,
+            _didNameResolver);
+        return TraceRecognitionCell.Build(UdsText, recognition, false);
+    }
+
+    /// <summary>Certainty badge ("Confirmed", "Probable", "Hypothetical") for a diagnostic frame;
+    /// empty for non-diagnostic frames and ghost rows.</summary>
+    public string RecognitionBadge => RecognitionCell.Badge;
+
+    /// <summary>One-line reason behind <see cref="RecognitionBadge"/>, for the tooltip.</summary>
+    public string RecognitionReason => RecognitionCell.Reason;
+
+    /// <summary>Compact text of the UDS grid cell: certainty glyph plus description.</summary>
+    public string UdsCellText => RecognitionCell.CellText;
+
+    /// <summary>Tooltip of the UDS grid cell: description, certainty and reason.</summary>
+    public string UdsCellTooltip => RecognitionCell.Tooltip;
 
     public string InterpretationText
     {
@@ -272,7 +342,8 @@ public sealed class TraceRowViewModel : ObservableObject
         }
     }
 
-    public IReadOnlyList<SignalDetailRow> DetailedSignals => DecodeDetailedSignals();
+    public IReadOnlyList<SignalDetailRow> DetailedSignals =>
+        IsExpanded ? (_detailedSignals ??= DecodeDetailedSignals()) : Array.Empty<SignalDetailRow>();
 
     public IReadOnlyList<SignalValue> DecodeSignals()
     {

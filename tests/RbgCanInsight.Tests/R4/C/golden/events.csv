@@ -1,0 +1,27 @@
+Time [s],Severity,Category,Detector,Event,Source,Confidence,Description,Frame
+0.100000,Info,UdsRequest,core.conversations,uds.request,ECU 0,Observed,Request: ReadDataByIdentifier,1
+0.110200,Info,UdsResponse,core.conversations,uds.response,ECU 0,Observed,Response: ReadDataByIdentifier,5
+0.131200,Info,UdsRequest,core.conversations,uds.request,ECU 0,Observed,Request: ReadDataByIdentifier,6
+0.139700,Warning,Nrc,core.conversations,uds.nrc,ECU 0,Observed,NRC 0x31 requestOutOfRange: ReadDataByIdentifier,7
+0.160200,Info,UdsRequest,core.conversations,uds.request,ECU 0,Observed,Request: ReadDTCInformation,8
+0.168700,Warning,Dtc,core.conversations,dtc.reported,ECU 0,Observed,ReadDTCInformation: 1 DTC(s),9
+0.189200,Info,UdsRequest,core.conversations,uds.request,ECU 0,Observed,Request: SecurityAccess,10
+0.197700,Info,UdsResponse,core.conversations,uds.response,ECU 0,Observed,Response: SecurityAccess,11
+0.203200,Warning,DiagnosticState,U4.security-access,security.sec-001,ECU 0,Observed,SEC-001 Key rejected (NRC 0x35): Key for level 0x01 rejected; consecutive failures: 1.,12
+0.203200,Info,UdsRequest,core.conversations,uds.request,ECU 0,Observed,Request: SecurityAccess,12
+0.211700,Warning,Nrc,core.conversations,uds.nrc,ECU 0,Observed,NRC 0x35 invalidKey: SecurityAccess,13
+0.232200,Info,Transfer,U3.uds-transfer,transfer.finding.trf-009,ECU 0,Observed,"TRF-009 Programming preconditions not observed: RequestDownload at this point: programming session not observed, security unlock not observed.",14
+0.232200,Info,Transfer,U3.uds-transfer,transfer.start,ECU 0,Observed,"Memory download requested at 0x1000, 256 byte(s)",14
+0.232200,Info,UdsRequest,core.conversations,uds.request,ECU 0,Observed,Request: RequestDownload,14
+0.241900,Info,UdsResponse,core.conversations,uds.response,ECU 0,Observed,Response: RequestDownload,17
+0.247400,Info,UdsRequest,core.conversations,uds.request,ECU 0,Observed,Request: TransferData,18
+0.255900,Info,UdsResponse,core.conversations,uds.response,ECU 0,Observed,Response: TransferData,19
+0.261400,Info,UdsRequest,core.conversations,uds.request,ECU 0,Observed,Request: RequestTransferExit,20
+0.269900,Info,Transfer,U3.uds-transfer,transfer.completed,ECU 0,Observed,"Memory download completed: 1 block(s), 4 byte(s), 0.5 KiB/s",20
+0.269900,Warning,Transfer,U3.uds-transfer,transfer.finding.trf-007,ECU 0,Observed,"TRF-007 Transferred bytes differ from announced size: 4 data byte(s) accepted, request announced 256.",20
+0.269900,Info,UdsResponse,core.conversations,uds.response,ECU 0,Observed,Response: RequestTransferExit,21
+0.290400,Info,UdsRequest,core.conversations,uds.request,ECU 0,Observed,Request: ReadDataByIdentifier,22
+0.298900,Warning,Conformance,U2.uds-conformance,uds.conformance.cnf-001,ECU 0,Observed,CNF-001 NRC not allowed for this service: NRC 0x24 (requestSequenceError) is not listed for service 0x22.,22
+0.298900,Warning,Nrc,core.conversations,uds.nrc,ECU 0,Observed,NRC 0x24 requestSequenceError: ReadDataByIdentifier,23
+0.319400,Info,UdsRequest,core.conversations,uds.request,ECU 1,Observed,Request: ReadDataByIdentifier,24
+0.328600,Info,UdsResponse,core.conversations,uds.response,ECU 1,Observed,Response: ReadDataByIdentifier,27

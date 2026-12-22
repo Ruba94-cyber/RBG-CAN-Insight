@@ -48,7 +48,8 @@ public partial class DerivedSignalsWindow : Window
             return;
         }
 
-        _main.Signals.AddDerivedSignal(timeline);
+        _main.Signals.AddDerivedSignal(timeline,
+            _viewModel.BoundSeries.Select(series => _main.Signals.SourceRefOf(series.Timeline)).ToArray());
     }
 
     private void OnExportCsv(object sender, RoutedEventArgs e)
@@ -59,7 +60,7 @@ public partial class DerivedSignalsWindow : Window
             return;
         }
 
-        var dialog = new Microsoft.Win32.SaveFileDialog
+        var dialog = new RbgCanInsight.App.Common.SeamSaveFileDialog
         {
             Title = "Export derived signal",
             Filter = "CSV files (*.csv)|*.csv",

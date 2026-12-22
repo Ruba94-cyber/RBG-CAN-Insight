@@ -2,10 +2,10 @@
   Release-gate performance/memory benchmark driver (headless, never touches the GUI).
   Generates deterministic synthetic traces OUTSIDE the repo, runs every stage in a fresh process
   (N repetitions), probes the CLI end to end, and aborts a size when free RAM drops below the guard.
-  Usage: pwsh tools/RbgCanInsight.PerfBench/run-bench.ps1 [-Sizes 1000000,5000000,10000000] [-Reps 3] [-Work $env:TEMP\rbg-bench]
+  Usage: pwsh tools/RbgCanInsight.PerfBench/run-bench.ps1 [-Sizes 1000000,10000000,50000000] [-Reps 3] [-Work $env:TEMP\rbg-bench]
 #>
 param(
-    [long[]]$Sizes = @(1000000, 5000000, 10000000),
+    [long[]]$Sizes = @(1000000, 10000000, 50000000),
     [int]$Reps = 3,
     [string]$Work = (Join-Path $env:TEMP 'rbg-bench'),
     [int]$GuardMB = 2048,
@@ -70,4 +70,5 @@ foreach ($n in $Sizes) {
         }
     }
 }
+& $bench csv $results (Join-Path $Work 'bench-results.csv') | ForEach-Object { Log $_ }
 Log 'done'

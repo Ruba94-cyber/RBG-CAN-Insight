@@ -44,7 +44,7 @@ public sealed class OdxDynamicEngineeringStructureTests
         Assert.Empty(did.Fields); // No verified dynamic data-record layout.
         var nodes = did.EngineeringParameters;
         Assert.Equal(3, nodes.Count);
-        var parent = Assert.Single(nodes.Where(node => node.Name == "EngineeringArray"));
+        var parent = Assert.Single(nodes, node => node.Name == "EngineeringArray");
         Assert.Contains("occurrence count and offsets unverified", parent.ReferenceStatus);
         Assert.Null(parent.DeclaredBitLength);
         Assert.All(nodes.Skip(1), node => Assert.Equal(parent.Path, node.ParentPath));

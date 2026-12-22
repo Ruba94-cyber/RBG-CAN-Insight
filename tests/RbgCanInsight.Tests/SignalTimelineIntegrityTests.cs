@@ -97,8 +97,8 @@ public sealed class SignalTimelineIntegrityTests
         var reports = SignalChangeAnalyzer.Analyze(timelines, [database],
             seenFrameIdentities: observed,
             seenSourceFrameIdentities: scoped, sourcePaths: paths);
-        var speed = Assert.Single(reports.Where(report =>
-            report.SampleCount > 0 && report.SignalName == "Speed"));
+        var speed = Assert.Single(reports, report =>
+            report.SampleCount > 0 && report.SignalName == "Speed");
         Assert.Equal(0, speed.Timeline.OriginalSourceIndex);
         Assert.Equal(2, speed.SampleCount);
 
@@ -108,8 +108,8 @@ public sealed class SignalTimelineIntegrityTests
             report.Timeline.OriginalSourceIndex == 1);
         Assert.All(reports, report => Assert.Equal(paths[0],
             report.Timeline.OriginalSourcePath));
-        var missing = Assert.Single(reports.Where(report =>
-            report.Activity == SignalActivity.Missing));
+        var missing = Assert.Single(reports, report =>
+            report.Activity == SignalActivity.Missing);
         Assert.Equal("Unreadable", missing.SignalName);
         Assert.Equal(0, missing.Timeline.OriginalSourceIndex);
         Assert.Equal(0, missing.SampleCount);
@@ -295,12 +295,12 @@ public sealed class SignalTimelineIntegrityTests
         var timelines = SignalTimelineBuilder.Build(frames,
             [new DbcDecoder(engine), new DbcDecoder(body)]);
         Assert.Equal(3, timelines.Count);
-        var engineCh1 = Assert.Single(timelines.Where(timeline =>
-            timeline.DatabaseName == "engine" && timeline.Channel == 0));
-        var engineCh2 = Assert.Single(timelines.Where(timeline =>
-            timeline.DatabaseName == "engine" && timeline.Channel == 1));
-        var bodyCh1 = Assert.Single(timelines.Where(timeline =>
-            timeline.DatabaseName == "body" && timeline.Channel == 0));
+        var engineCh1 = Assert.Single(timelines, timeline =>
+            timeline.DatabaseName == "engine" && timeline.Channel == 0);
+        var engineCh2 = Assert.Single(timelines, timeline =>
+            timeline.DatabaseName == "engine" && timeline.Channel == 1);
+        var bodyCh1 = Assert.Single(timelines, timeline =>
+            timeline.DatabaseName == "body" && timeline.Channel == 0);
         Assert.Equal(new[] { 1, 5 }, engineCh1.Samples.Select(sample => sample.FrameIndex));
         Assert.Equal(new[] { 100d, 300d }, engineCh1.Samples.Select(sample => sample.Value));
         Assert.Equal(new[] { 2, 6 }, engineCh2.Samples.Select(sample => sample.FrameIndex));
@@ -387,12 +387,12 @@ public sealed class SignalTimelineIntegrityTests
         var decoder = new DbcDecoder(database, new DbcDecoderOptions(MatchByPgn: true));
         var series = SignalTimelineBuilder.Build(frames, [decoder]);
         Assert.Equal(3, series.Count);
-        var fe = Assert.Single(series.Where(item =>
-            item.Channel == 0 && item.SourceIdentifier == ecmFe));
-        var zero = Assert.Single(series.Where(item =>
-            item.Channel == 0 && item.SourceIdentifier == ecm00));
-        var otherBus = Assert.Single(series.Where(item =>
-            item.Channel == 1 && item.SourceIdentifier == ecmFe));
+        var fe = Assert.Single(series, item =>
+            item.Channel == 0 && item.SourceIdentifier == ecmFe);
+        var zero = Assert.Single(series, item =>
+            item.Channel == 0 && item.SourceIdentifier == ecm00);
+        var otherBus = Assert.Single(series, item =>
+            item.Channel == 1 && item.SourceIdentifier == ecmFe);
         Assert.All(series, item =>
         {
             Assert.Equal(ecmFe, item.Message.Identifier);
@@ -453,8 +453,8 @@ public sealed class SignalTimelineIntegrityTests
         };
         var timelines = SignalTimelineBuilder.Build(frames, [database]);
         Assert.Equal(2, timelines.Count);
-        var standard = Assert.Single(timelines.Where(item => !item.SourceIsExtended));
-        var extended = Assert.Single(timelines.Where(item => item.SourceIsExtended));
+        var standard = Assert.Single(timelines, item => !item.SourceIsExtended);
+        var extended = Assert.Single(timelines, item => item.SourceIsExtended);
         Assert.Equal(256u, standard.SourceIdentifier);
         Assert.Equal(256u, extended.SourceIdentifier);
         Assert.NotEqual(standard.Key, extended.Key);

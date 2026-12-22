@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Runtime.CompilerServices;
@@ -17,6 +18,9 @@ public static class BlfImporter
     private const int TypeCanMessage = 1;
     private const int TypeCanError = 2;
     private const int TypeCanErrorExtended = 73;
+    private const int TypeCanDriverError = 31;
+    private const int TypeCanDriverErrorExtended = 74;
+    private const int TypeCanFdError64 = 104;
     private const int MaxContainerBytes = 64 * 1024 * 1024;
     private const int MaxObjectBytes = 64 * 1024 * 1024;
     private const int TypeCanMessage2 = 86;
@@ -26,7 +30,8 @@ public static class BlfImporter
     public static async IAsyncEnumerable<CanFrame> ReadAsync(
         string path,
         [EnumeratorCancellation] CancellationToken cancellationToken = default,
-        TraceImportHealth? diagnostics = null)
+        TraceImportHealth? diagnostics = null,
+        TraceReadOptions? readOptions = null)
     {
         await using var stream = new FileStream(
             path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite,
@@ -56,75 +61,104 @@ public static class BlfImporter
                 $"BLF LOGG header declares {declaredFileSize:N0} bytes; actual source length is {stream.Length:N0}. " +
                 "The capture may be incomplete, still growing, or carry stale metadata.");
         stream.Position = headerSize;
+        long sequence = 0;
+        if (readOptions?.Seek is { } seek)
+        {
+            // A seek start is only valid at an object header after the file header; the object signature is checked below.
+            if (seek.ByteOffset < headerSize || seek.ByteOffset >= stream.Length || seek.FrameIndex < 0)
+                throw new InvalidDataException("The BLF seek point is outside the file.");
+            stream.Position = seek.ByteOffset;
+            sequence = seek.FrameIndex;
+        }
+        var firstObject = readOptions?.Seek is not null;
 
         // Objects inside LOG_CONTAINERs can span container boundaries, so decompressed bytes are
         // accumulated here and parsed as a continuous stream.
         var buffer = new ContainerBuffer();
-        long sequence = 0;
-
-        while (true)
+        var header = new byte[16];
+        var bodyBuffer = ArrayPool<byte>.Shared.Rent(4096);
+        try
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            var header = new byte[16];
-            var read = await stream.ReadAtLeastAsync(header, 16, throwOnEndOfStream: false, cancellationToken);
-            if (read < 16)
+            while (true)
             {
-                if (read >= 4 &&
-                    BinaryPrimitives.ReadUInt32LittleEndian(header) == ObjectSignature)
-                    throw new InvalidDataException("Truncated BLF object header.");
-                if (read > 0)
+                cancellationToken.ThrowIfCancellationRequested();
+                // A top-level object boundary with no object split across containers is a place to restart reading.
+                if (readOptions?.OnSeekPoint is { } onSeekPoint && !firstObject && buffer.NonPaddingTailBytes == 0)
+                    onSeekPoint(new TraceSeekStart(sequence, stream.Position));
+                var read = await stream.ReadAtLeastAsync(header, 16, throwOnEndOfStream: false, cancellationToken);
+                if (read < 16)
                 {
-                    var nonzero = header.AsSpan(0, read).IndexOfAnyExcept((byte)0) >= 0;
-                    diagnostics?.RecordTopLevelBytes(read, nonzero, stream.Position - read);
+                    if (read >= 4 &&
+                        BinaryPrimitives.ReadUInt32LittleEndian(header) == ObjectSignature)
+                        throw new InvalidDataException("Truncated BLF object header.");
+                    if (read > 0)
+                    {
+                        var nonzero = header.AsSpan(0, read).IndexOfAnyExcept((byte)0) >= 0;
+                        diagnostics?.RecordTopLevelBytes(read, nonzero, stream.Position - read);
+                    }
+                    break; // optional zero padding at EOF is permitted
                 }
-                break; // optional zero padding at EOF is permitted
-            }
 
-            if (BinaryPrimitives.ReadUInt32LittleEndian(header) != ObjectSignature)
-            {
-                // Re-sync: record the lost byte, not a fabricated CAN frame.
-                diagnostics?.RecordTopLevelBytes(1, header[0] != 0, stream.Position - 16);
-                stream.Position -= 15;
-                continue;
-            }
+                if (firstObject)
+                {
+                    firstObject = false;
+                    if (BinaryPrimitives.ReadUInt32LittleEndian(header) != ObjectSignature)
+                        throw new InvalidDataException("The BLF seek point does not start an object.");
+                }
+                if (BinaryPrimitives.ReadUInt32LittleEndian(header) != ObjectSignature)
+                {
+                    // Re-sync: record the lost byte, not a fabricated CAN frame.
+                    diagnostics?.RecordTopLevelBytes(1, header[0] != 0, stream.Position - 16);
+                    stream.Position -= 15;
+                    continue;
+                }
 
-            var objectHeaderSize = BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(4));
-            var objectSize = BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(8));
-            var objectType = BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(12));
-            if (objectSize < 16 || objectSize > MaxObjectBytes ||
-                objectHeaderSize < 16 || objectHeaderSize > objectSize)
-                throw new InvalidDataException("Invalid BLF object header or object size.");
-            var bodySize = checked((int)objectSize - 16);
+                var objectHeaderSize = BinaryPrimitives.ReadUInt16LittleEndian(header.AsSpan(4));
+                var objectSize = BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(8));
+                var objectType = BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(12));
+                if (objectSize < 16 || objectSize > MaxObjectBytes ||
+                    objectHeaderSize < 16 || objectHeaderSize > objectSize)
+                    throw new InvalidDataException("Invalid BLF object header or object size.");
+                var bodySize = checked((int)objectSize - 16);
 
-            var body = new byte[bodySize];
-            read = await stream.ReadAtLeastAsync(body, bodySize, throwOnEndOfStream: false, cancellationToken);
-            if (read < bodySize)
-            {
-                throw new InvalidDataException(
-                    $"Truncated BLF object: expected {bodySize} body bytes, read {read}.");
-            }
+                if (bodySize > bodyBuffer.Length)
+                {
+                    ArrayPool<byte>.Shared.Return(bodyBuffer);
+                    bodyBuffer = ArrayPool<byte>.Shared.Rent(bodySize);
+                }
+                read = await stream.ReadAtLeastAsync(bodyBuffer.AsMemory(0, bodySize), bodySize, throwOnEndOfStream: false, cancellationToken);
+                if (read < bodySize)
+                {
+                    throw new InvalidDataException(
+                        $"Truncated BLF object: expected {bodySize} body bytes, read {read}.");
+                }
 
-            // BLF writers vary in padding conventions. Scan for the next LOBJ signature
-            // instead of assuming a padding length and potentially skipping a valid header.
+                // BLF writers vary in padding conventions. Scan for the next LOBJ signature
+                // instead of assuming a padding length and potentially skipping a valid header.
 
-            diagnostics?.RecordBlfObject(objectType == TypeLogContainer);
-            if (objectType == TypeLogContainer)
-            {
-                DecompressContainer(body, buffer);
-                foreach (var frame in DrainContainedObjects(buffer, diagnostics))
-                    yield return frame with { Sequence = ++sequence };
-            }
-            else if (IsSupportedCanObject(objectType))
-            {
-                if (ParseCanObject(objectType, body, objectHeaderSize) is { } frame)
-                    yield return frame with { Sequence = ++sequence };
+                diagnostics?.RecordBlfObject(objectType == TypeLogContainer);
+                if (objectType == TypeLogContainer)
+                {
+                    DecompressContainer(bodyBuffer, bodySize, buffer);
+                    foreach (var frame in DrainContainedObjects(buffer, diagnostics))
+                        yield return frame with { Sequence = ++sequence };
+                }
+                else if (IsSupportedCanObject(objectType))
+                {
+                    if (ParseCanObject(objectType, bodyBuffer.AsSpan(0, bodySize), objectHeaderSize) is { } frame)
+                        yield return frame with { Sequence = ++sequence };
+                    else
+                        diagnostics?.RecordMalformedObject(objectType, "CAN object body could not be decoded.");
+                }
+                else if (BlfBusObjects.IsBusObject(objectType))
+                    BlfBusObjects.Handle(objectType, bodyBuffer.AsSpan(0, bodySize), objectHeaderSize, diagnostics);
                 else
-                    diagnostics?.RecordMalformedObject(objectType, "CAN object body could not be decoded.");
+                    diagnostics?.RecordUnsupportedObject(objectType);
             }
-            else if (BlfBusObjects.IsBusObject(objectType))
-                BlfBusObjects.Handle(objectType, body, objectHeaderSize, diagnostics);
-            else
-                diagnostics?.RecordUnsupportedObject(objectType);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(bodyBuffer);
         }
 
         // A complete file may have alignment padding, but a pending partial
@@ -135,13 +169,14 @@ public static class BlfImporter
 
     private static bool IsSupportedCanObject(uint type) =>
         type is TypeCanMessage or TypeCanMessage2 or TypeCanError or
-            TypeCanErrorExtended or TypeCanFdMessage or TypeCanFdMessage64;
+            TypeCanErrorExtended or TypeCanFdMessage or TypeCanFdMessage64 or
+            TypeCanDriverError or TypeCanDriverErrorExtended or TypeCanFdError64;
 
-    private static void DecompressContainer(byte[] body, ContainerBuffer buffer)
+    private static void DecompressContainer(byte[] body, int bodyLength, ContainerBuffer buffer)
     {
         // Container body: compressionMethod(u16), reserved(6), uncompressedSize(u32), reserved(4),
         // then payload.
-        if (body.Length < 16)
+        if (bodyLength < 16)
         {
             throw new InvalidDataException("Truncated BLF LOG_CONTAINER header.");
         }
@@ -152,7 +187,7 @@ public static class BlfImporter
             throw new InvalidDataException("BLF container exceeds the decompression limit.");
         if (method == 0)
         {
-            var bytes = body.AsSpan(16);
+            var bytes = body.AsSpan(16, bodyLength - 16);
             if (declaredLength != 0 && bytes.Length != declaredLength)
                 throw new InvalidDataException("BLF container length mismatch.");
             buffer.Append(bytes);
@@ -161,16 +196,24 @@ public static class BlfImporter
         if (method != 2)
             throw new NotSupportedException($"Unknown BLF compression method {method}.");
 
-        using var source = new MemoryStream(body, 16, body.Length - 16, writable: false);
+        using var source = new MemoryStream(body, 16, bodyLength - 16, writable: false);
         using var zlib = new ZLibStream(source, CompressionMode.Decompress);
-        using var target = new MemoryStream();
-        var chunk = new byte[8192];
-        int count;
-        while ((count = zlib.Read(chunk, 0, chunk.Length)) > 0)
+        var initialCapacity = declaredLength > 0 ? (int)Math.Min(declaredLength, 1 << 20) : 8192;
+        using var target = new MemoryStream(initialCapacity);
+        var chunk = ArrayPool<byte>.Shared.Rent(8192);
+        try
         {
-            if (target.Length + count > MaxContainerBytes)
-                throw new InvalidDataException("BLF container exceeds the decompression limit.");
-            target.Write(chunk, 0, count);
+            int count;
+            while ((count = zlib.Read(chunk, 0, chunk.Length)) > 0)
+            {
+                if (target.Length + count > MaxContainerBytes)
+                    throw new InvalidDataException("BLF container exceeds the decompression limit.");
+                target.Write(chunk, 0, count);
+            }
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(chunk);
         }
         if (declaredLength != 0 && target.Length != declaredLength)
             throw new InvalidDataException("BLF decompressed container length mismatch.");
@@ -264,9 +307,9 @@ public static class BlfImporter
             return null;
         }
 
-        // TIME_TEN_MICS is exactly 1; legacy/unspecified flags use nanoseconds,
-        // as in python-can's Vector BLF reader. Never silently wrap a UInt64 timestamp.
-        var unit = flags == 1 ? 10_000UL : 1UL;
+        // Bit 0 (0x01) = TIME_TEN_MICS; bit 1 (0x02) = TIME_ONE_NANS. Additional flags may be set alongside.
+        // Never silently wrap a UInt64 timestamp.
+        var unit = (flags & 0x01) != 0 && (flags & 0x02) == 0 ? 10_000UL : 1UL;
         if (timestampRaw > (ulong)long.MaxValue / unit)
             throw new InvalidDataException("BLF timestamp exceeds supported nanosecond range.");
         var timestampNs = (long)(timestampRaw * unit);
@@ -278,6 +321,8 @@ public static class BlfImporter
             {
                 TypeCanMessage or TypeCanMessage2 => ParseClassic(payload, timestampNs),
                 TypeCanError or TypeCanErrorExtended => ParseError(payload, timestampNs),
+                TypeCanDriverError or TypeCanDriverErrorExtended => ParseDriverError(payload, timestampNs),
+                TypeCanFdError64 => ParseFdError64(payload, timestampNs),
                 TypeCanFdMessage => ParseFd(payload, timestampNs),
                 TypeCanFdMessage64 => ParseFd64(payload, timestampNs, body.Length + 16, objectHeaderSize),
                 _ => null
@@ -333,10 +378,73 @@ public static class BlfImporter
             var flags = CanFrameFlags.Error |
                 ((rawId & 0x8000_0000u) != 0 ? CanFrameFlags.Extended : CanFrameFlags.None);
             var validBytes = Math.Min((int)data[10], 8);
+            var errorFlags = BinaryPrimitives.ReadUInt32LittleEndian(data[4..]);
             return new CanFrame(Math.Max(0, channel - 1), rawId & 0x1FFF_FFFFu,
-                data.Slice(24, validBytes), timestampNs, flags);
+                data.Slice(24, validBytes), timestampNs, flags)
+            {
+                ErrorCode = (errorFlags & 1) != 0 ? ErrorCodeFromEcc(data[8]) : (byte)0
+            };
         }
         return new CanFrame(Math.Max(0, channel - 1), 0, [], timestampNs, CanFrameFlags.Error);
+    }
+
+    /// <summary>Maps the SJA1000 error-capture byte (bits 7..6 error code, bits 4..0 segment) to
+    /// <see cref="CanErrorCodes"/>. Unknown combinations stay unspecified.</summary>
+    public static byte ErrorCodeFromEcc(byte ecc)
+    {
+        switch (ecc >> 6)
+        {
+            case 0: return CanErrorCodes.BitError;
+            case 1: return CanErrorCodes.FormError;
+            case 2: return CanErrorCodes.StuffError;
+            default:
+                return (ecc & 0x1F) switch
+                {
+                    0x08 or 0x18 => CanErrorCodes.CrcError,
+                    0x19 or 0x1B => CanErrorCodes.AckError,
+                    _ => CanErrorCodes.Unspecified
+                };
+        }
+    }
+
+    private static CanFrame? ParseDriverError(ReadOnlySpan<byte> data, long timestampNs)
+    {
+        // CAN_DRIVER_ERROR / _EXT: channel(u16) txErrors(u8) rxErrors(u8) errorCode(u32) [ext: flags state ...]
+        if (data.Length < 8) return null;
+        var channel = BinaryPrimitives.ReadUInt16LittleEndian(data);
+        return new CanFrame(Math.Max(0, channel - 1), 0, [], timestampNs, CanFrameFlags.Error)
+        {
+            ErrorCode = CanErrorCodes.DriverReport,
+            TransmitErrorCount = data[2],
+            ReceiveErrorCount = data[3]
+        };
+    }
+
+    private static CanFrame? ParseFdError64(ReadOnlySpan<byte> data, long timestampNs)
+    {
+        // channel(u8) dlc(u8) validDataBytes(u8) ecc(u8) flags(u16) errorCodeExt(u16) extFlags(u16)
+        // extDataOffset(u8) reserved(u8) id(u32) frameLength(u32) btrArb(u32) btrData(u32) timeOffsetBrs(u32)
+        // timeOffsetCrcDel(u32) crc(u32) errorPosition(u16) reserved(u16) data[validDataBytes]
+        // The FD / BRS / ESI bits are taken from `flags` with the same bit positions as CAN_FD_MESSAGE_64.
+        if (data.Length < 44) return null;
+        var channel = data[0];
+        var validBytes = Math.Min((int)data[2], 64);
+        var fdFlags = BinaryPrimitives.ReadUInt16LittleEndian(data[4..]);
+        var rawId = BinaryPrimitives.ReadUInt32LittleEndian(data[12..]);
+        var flags = CanFrameFlags.Error;
+        if ((rawId & 0x8000_0000u) != 0) flags |= CanFrameFlags.Extended;
+        if ((fdFlags & 0x1000) != 0 || validBytes > 8)
+        {
+            flags |= CanFrameFlags.FlexibleDataRate | CanFrameFlags.CanFdErrorStateKnown;
+            if ((fdFlags & 0x4000) != 0) flags |= CanFrameFlags.CanFdErrorPassive;
+            if ((fdFlags & 0x2000) != 0) flags |= CanFrameFlags.BitRateSwitch;
+        }
+        var available = Math.Min(validBytes, data.Length - 44);
+        return new CanFrame(channel > 0 ? channel - 1 : 0, rawId & 0x1FFF_FFFFu, data.Slice(44, available),
+            timestampNs, flags)
+        {
+            ErrorCode = data[3] == 0 ? (byte)0 : ErrorCodeFromEcc(data[3])
+        };
     }
 
     private static CanFrame? ParseFd(ReadOnlySpan<byte> data, long timestampNs)

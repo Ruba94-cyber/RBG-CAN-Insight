@@ -35,12 +35,12 @@ public sealed class SignalChangeWitnessFinderTests
         int At(int idx) => (uint)idx < (uint)sourceIndices.Count ? sourceIndices[idx] : -1;
         var timelines = SignalTimelineBuilder.Build(frames, [dbc],
             sourceAt: At, sourcePaths: ["first.asc", "second.asc"]);
-        var a = Assert.Single(timelines.Where(t => t.Signal.Name == "RequestedTorque" &&
-            t.OriginalSourceIndex == 0));
-        var b = Assert.Single(timelines.Where(t => t.Signal.Name == "MeasuredTorque" &&
-            t.OriginalSourceIndex == 0));
-        var other = Assert.Single(timelines.Where(t => t.Signal.Name == "RequestedTorque" &&
-            t.OriginalSourceIndex == 1));
+        var a = Assert.Single(timelines, t => t.Signal.Name == "RequestedTorque" &&
+            t.OriginalSourceIndex == 0);
+        var b = Assert.Single(timelines, t => t.Signal.Name == "MeasuredTorque" &&
+            t.OriginalSourceIndex == 0);
+        var other = Assert.Single(timelines, t => t.Signal.Name == "RequestedTorque" &&
+            t.OriginalSourceIndex == 1);
         return (a, b, other, At);
     }
 

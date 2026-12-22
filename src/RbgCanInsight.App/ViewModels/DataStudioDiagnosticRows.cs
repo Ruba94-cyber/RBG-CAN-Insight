@@ -12,9 +12,10 @@ public sealed class DataStudioFaultRow(FaultMemoryEntry fault,
     public int OriginalSourceIndex => Fault.OriginalSourceIndex;
     public string OriginalSourcePath => OriginalSourceIndex >= 0 &&
         OriginalSourceIndex < sourcePaths.Count ? sourcePaths[OriginalSourceIndex] : "";
+    public string OriginalSourceLocation => RbgCanInsight.Analysis.SourceDisplayName.Location(OriginalSourcePath);
     public string Recording => OriginalSourceIndex < 0 ? "Current recording"
         : $"Logger {OriginalSourceIndex + 1} · " +
-          System.IO.Path.GetFileName(OriginalSourcePath);
+          RbgCanInsight.Analysis.SourceDisplayName.Label(OriginalSourcePath);
     public string Code => Fault.CodeText;
     public string Ecu => Fault.Ecu;
     public string Bus => Fault.ChannelText;
@@ -97,9 +98,10 @@ public sealed class DataStudioMappingRow(UdsCanCorrelationResult result,
     public int OriginalSourceIndex => Result.OriginalSourceIndex;
     public string OriginalSourcePath => OriginalSourceIndex >= 0 &&
         OriginalSourceIndex < sourcePaths.Count ? sourcePaths[OriginalSourceIndex] : "";
+    public string OriginalSourceLocation => RbgCanInsight.Analysis.SourceDisplayName.Location(OriginalSourcePath);
     public string Recording => OriginalSourceIndex < 0
         ? "Recording unverified" : $"Logger {OriginalSourceIndex + 1} · " +
-          System.IO.Path.GetFileName(OriginalSourcePath);
+          RbgCanInsight.Analysis.SourceDisplayName.Label(OriginalSourcePath);
     public string Did => Result.Candidate.Did.DidHex;
     public string DidName => Result.Candidate.Did.DisplayName;
     public string Ecu => Result.Candidate.Did.Ecu;

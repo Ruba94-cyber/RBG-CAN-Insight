@@ -54,7 +54,7 @@ public partial class CatalogCheckWindow : Window
         if (_report is null) return;
         try
         {
-            var dialog = new SaveFileDialog { Filter = "CSV (*.csv)|*.csv", FileName = "catalog_consistency.csv" };
+            var dialog = new RbgCanInsight.App.Common.SeamSaveFileDialog { Filter = "CSV (*.csv)|*.csv", FileName = "catalog_consistency.csv" };
             if (dialog.ShowDialog(this) != true) return;
             File.WriteAllText(dialog.FileName, _report.ToCsv(), new UTF8Encoding(true));
         }

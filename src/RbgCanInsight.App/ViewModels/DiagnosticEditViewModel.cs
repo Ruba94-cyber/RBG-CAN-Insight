@@ -49,7 +49,7 @@ public sealed class DiagnosticEditViewModel : ObservableObject
     public Func<string, string?> PickSaveFile { get; set; } = suggested =>
     {
         var extension = Path.GetExtension(suggested);
-        var dialog = new Microsoft.Win32.SaveFileDialog
+        var dialog = new RbgCanInsight.App.Common.SeamSaveFileDialog
         {
             Title = "Save edited diagnostic description copy",
             Filter = $"{extension.TrimStart('.').ToUpperInvariant()} description (*{extension})|*{extension}",

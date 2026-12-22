@@ -125,7 +125,8 @@ public sealed class TraceViewModel : ObservableObject
     private int _traceEndIndex = -1;
     private double _timelinePercent = 100;
     private double _playbackSpeed = 1;
-    private int _viewModeIndex;
+    private int _viewModeIndex = 1;
+    private double _ghostDurationSeconds = 2;
     private int _timeDisplayModeIndex;
     private bool _isPlaying;
     private readonly Dictionary<int, MarkerCategory> _markedFrameIndices = [];
@@ -171,6 +172,7 @@ public sealed class TraceViewModel : ObservableObject
         LoadRuleBookmarkPresets();
         RebuildRuleLinesFromText();
         _timeDisplayModeIndex = AppSettingsStore.LoadTraceTimeDisplayModeIndex();
+        _ghostDurationSeconds = AppSettingsStore.LoadTraceGhostSeconds();
         _playbackSpeed = PlaybackSpeedStore.Current;
         PlaybackSpeedStore.Changed += (_, _) =>
         {
@@ -267,11 +269,29 @@ public sealed class TraceViewModel : ObservableObject
     /// <summary>Raised when a row was selected programmatically and the grid should scroll to it.</summary>
     public event EventHandler<TraceRowViewModel>? BringRowIntoViewRequested;
 
+    /// <summary>Raised just before the grid's row list is replaced, with the list being replaced, so the
+    /// view can remember its scroll anchor (ghost rows change the display positions of the rows below).</summary>
+    public event EventHandler<VirtualRowList>? RowsReplacing;
+
     public VirtualRowList Rows
     {
         get => _rows;
-        private set => SetProperty(ref _rows, value);
+        private set
+        {
+            if (!ReferenceEquals(_rows, value))
+            {
+                RowsReplacing?.Invoke(this, _rows);
+            }
+
+            if (SetProperty(ref _rows, value))
+            {
+                OnPropertyChanged(nameof(RealRows));
+            }
+        }
     }
+
+    /// <summary>The grid's real rows without ghost rows, for secondary grids bound to the same list.</summary>
+    public VirtualRowList.RealRowList RealRows => _rows.RealRows;
 
     /// <summary>Timestamps of every marked frame, in trace time — bound by the signal plot so
     /// bookmarks show up as vertical lines there too, not just as a column in the Trace grid.
@@ -308,6 +328,14 @@ public sealed class TraceViewModel : ObservableObject
         get => _selectedRow;
         set
         {
+            if (value is { IsGhost: true })
+            {
+                // Ghost rows are display-only: never selectable. Moving onto one from the keyboard
+                // continues to the real row beyond it (or back to its parent when coming from below).
+                value = ResolveGhostSelection(value);
+                OnPropertyChanged(nameof(SelectedRow)); // re-sync the grid's highlight
+            }
+
             if (SetProperty(ref _selectedRow, value))
             {
                 // Mouse/keyboard selection is also navigation. A highlight
@@ -318,6 +346,16 @@ public sealed class TraceViewModel : ObservableObject
                 UpdateSelectedRowSignals();
             }
         }
+    }
+
+    private TraceRowViewModel? ResolveGhostSelection(TraceRowViewModel ghost)
+    {
+        var parentPosition = Rows.PositionOfFrameIndex(ghost.ParentFrameIndex);
+        if (parentPosition < 0) return _selectedRow;
+        // Coming from the parent (Down arrow) skips to the next real row; otherwise stays on the parent.
+        if (_selectedRow is { IsGhost: false } current && current.FrameIndex == ghost.ParentFrameIndex)
+            return parentPosition + 1 < Rows.RealCount ? Rows[parentPosition + 1] : current;
+        return Rows[parentPosition];
     }
 
     public IReadOnlyList<SignalDetailRow> SelectedRowSignals
@@ -448,7 +486,7 @@ public sealed class TraceViewModel : ObservableObject
         }
     }
 
-    /// <summary>0 = All frames, 1 = Latest per ID, 2 = Changes only.</summary>
+    /// <summary>0 = All frames, 1 = Latest per ID (default for new sessions), 2 = Changes only.</summary>
     public int ViewModeIndex
     {
         get => _viewModeIndex;
@@ -458,6 +496,47 @@ public sealed class TraceViewModel : ObservableObject
             {
                 ApplyFilter();
             }
+        }
+    }
+
+    /// <summary>Fade-out duration of ghost rows in Latest per ID, in TRACE seconds (the replay head's
+    /// timestamp, not the wall clock). 0 turns ghost rows off. Persisted; default 2.</summary>
+    public double GhostDurationSeconds
+    {
+        get => _ghostDurationSeconds;
+        set
+        {
+            var clamped = double.IsFinite(value) ? Math.Clamp(value, 0, 60) : 0;
+            if (SetProperty(ref _ghostDurationSeconds, clamped))
+            {
+                AppSettingsStore.SaveTraceGhostSeconds(clamped);
+                OnPropertyChanged(nameof(GhostSecondsChoiceIndex));
+                if (OverwriteRows && _frames.Count > 0) ApplyFilter();
+            }
+        }
+    }
+
+    public IReadOnlyList<string> GhostSecondsChoices { get; } = ["Off", "1 s", "2 s", "5 s", "10 s"];
+    private static readonly double[] GhostSecondsValues = [0, 1, 2, 5, 10];
+
+    /// <summary>Index into <see cref="GhostSecondsChoices"/> for the combo box; a stored custom value maps to the nearest choice.</summary>
+    public int GhostSecondsChoiceIndex
+    {
+        get
+        {
+            var best = 0;
+            for (var i = 1; i < GhostSecondsValues.Length; i++)
+            {
+                if (Math.Abs(GhostSecondsValues[i] - _ghostDurationSeconds) < Math.Abs(GhostSecondsValues[best] - _ghostDurationSeconds))
+                    best = i;
+            }
+
+            return best;
+        }
+        set
+        {
+            if (value >= 0 && value < GhostSecondsValues.Length)
+                GhostDurationSeconds = GhostSecondsValues[value];
         }
     }
 
@@ -738,6 +817,18 @@ public sealed class TraceViewModel : ObservableObject
     /// <summary>Looks up a DID name in the loaded CDD/ODX catalogs for the UDS column; set by the
     /// shell whenever diagnostic data is (re)loaded so trace rows can label diagnostic frames.</summary>
     private Func<int, string?>? _didNameResolver;
+
+    /// <summary>Catalog-driven UDS reading (DID, routine, session, security-level and NRC names with source tags) of the
+    /// loaded CDD/ODX files; null without catalogs.</summary>
+    private RbgCanInsight.Diagnostics.CatalogUdsInterpreter? _catalogInterpreter;
+
+    /// <summary>Sets the catalog interpreter. Call it before <see cref="SetDidNameResolver"/>, which re-applies the
+    /// filter so rows already materialised pick the new names up.</summary>
+    public void SetCatalogInterpreter(RbgCanInsight.Diagnostics.CatalogUdsInterpreter? interpreter)
+    {
+        _catalogInterpreter = interpreter;
+        _filterContextVersion++;
+    }
 
     /// <summary>Bus/ID pairs learned to carry diagnostics: standard ranges, plus any identifier
     /// where at least one frame is unambiguous UDS (or reads a DID from the loaded catalog).
@@ -1099,7 +1190,17 @@ public sealed class TraceViewModel : ObservableObject
                 var matcher = BuildMatcher(filter);
                 indices = indices.Where(index => matcher(_frames[index])).ToArray();
             }
-            Rows = NewRows(indices);
+            // Ghost rows: the replaced frame of an ID stays greyed below its latest row. Trace time is
+            // the timestamp of the replay head (the last visible frame), so the fade follows replay.
+            IReadOnlyList<GhostRow>? ghosts = null;
+            if (_ghostDurationSeconds > 0 && indices.Length > 0 && end >= 0)
+            {
+                ghosts = TraceGhostRows.ForLatestRows(
+                    _frames, _sourceScope is null ? _previousSameKeyIndex : _sourcePreviousSameKeyIndex,
+                    indices, _frames[end].TimestampNanoseconds,
+                    (long)(_ghostDurationSeconds * 1_000_000_000d));
+            }
+            Rows = NewRows(indices, ghosts: ghosts);
         }
         else
         {
@@ -1257,7 +1358,7 @@ public sealed class TraceViewModel : ObservableObject
             ? (_selectedSourceByteOffset, _selectedSourceByteCount)
             : null;
 
-    private VirtualRowList NewRows(int[]? indices, int? visibleCount = null) =>
+    private VirtualRowList NewRows(int[]? indices, int? visibleCount = null, IReadOnlyList<GhostRow>? ghosts = null) =>
         new(_frames, _decoders,
             _sourceScope is null ? _previousSameKeyIndex : _sourcePreviousSameKeyIndex, indices,
             MarkerCategoryAt,
@@ -1271,7 +1372,9 @@ public sealed class TraceViewModel : ObservableObject
             SourceByteSelectionForFrame,
             RowColourAt,
             _sourceFile,
-            _sourceEvidence);
+            _sourceEvidence,
+            ghosts,
+            _catalogInterpreter);
 
     private IReadOnlyList<RowColourRule> _rowColourRules = [];
     private Func<CanFrame, string?>? _rowColourFunc;
@@ -1345,6 +1448,39 @@ public sealed class TraceViewModel : ObservableObject
             ApplyFilter();
             NotifyMarkersChanged();
         }
+        return applied;
+    }
+
+    /// <summary>Re-applies markers after the trace was rebuilt with fewer files: a marker is restored only on a
+    /// frame identical to the one it was set on (same timestamp, channel, identifier and payload). Returns how
+    /// many were applied; the rest are reported by the caller, never moved to another frame.</summary>
+    public int RestoreMarkersByFrame(IEnumerable<(CanFrame Frame, MarkerCategory Category)> markers)
+    {
+        var applied = 0;
+        foreach (var (frame, category) in markers)
+        {
+            int lo = 0, hi = _frames.Count;
+            while (lo < hi)
+            {
+                var mid = (lo + hi) / 2;
+                if (_frames[mid].TimestampNanoseconds < frame.TimestampNanoseconds) lo = mid + 1; else hi = mid;
+            }
+
+            for (var i = lo; i < _frames.Count && _frames[i].TimestampNanoseconds == frame.TimestampNanoseconds; i++)
+            {
+                if (!_frames[i].Equals(frame) || _markedFrameIndices.ContainsKey(i)) continue;
+                _markedFrameIndices[i] = category;
+                applied++;
+                break;
+            }
+        }
+
+        if (applied > 0)
+        {
+            ApplyFilter();
+            NotifyMarkersChanged();
+        }
+
         return applied;
     }
 
@@ -1502,8 +1638,9 @@ public sealed class TraceViewModel : ObservableObject
             SelectedRuleBookmark = preset;
         }
 
-        SaveRuleBookmarkPresets();
-        FindStatus = $"rule set saved: {name}";
+        FindStatus = SaveRuleBookmarkPresets()
+            ? $"rule set saved: {name}"
+            : $"rule set {name} could not be written to disk; it is kept only for this session";
     }
 
     private void DeleteSelectedRuleBookmarkPreset()
@@ -1518,8 +1655,9 @@ public sealed class TraceViewModel : ObservableObject
         RuleBookmarkPresets.Remove(SelectedRuleBookmark);
         SelectedRuleBookmark = null;
         RuleSetName = string.Empty;
-        SaveRuleBookmarkPresets();
-        FindStatus = $"rule set deleted: {name}";
+        FindStatus = SaveRuleBookmarkPresets()
+            ? $"rule set deleted: {name}"
+            : $"rule set {name} could not be removed from disk; it will return after a restart";
     }
 
     private void SetAllRuleLinesEnabled(bool isEnabled)
@@ -1615,11 +1753,12 @@ public sealed class TraceViewModel : ObservableObject
         }
         catch
         {
+            RbgCanInsight.App.Common.UnreadableFile.Keep(RuleBookmarkPresetPath);
             // Rule presets are convenience-only; malformed local config must not block trace analysis.
         }
     }
 
-    private void SaveRuleBookmarkPresets()
+    private bool SaveRuleBookmarkPresets()
     {
         try
         {
@@ -1627,10 +1766,12 @@ public sealed class TraceViewModel : ObservableObject
             File.WriteAllText(
                 RuleBookmarkPresetPath,
                 JsonSerializer.Serialize(RuleBookmarkPresets.OrderBy(item => item.Name, StringComparer.OrdinalIgnoreCase), new JsonSerializerOptions { WriteIndented = true }));
+            return true;
         }
         catch
         {
-            // Best effort.
+            // Best effort: the caller tells the user.
+            return false;
         }
     }
 
@@ -1840,13 +1981,15 @@ public sealed class TraceViewModel : ObservableObject
         {
             var needle = term.Length > 4 ? term[4..] : string.Empty;
             var resolver = _didNameResolver;
+            var catalogInterpreter = _catalogInterpreter;
             return frame =>
             {
                 Span<byte> payloadBuffer = stackalloc byte[64];
                 frame.CopyPayloadTo(payloadBuffer[..frame.DataLength]);
                 var text = UdsFrameInterpreter.Describe(
                     payloadBuffer[..frame.DataLength], frame.Identifier, frame.IsExtended, resolver,
-                    assumeDiagnostic: IsDiagnosticId(frame.Channel, frame.Identifier, frame.IsExtended));
+                    assumeDiagnostic: IsDiagnosticId(frame.Channel, frame.Identifier, frame.IsExtended),
+                    catalog: catalogInterpreter);
                 return text is not null &&
                        (needle.Length == 0 || text.Contains(needle, StringComparison.OrdinalIgnoreCase));
             };
@@ -1985,7 +2128,7 @@ public sealed class TraceViewModel : ObservableObject
             return;
         }
 
-        var dialog = new Microsoft.Win32.SaveFileDialog
+        var dialog = new RbgCanInsight.App.Common.SeamSaveFileDialog
         {
             Filter = "Vector ASCII (*.asc)|*.asc|CSV (*.csv)|*.csv|PCAN trace (*.trc)|*.trc|Vector binary log (*.blf)|*.blf|ASAM MDF4 bus log (*.mf4)|*.mf4",
             DefaultExt = ".asc",

@@ -82,6 +82,10 @@ Copy-Item (Join-Path $publishDir "RbgCanInsight.exe") $releaseDir
 Get-ChildItem $publishDir -File | Where-Object { $_.Name -ne "RbgCanInsight.exe" } |
     Copy-Item -Destination (Join-Path $releaseDir "runtime")
 
+# Synthetic demo capture + DBC used by "Open demo" (the app also looks in runtime/Demo).
+$demoSource = Join-Path $publishDir "Demo"
+if (Test-Path $demoSource) { Copy-Item $demoSource (Join-Path $releaseDir "runtime") -Recurse }
+
 # Docs.
 foreach ($doc in "USER_GUIDE.md", "ARCHITECTURE.md") {
     $source = Join-Path $repoRoot "docs\$doc"
@@ -99,7 +103,7 @@ Folders
             folder can be copied to another PC with your preferences)
   logs/     application log files, one per day
   docs/     user guide
-  runtime/  support files — nothing to launch in here
+  runtime/  support files and the synthetic demo log — nothing to launch in here
 
 Requirements: Windows 10/11 x64. The .NET runtime is bundled; nothing to install.
 "@ | Set-Content (Join-Path $releaseDir "README.txt") -Encoding UTF8

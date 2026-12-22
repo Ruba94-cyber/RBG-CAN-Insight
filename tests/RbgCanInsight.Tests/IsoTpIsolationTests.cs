@@ -88,10 +88,10 @@ public sealed class IsoTpIsolationTests
 
         var messages = IsoTpReassembler.Reassemble(frames);
         Assert.Equal(2, messages.Count);
-        var aborted = Assert.Single(messages.Where(message => !message.IsComplete));
+        var aborted = Assert.Single(messages, message => !message.IsComplete);
         Assert.Contains("new single frame", aborted.TransportIssue);
         Assert.Equal(new[] { 0 }, aborted.FrameIndices);
-        var single = Assert.Single(messages.Where(message => message.IsComplete));
+        var single = Assert.Single(messages, message => message.IsComplete);
         Assert.Equal(new byte[] { 0x7F, 0x22, 0x13 }, single.Payload);
         Assert.Equal(new[] { 1 }, single.FrameIndices);
     }
@@ -110,9 +110,9 @@ public sealed class IsoTpIsolationTests
         Assert.Equal(2, messages.Count);
         Assert.All(messages, message => Assert.True(message.IsComplete));
         Assert.Equal(new[] { 0, 2 },
-            Assert.Single(messages.Where(message => message.Channel == 0)).FrameIndices);
+            Assert.Single(messages, message => message.Channel == 0).FrameIndices);
         Assert.Equal(new[] { 1 },
-            Assert.Single(messages.Where(message => message.Channel == 1)).FrameIndices);
+            Assert.Single(messages, message => message.Channel == 1).FrameIndices);
     }
 
     [Fact]

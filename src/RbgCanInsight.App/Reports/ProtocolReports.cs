@@ -44,7 +44,7 @@ public static class ProtocolReports
             }
 
             table.Rows.Add(T(m.StartTimestampNanoseconds), m.OriginalSourceIndex < 0 ? "Unknown" : $"Logger {m.OriginalSourceIndex + 1}", m.Channel + 1, $"0x{m.SourceAddress:X2}", $"0x{m.DestinationAddress:X2}",
-                $"0x{m.Pgn:X5}", m.Kind, $"{m.Payload?.Length.ToString() ?? "-"}/{m.DeclaredSize}", m.Status, decoded, Frames(m.FrameIndices));
+                J1939TransportLabels.PgnLabel(m.Pgn), J1939TransportLabels.KindLabel(m.Kind), $"{m.Payload?.Length.ToString() ?? "-"}/{m.DeclaredSize}", m.Status, decoded, Frames(m.FrameIndices));
         }
 
         for (var i = 0; i < frames.Count; i++)
@@ -67,7 +67,7 @@ public static class ProtocolReports
         {
             if (t.Responses.Count == 0)
             {
-                table.Rows.Add(T(t.StartTimestampNanoseconds), $"{t.Mode:X2}", t.Pid is { } p ? $"{p:X2}" : "", "", "", t.Outcome, "", "", Frames(t.FrameIndices));
+                table.Rows.Add(T(t.StartTimestampNanoseconds), ObdValueText.ModeLabel(t.Mode), t.Pid is { } p ? $"{p:X2}" : "", "", "", t.Outcome, "", "", Frames(t.FrameIndices));
                 continue;
             }
 
@@ -76,10 +76,8 @@ public static class ProtocolReports
                 var values = r.IsNegative ? $"NRC 0x{r.NegativeResponseCode:X2} {r.NegativeResponseName}"
                     : r.Vin is not null ? "VIN " + r.Vin
                     : r.Dtcs.Count > 0 ? string.Join(", ", r.Dtcs.Select(d => d.Code))
-                    : string.Join("; ", r.Values.Select(v => v.IsKnown && v.NumericValue is { } n
-                        ? $"{v.Name}={n.ToString("0.##", CultureInfo.InvariantCulture)} {v.Unit}".Trim()
-                        : $"{v.Name} {v.Text}".Trim() + (v.IsKnown ? "" : " (raw " + Hex(v.Raw) + ")")));
-                table.Rows.Add(T(r.TimestampNanoseconds), $"{t.Mode:X2}", t.Pid is { } pid ? $"{pid:X2}" : "",
+                    : string.Join("; ", r.Values.Select(ObdValueText.Describe));
+                table.Rows.Add(T(r.TimestampNanoseconds), ObdValueText.ModeLabel(t.Mode), t.Pid is { } pid ? $"{pid:X2}" : "",
                     r.Values.FirstOrDefault()?.Name ?? "", values + (r.Issue.Length > 0 ? " [" + r.Issue + "]" : ""), t.Outcome,
                     $"0x{r.ResponderId:X}", r.LatencyMilliseconds?.ToString("0.0", CultureInfo.InvariantCulture) ?? "", Frames(r.FrameIndices));
             }

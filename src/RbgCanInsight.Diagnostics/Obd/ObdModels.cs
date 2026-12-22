@@ -40,7 +40,8 @@ public sealed record ObdValue(
     IReadOnlyList<int>? SupportedPids = null,
     ObdMonitorStatus? Monitor = null,
     ObdReadiness? Readiness = null,
-    IReadOnlyList<ObdNamedCounter>? Counters = null);
+    IReadOnlyList<ObdNamedCounter>? Counters = null,
+    ObdTestResult? Test = null);
 
 public sealed record ObdDtc(string Code, byte[] Raw);
 
@@ -94,3 +95,22 @@ public sealed record ObdReadiness(
 
 /// <summary>A named counter or 4-byte value from a mode 09 response.</summary>
 public sealed record ObdNamedCounter(string Name, uint Value, string Text);
+
+/// <summary>One mode 06 test record (SAE J1979 on CAN: OBDMID, TID, UASID, test value, min, max).
+/// <see cref="Verdict"/> is computed from the reported limits; the ECU does not send a verdict.</summary>
+public sealed record ObdTestResult(
+    byte MonitorId,
+    string MonitorName,
+    byte TestId,
+    string TestName,
+    byte UnitScalingId,
+    bool UnitScalingKnown,
+    string Unit,
+    double? ScaleFactor,
+    int RawValue,
+    int RawMin,
+    int RawMax,
+    double? Value,
+    double? Min,
+    double? Max,
+    string Verdict);

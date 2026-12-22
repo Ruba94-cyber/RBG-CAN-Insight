@@ -71,9 +71,9 @@ public sealed class OdxDefinitionFileComparisonTests
         Assert.Empty(beforeDid.Fields);
         Assert.Equal(3, beforeDid.EngineeringParameters.Count);
         var report = DiagnosticDefinitionComparer.Compare(baseline, updated);
-        var mode = Assert.Single(report.Rows.Where(row =>
+        var mode = Assert.Single(report.Rows, row =>
             row.Scope == "Engineering PAR" &&
-            row.BaselineDefinition.Contains("Mode parameter", StringComparison.Ordinal)));
+            row.BaselineDefinition.Contains("Mode parameter", StringComparison.Ordinal));
         Assert.Equal(DiagnosticDefinitionChange.Changed, mode.Change);
         Assert.Equal(DiagnosticDefinitionImpact.Structure, mode.Impact);
         Assert.Contains("Declared PAR code", mode.ChangedFields);

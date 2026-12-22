@@ -1,6 +1,7 @@
 <Window x:Class="RbgCanInsight.App.SignalOverlayWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:common="clr-namespace:RbgCanInsight.App.Common"
         xmlns:controls="clr-namespace:RbgCanInsight.App.Controls"
         Title="Signal overlay"
         Width="1100" Height="700"
@@ -47,7 +48,7 @@
                                          AutomationProperties.Name="Reference and loaded trace signal plot" />
     </Border>
 
-    <DataGrid ItemsSource="{Binding Differences}" SelectedItem="{Binding SelectedRow}"
+    <DataGrid common:GridEmptyState.Text="No differences to show" ItemsSource="{Binding Differences}" SelectedItem="{Binding SelectedRow}"
               IsReadOnly="True" AutoGenerateColumns="False" CanUserSortColumns="True" SelectionMode="Single"
               MouseDoubleClick="OnRowDoubleClick" FontSize="12.5"
               AutomationProperties.AutomationId="overlay.grid" AutomationProperties.Name="Largest differences">

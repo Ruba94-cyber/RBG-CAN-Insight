@@ -135,6 +135,26 @@ public sealed class CliReportTests : IDisposable
     }
 
     [Fact]
+    public async Task E2eProfile6WithHeaderByteAndProfile11ArePassingValidStreams()
+    {
+        var cfg6 = E2eConfig.P06(0, 0x1A0, false, 0x1A2B, 8, headerByteOffset: 1);
+        var p6 = Enumerable.Range(0, 30).Select(i =>
+        {
+            var d = new byte[8];
+            d[6] = (byte)i;
+            return Std(0x1A0, E2eProtector.Protect(cfg6, d, i), i * 10);
+        }).ToList();
+        var r6 = await Run("report", "e2e", await Asc("p6.asc", p6), P("p6.csv"), "--id", "1A0", "--profile", "p6", "--data-id", "1A2B", "--header-byte", "1");
+        Assert.Equal(0, r6.Code);
+        Assert.Contains("PASS", r6.Out);
+
+        var cfg11 = E2eConfig.P11(0, 0x1A0, false, 0x1A2B);
+        var p11 = Enumerable.Range(0, 30).Select(i => Std(0x1A0, E2eProtector.Protect(cfg11, new byte[8], i % 15), i * 10)).ToList();
+        var r11 = await Run("report", "e2e", await Asc("p11.asc", p11), P("p11.csv"), "--id", "1A0", "--profile", "p11", "--data-id", "1A2B");
+        Assert.Equal(0, r11.Code);
+    }
+
+    [Fact]
     public async Task E2eProfile1CorruptedStreamFailsWithExit1()
     {
         var trace = await Asc("e.asc", E2eStream(40, corruptAt: 12));

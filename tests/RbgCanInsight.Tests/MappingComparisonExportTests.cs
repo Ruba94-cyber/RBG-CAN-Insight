@@ -61,7 +61,7 @@ public sealed class MappingComparisonExportTests
             MappingComparisonExport.Write(archivePath, sheets, csvZip: true);
             using (var zip = ZipFile.OpenRead(archivePath))
             {
-                var entry = Assert.Single(zip.Entries.Where(part => part.Name == "Map comparison.csv"));
+                var entry = Assert.Single(zip.Entries, part => part.Name == "Map comparison.csv");
                 using var reader = new StreamReader(entry.Open());
                 var csv = reader.ReadToEnd();
                 Assert.Contains("'=1+2", csv);
@@ -86,8 +86,8 @@ public sealed class MappingComparisonExportTests
             MappingComparisonExport.Write(archivePath, revised, csvZip: true);
             using (var overwritten = ZipFile.OpenRead(archivePath))
             {
-                var summary = Assert.Single(overwritten.Entries.Where(entry =>
-                    entry.Name == "Comparison summary.csv"));
+                var summary = Assert.Single(overwritten.Entries, entry =>
+                    entry.Name == "Comparison summary.csv");
                 using var text = new StreamReader(summary.Open());
                 Assert.Contains("new.json", text.ReadToEnd());
             }

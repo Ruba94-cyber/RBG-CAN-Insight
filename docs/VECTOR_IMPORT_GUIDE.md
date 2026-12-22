@@ -1,4 +1,4 @@
-# Vector Configuration Import Guide (RBG CAN Insight 5.3.0)
+# Vector Configuration Import Guide (RBG CAN Insight 6.0.0)
 
 `RBG CAN Insight` is an **offline-only** CAN/UDS analysis studio. It does not connect to live vehicle interfaces or transmit frames, and its Vector importer is **non-destructive**: source files are never modified.
 

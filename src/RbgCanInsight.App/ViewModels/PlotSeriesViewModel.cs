@@ -65,9 +65,10 @@ public sealed class PlotSeriesViewModel : ObservableObject
         ? "Current recording"
         : $"Logger {Timeline.OriginalSourceIndex + 1}" +
             (string.IsNullOrWhiteSpace(Timeline.OriginalSourcePath)
-                ? "" : $" · {Path.GetFileName(Timeline.OriginalSourcePath)}");
-    public string RecordingPath => Timeline.OriginalSourcePath ??
-        "Original source path unavailable (single recording).";
+                ? "" : $" · {RbgCanInsight.Analysis.SourceDisplayName.Label(Timeline.OriginalSourcePath)}");
+    public string RecordingPath => Timeline.OriginalSourcePath is { Length: > 0 } sourcePath
+        ? RbgCanInsight.Analysis.SourceDisplayName.Location(sourcePath)
+        : "Original source path unavailable (single recording).";
     public string MessageName => Timeline.Message.Name;
     public string Transmitter => string.IsNullOrWhiteSpace(Timeline.Message.Transmitter)
         ? "unknown ECU"

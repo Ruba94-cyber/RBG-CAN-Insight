@@ -198,15 +198,22 @@ public static class CddCatalogReader
             // Only a lone scalar DATAOBJ describes the whole DID; its datatype
             // states length, encoding, unit and (single-segment) linear scaling.
             var scalar = CddDataTypeReader.ReadSingleScalar(instance, typeIndex);
+            // Structured records (several objects, STRUCTs, enumerations) get verified field layouts.
+            var record = CddModelReader.ReadDidRecord(instance, typeIndex);
             DiagnosticDidDefinitionMerger.AddOrMerge(parameters, new DidParameter(
                 key, name, longName, description, scalar?.Unit ?? string.Empty, null, null,
                 scalar?.Factor, scalar?.Offset, scalar?.DataType ?? string.Empty,
                 scalar?.BitLength, ecuName, Path.GetFullPath(path),
-                EngineeringParameterDefinitions: hierarchy),
+                record?.Fields,
+                hierarchy,
+                record is { Issues.Count: > 0 } ? record.Issues : null),
                 "CDD DIAGINST: " + name);
         }
 
-        var troubleCodes = ParseTroubleCodes(document, ecuName, path);
+        var troubleCodes = ParseTroubleCodes(document, ecuName, path, typeIndex);
+        CddModelReader.AttachRoutineParameters(document, typeIndex, routines);
+        var ioIssues = new List<string>();
+        var ioControls = CddModelReader.ReadIoControls(document, typeIndex, ecuName, Path.GetFullPath(path), ioIssues);
         return new DidCatalog(
             Path.GetFileNameWithoutExtension(path),
             ecuName,
@@ -216,7 +223,14 @@ public static class CddCatalogReader
             routines.Values.OrderBy(routine => routine.Identifier).ToArray(),
             services,
             ParseConnections(document, ecuName, path),
-            ParseVariants(document));
+            ParseVariants(document),
+            Sessions: CddModelReader.DeriveSessions(services),
+            SecurityLevels: CddModelReader.DeriveSecurityLevels(services))
+        {
+            IoControls = ioControls,
+            DeclaredNegativeResponses = CddNrcReader.Read(document, typeIndex),
+            CapabilityNotes = ioIssues.Distinct(StringComparer.Ordinal).Select(i => "0x2F IO control: " + i).ToArray()
+        };
     }
 
     /// <summary>
@@ -417,7 +431,8 @@ public static class CddCatalogReader
     private static IReadOnlyList<DiagnosticTroubleCode> ParseTroubleCodes(
         XDocument document,
         string ecuName,
-        string path)
+        string path,
+        IReadOnlyDictionary<string, XElement> typeIndex)
     {
         var result = new Dictionary<int, DiagnosticTroubleCode>();
         foreach (var element in document.Descendants().Where(item => item.Name.LocalName == "DTC"))
@@ -434,13 +449,19 @@ public static class CddCatalogReader
                 name = ChildText(element, "NAME");
             }
 
+            var records = CddModelReader.ReadDtcRecords(element, typeIndex);
+            var attributes = CddModelReader.ReadDtcAttributes(element);
+            var all = CddModelReader.ReadAllDtcRecords(element, typeIndex);
             result.TryAdd((int)value.Value, new DiagnosticTroubleCode(
                 (int)value.Value,
                 name,
                 ChildText(element, "NAME"),
                 ChildText(element, "DESC"),
                 ecuName,
-                Path.GetFullPath(path)));
+                Path.GetFullPath(path),
+                records.Snapshot.Count > 0 ? records.Snapshot : null,
+                records.Extended.Count > 0 ? records.Extended : null)
+            { Severity = attributes.Severity, StatusMask = attributes.StatusMask, Records = all.Records, RecordIssues = all.Issues });
         }
 
         return result.Values.OrderBy(dtc => dtc.Code).ToArray();

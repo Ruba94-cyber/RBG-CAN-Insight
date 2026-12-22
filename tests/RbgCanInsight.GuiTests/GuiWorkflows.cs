@@ -103,24 +103,84 @@ public sealed class GuiWorkflows
     }
 
     [Fact]
-    public void FirstRunTour_IsNavigableAndSkippableWithinIsolatedProfile()
+    public void FirstRunWelcome_OffersThreeChoicesAndIsSkippableWithinIsolatedProfile()
     {
         using var ui = new GuiSession(runOnboarding: true);
-        var tour = ui.WindowWithTitle("Quick tour");
-        tour.SetForeground();
-        var next = tour.FindFirstDescendant(cf => cf.ByAutomationId("onboarding.next"));
-        Assert.NotNull(next);
-        for (var step = 0; step < 30 && tour.FindFirstDescendant(cf => cf.ByName("Build and save an analysis")) is null; step++)
-            next.AsButton().Invoke();
-        Assert.NotNull(tour.FindFirstDescendant(cf => cf.ByName("Build and save an analysis")));
-        var skip = tour.FindFirstDescendant(cf => cf.ByAutomationId("onboarding.skip"));
-        Assert.NotNull(skip);
-        skip.AsButton().Invoke();
-        ui.Until(() => !ui.IsWindowOpen("Quick tour") ? "closed" : null,
-            "onboarding skipped");
+        var welcome = ui.WindowWithTitle("Welcome");
+        welcome.SetForeground();
+        foreach (var id in new[] { "welcome.openDemo", "welcome.openFile", "welcome.skip" })
+            Assert.NotNull(welcome.FindFirstDescendant(cf => cf.ByAutomationId(id)));
+        welcome.FindFirstDescendant(cf => cf.ByAutomationId("welcome.skip"))!.AsButton().Invoke();
+        ui.Until(() => !ui.IsWindowOpen("Welcome") ? "closed" : null, "welcome skipped");
         var config = Path.Combine(ui.Root, "config", "app-settings.json");
         using var json = JsonDocument.Parse(File.ReadAllText(config));
         Assert.True(json.RootElement.GetProperty("OnboardingShown").GetBoolean());
+    }
+
+    [Fact]
+    public void FirstRunWelcome_OpenDemoLoadsTheSyntheticTraceAndDbc()
+    {
+        using var ui = new GuiSession(runOnboarding: true);
+        var welcome = ui.WindowWithTitle("Welcome");
+        welcome.FindFirstDescendant(cf => cf.ByAutomationId("welcome.openDemo"))!.AsButton().Invoke();
+        ui.Until(() => !ui.IsWindowOpen("Welcome") ? "closed" : null, "welcome closed after Open demo");
+        ui.AwaitStatus("Trace loaded:");
+        // Open demo ends by switching to the Trace view after the DBC is loaded; wait for it before navigating away.
+        ui.Visible("trace.grid");
+        ui.Navigate("nav.dashboard");
+        ui.Until(() => ui.Find("dashboard.sourceRow"), "demo trace listed on the Dashboard");
+    }
+
+    [Fact]
+    public void FirstRunWelcome_InteractiveTourLoadsDemoAndNavigatesSteps()
+    {
+        using var ui = new GuiSession(runOnboarding: true);
+        var welcome = ui.WindowWithTitle("Welcome");
+        welcome.SetForeground();
+
+        foreach (var id in new[] { "tour.chapters", "tour.loadDemo", "tour.tryStep", "tour.back", "tour.next", "tour.demoStatus" })
+            Assert.NotNull(welcome.FindFirstDescendant(cf => cf.ByAutomationId(id)));
+
+        var title = () => welcome.FindFirstDescendant(cf => cf.ByAutomationId("welcome.title"))!.Name;
+        var chapter1Title = title();
+        Assert.Contains("Welcome", chapter1Title);
+
+        welcome.FindFirstDescendant(cf => cf.ByAutomationId("tour.next"))!.AsButton().Invoke();
+        ui.Until(() => title() != chapter1Title ? "chapter 2" : null, "advance to chapter 2");
+
+        welcome.FindFirstDescendant(cf => cf.ByAutomationId("tour.back"))!.AsButton().Invoke();
+        ui.Until(() => title() == chapter1Title ? "chapter 1" : null, "return to chapter 1");
+
+        welcome.FindFirstDescendant(cf => cf.ByAutomationId("tour.loadDemo"))!.AsButton().Invoke();
+        ui.Until(() =>
+        {
+            var status = welcome.FindFirstDescendant(cf => cf.ByAutomationId("tour.demoStatus"))?.Name ?? "";
+            return status.Contains("frames", StringComparison.OrdinalIgnoreCase) &&
+                   status.Contains("DBC", StringComparison.OrdinalIgnoreCase)
+                ? status
+                : null;
+        }, "demo bundle loaded while guide stays open", timeoutSeconds: 45);
+
+        Assert.True(ui.IsWindowOpen("Welcome"));
+
+        welcome.FindFirstDescendant(cf => cf.ByAutomationId("tour.next"))!.AsButton().Invoke();
+        welcome.FindFirstDescendant(cf => cf.ByAutomationId("tour.tryStep"))!.AsButton().Invoke();
+        Assert.True(ui.IsWindowOpen("Welcome"));
+
+        welcome.FindFirstDescendant(cf => cf.ByAutomationId("welcome.skip"))!.AsButton().Invoke();
+        ui.Until(() => !ui.IsWindowOpen("Welcome") ? "closed" : null, "interactive guide closed");
+        var config = Path.Combine(ui.Root, "config", "app-settings.json");
+        using var json = JsonDocument.Parse(File.ReadAllText(config));
+        Assert.True(json.RootElement.GetProperty("OnboardingShown").GetBoolean());
+    }
+
+    [Fact]
+    public void DashboardOpenDemo_LoadsTheDemoWithoutTheWelcome()
+    {
+        using var ui = new GuiSession();
+        ui.Click("dashboard.openDemo");
+        ui.AwaitStatus("Trace loaded:");
+        Assert.False(ui.IsWindowOpen("Welcome"));
     }
 
     [Fact]

@@ -227,15 +227,15 @@ public sealed class UdsTransactionAnalyzerTests
         var transactions = UdsTransactionAnalyzer.Analyze(frames);
         Assert.Equal(3, transactions.Count);
         Assert.All(transactions, tx => Assert.Equal(DiagnosticOutcome.Positive, tx.Outcome));
-        var channel1 = Assert.Single(transactions.Where(tx => tx.Request?.Channel == 1));
+        var channel1 = Assert.Single(transactions, tx => tx.Request?.Channel == 1);
         Assert.Equal(0x22, channel1.Decoded.ServiceId);
         Assert.Equal(0xF406, Assert.Single(channel1.Decoded.Values).Did);
         Assert.Equal(new[] { 1, 3 }, channel1.FrameIndices);
 
-        var session = Assert.Single(transactions.Where(tx => tx.Decoded.ServiceId == 0x10));
+        var session = Assert.Single(transactions, tx => tx.Decoded.ServiceId == 0x10);
         Assert.Equal(new[] { 2, 5 }, session.FrameIndices);
-        var channel0Did = Assert.Single(transactions.Where(tx =>
-            tx.Decoded.ServiceId == 0x22 && tx.Request?.Channel == 0));
+        var channel0Did = Assert.Single(transactions, tx =>
+            tx.Decoded.ServiceId == 0x22 && tx.Request?.Channel == 0);
         Assert.Equal(0xF405, Assert.Single(channel0Did.Decoded.Values).Did);
         Assert.Equal(new[] { 0, 4 }, channel0Did.FrameIndices);
     }
@@ -251,12 +251,12 @@ public sealed class UdsTransactionAnalyzerTests
         };
         var transactions = UdsTransactionAnalyzer.Analyze(frames);
         Assert.Equal(2, transactions.Count);
-        var negative = Assert.Single(transactions.Where(tx =>
-            tx.Outcome == DiagnosticOutcome.Negative));
+        var negative = Assert.Single(transactions, tx =>
+            tx.Outcome == DiagnosticOutcome.Negative);
         Assert.Equal(0, negative.Request!.Channel);
         Assert.Equal(new[] { 0, 2 }, negative.FrameIndices);
         Assert.Equal(DiagnosticOutcome.NoResponse,
-            Assert.Single(transactions.Where(tx => tx.Request?.Channel == 1)).Outcome);
+            Assert.Single(transactions, tx => tx.Request?.Channel == 1).Outcome);
         Assert.DoesNotContain(transactions, tx =>
             tx.Outcome == DiagnosticOutcome.OrphanResponse);
     }
@@ -438,8 +438,7 @@ public sealed class UdsTransactionAnalyzerTests
 
         Assert.Equal(3, transactions.Count);
         Assert.Equal(2, transactions.Count(item => item.Outcome == DiagnosticOutcome.NoResponse));
-        var orphan = Assert.Single(transactions.Where(
-            item => item.Outcome == DiagnosticOutcome.OrphanResponse));
+        var orphan = Assert.Single(transactions, item => item.Outcome == DiagnosticOutcome.OrphanResponse);
         Assert.Null(orphan.Request);
         Assert.Contains("Ambiguous", orphan.Quality);
         Assert.Contains("multiple open requests", orphan.Quality);
@@ -477,8 +476,8 @@ public sealed class UdsTransactionAnalyzerTests
             tx.Outcome == DiagnosticOutcome.NoResponse));
         Assert.DoesNotContain(transactions, tx =>
             tx.Outcome == DiagnosticOutcome.Positive && tx.Request is not null);
-        var orphan = Assert.Single(transactions.Where(tx =>
-            tx.Outcome == DiagnosticOutcome.OrphanResponse));
+        var orphan = Assert.Single(transactions, tx =>
+            tx.Outcome == DiagnosticOutcome.OrphanResponse);
         Assert.Null(orphan.Request);
         Assert.Equal(new[] { 2 }, orphan.FrameIndices);
         Assert.Contains("Ambiguous ·", orphan.Quality);
@@ -495,8 +494,8 @@ public sealed class UdsTransactionAnalyzerTests
             Frame(0x7E8, [0x04, 0x62, 0xF4, 0x05, 0x20], 2_000_000)
         };
         var transactions = UdsTransactionAnalyzer.Analyze(frames);
-        var orphan = Assert.Single(transactions.Where(tx =>
-            tx.Outcome == DiagnosticOutcome.OrphanResponse));
+        var orphan = Assert.Single(transactions, tx =>
+            tx.Outcome == DiagnosticOutcome.OrphanResponse);
         Assert.Contains("Ambiguous", orphan.Quality);
         Assert.DoesNotContain(transactions, tx =>
             tx.Outcome == DiagnosticOutcome.Positive && tx.Request is not null);

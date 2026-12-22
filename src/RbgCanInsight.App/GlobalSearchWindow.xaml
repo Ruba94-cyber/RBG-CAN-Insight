@@ -45,7 +45,7 @@
       <TextBlock DockPanel.Dock="Bottom" Margin="2,8,0,0" Style="{StaticResource MutedText}" FontSize="11"
                  Text="{Binding Results.Count, StringFormat='{}{0} result(s)'}" />
       <Grid>
-        <ListBox x:Name="ResultsList" AutomationProperties.AutomationId="globalSearch.results"
+        <ListBox AutomationProperties.Name="Results list" x:Name="ResultsList" AutomationProperties.AutomationId="globalSearch.results"
                  ItemsSource="{Binding Results}" SelectedIndex="{Binding SelectedIndex}"
                  BorderThickness="0" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                  MouseDoubleClick="OnResultDoubleClick">

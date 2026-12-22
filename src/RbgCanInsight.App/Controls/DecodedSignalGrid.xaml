@@ -1,6 +1,7 @@
 <UserControl x:Class="RbgCanInsight.App.Controls.DecodedSignalGrid"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:common="clr-namespace:RbgCanInsight.App.Common"
              x:Name="Root">
   <!--
     Shared by Trace and Byte Matrix so the decoded-signal detail an analyst sees — and the
@@ -9,13 +10,18 @@
     Sorting is deliberately disabled: both hosts refresh this grid every playback tick, and a
     sortable column would reorder rows out from under the operator while replaying.
   -->
-  <DataGrid ItemsSource="{Binding SignalRows, ElementName=Root}"
+  <DataGrid common:GridEmptyState.Text="No decoded signals to show" AutomationProperties.Name="Signal rows table" ItemsSource="{Binding SignalRows, ElementName=Root}"
             IsReadOnly="True"
             CanUserSortColumns="False"
             HeadersVisibility="Column"
             AutoGenerateColumns="False"
             RowHeight="28"
             MaxHeight="{Binding MaxRowsHeight, ElementName=Root}"
+            ScrollViewer.CanContentScroll="True"
+            EnableRowVirtualization="True"
+            VirtualizingPanel.IsVirtualizing="True"
+            VirtualizingPanel.ScrollUnit="Pixel"
+            VirtualizingPanel.VirtualizationMode="Recycling"
             MouseDoubleClick="OnRowDoubleClick">
     <DataGrid.RowStyle>
       <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">

@@ -1,0 +1,3 @@
+ECU,DID,Name,Value,Reads,Changed
+ECU 0x7E8,0xF190,VehicleIdentificationNumber,SYNTH0000TEST1234,1,no
+ECU 0x7E9,0xF189,VehicleManufacturerEcuSoftwareVersionNumber,SW-1.2.3,1,no

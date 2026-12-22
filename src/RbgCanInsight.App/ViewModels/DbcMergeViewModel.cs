@@ -81,7 +81,7 @@ public sealed class DbcMergeViewModel : ObservableObject
     /// <summary>Raised when a native file picker is needed; overridable for tests.</summary>
     public Func<string, string?> PickOpenFile { get; set; } = title =>
     {
-        var dialog = new Microsoft.Win32.OpenFileDialog
+        var dialog = new RbgCanInsight.App.Common.SeamOpenFileDialog
         {
             Title = title,
             Filter = "Vector CAN database (*.dbc)|*.dbc",
@@ -92,7 +92,7 @@ public sealed class DbcMergeViewModel : ObservableObject
 
     public Func<string, string?> PickSaveFile { get; set; } = suggested =>
     {
-        var dialog = new Microsoft.Win32.SaveFileDialog
+        var dialog = new RbgCanInsight.App.Common.SeamSaveFileDialog
         {
             Title = "Save merged DBC",
             Filter = "Vector CAN database (*.dbc)|*.dbc",

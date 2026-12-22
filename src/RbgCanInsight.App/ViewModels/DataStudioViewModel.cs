@@ -149,7 +149,7 @@ public sealed class DataStudioViewModel : ObservableObject
                 SelectedDtcCanCandidate is not { } candidate ||
                 !DtcCanCandidates.Contains(candidate)) return;
             if (!_host.Uds.RevealCorrelation(candidate.Link.Correlation)) return;
-            _host.Uds.SelectedViewIndex = 5; // UDS ↔ CAN evidence
+            _host.Uds.SelectedViewIndex = 6; // UDS ↔ CAN evidence
             _host.SelectedNavIndex = 8;
         }, () => SelectedDtcCanCandidate is not null);
 
@@ -305,7 +305,7 @@ public sealed class DataStudioViewModel : ObservableObject
             (_host.IsTraceLoaded ? new[] { _host.CurrentTracePhysicalPath } : []);
         _diagnosticSourceChoices = ["All recordings",
             .. paths.Select((path, index) =>
-                $"Logger {index + 1} · {System.IO.Path.GetFileName(path)}")];
+                $"Logger {index + 1} · {RbgCanInsight.Analysis.SourceDisplayName.Label(path)}")];
         _diagnosticSourceIndex = 0;
         _allDtcRows = _host.Uds.FaultRows
             .Select(row => new DataStudioFaultRow(row, paths)).ToArray();
@@ -437,7 +437,7 @@ public sealed class DataStudioViewModel : ObservableObject
         {
             if (!DiagnosticEvidenceIsCurrent || SelectedDtc is null) return;
             _host.Uds.SelectedFault = SelectedDtc.Fault;
-            _host.Uds.SelectedViewIndex = 3; // Fault memory
+            _host.Uds.SelectedViewIndex = 4; // Fault memory
             _host.SelectedNavIndex = 8; // UDS Analysis
         });
     public RelayCommand OpenMappingDidFrameCommand => _openMappingDidFrameCommand ??=
@@ -461,7 +461,7 @@ public sealed class DataStudioViewModel : ObservableObject
         {
             if (!DiagnosticEvidenceIsCurrent || SelectedMapping is null) return;
             _host.Uds.SelectedCorrelation = SelectedMapping.Result;
-            _host.Uds.SelectedViewIndex = 5; // UDS ↔ CAN
+            _host.Uds.SelectedViewIndex = 6; // UDS ↔ CAN
             _host.SelectedNavIndex = 8;
         });
 
@@ -544,6 +544,11 @@ public sealed class DataStudioViewModel : ObservableObject
         {
             var name = string.IsNullOrWhiteSpace(SavedName) ? $"Analysis {DateTime.Now:yyyy-MM-dd HH:mm}" : SavedName;
             var paths = _host.StudioSourcePaths();
+            if (RbgCanInsight.Analysis.SessionPersistenceMessages.ContainsSession(paths.Select(p => (string?)p.Path)))
+            {
+                SavedStatus = RbgCanInsight.Analysis.SessionPersistenceMessages.SavedStudioAnalysis;
+                return;
+            }
             SavedStatus = "Fingerprinting the source files…";
             var sources = await Task.Run(() => paths
                 .Select(p => StudioSavedAnalysisStore.DescribeSource(p.Kind, p.Path)).ToList());
@@ -1000,7 +1005,7 @@ public sealed class DataStudioViewModel : ObservableObject
                 AggregateStatus = "The visible dataset changed. Run the analysis again before exporting.";
                 return;
             }
-            var save = new Microsoft.Win32.SaveFileDialog
+            var save = new RbgCanInsight.App.Common.SeamSaveFileDialog
             {
                 Title = "Export source-backed CAN summary",
                 Filter = "CSV table (*.csv)|*.csv",
@@ -1192,7 +1197,13 @@ public sealed class DataStudioViewModel : ObservableObject
             _aggregatedRows = rows;
             AggregateResult = result;
             AggregateStatus = result.Description +
-                " · source and timestamps come from the recorded frames.";
+                " · source and timestamps come from the recorded frames." +
+                (_host.Trace.ViewModeIndex switch
+                {
+                    1 => " (Trace view: Latest per ID)",
+                    2 => " (Trace view: Changes only)",
+                    _ => string.Empty
+                });
         }
         catch (OperationCanceledException)
         {

@@ -392,7 +392,7 @@ public sealed class DbcSignalEditorViewModel : ObservableObject
     private void SaveAs()
     {
         if (!CanSave || _session is null) return;
-        var dialog = new Microsoft.Win32.SaveFileDialog
+        var dialog = new RbgCanInsight.App.Common.SeamSaveFileDialog
         {
             Filter = "Vector CAN database (*.dbc)|*.dbc",
             DefaultExt = ".dbc",

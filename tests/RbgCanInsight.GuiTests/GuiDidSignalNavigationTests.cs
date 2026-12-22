@@ -213,7 +213,7 @@ public sealed class GuiDidSignalNavigationTests
     public void RawCanTraceFrameOpensOnlyItsRecordedDidCanEvidence()
     {
         using var ui = Prepare();
-        ui.Navigate("nav.trace");
+        ui.ShowAllTraceFrames(); // the first row must be frame #1, not the latest frame of an ID
         var trace = ui.Visible("trace.grid");
         var row = ui.Until(() => trace.FindFirstDescendant(cf =>
             cf.ByControlType(ControlType.DataItem)), "first source CAN frame");
@@ -222,7 +222,7 @@ public sealed class GuiDidSignalNavigationTests
         ui.Click("trace.relatedPairs");
 
         ui.Until(() => ui.Status.Contains("recorded UDS↔CAN candidate(s)", StringComparison.Ordinal) &&
-                       ui.Status.Contains("Frame #1", StringComparison.Ordinal)
+                       System.Text.RegularExpressions.Regex.IsMatch(ui.Status, @"Frame #1(?!\d)")
                 ? "raw source frame matches a paired candidate" : null,
             "source-evidenced raw Trace to UDS/CAN navigation");
         Assert.False(ui.Visible("uds.correlationGrid").IsOffscreen);

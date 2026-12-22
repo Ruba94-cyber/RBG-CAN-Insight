@@ -13,7 +13,20 @@ public sealed record NativeFileReference(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? RelativePath = null,
     [property: JsonRequired] long Length = 0,
     // Lowercase hex SHA-256, or null when the file was too large to hash at save time (length-only check).
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Sha256 = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Sha256 = null,
+    // Log-session sources (kind "trace" only): FileName/RelativePath then name the session's ROOT FOLDER, SessionId
+    // identifies the session below it and SessionFiles lists its split files (relative to the root) with their sizes.
+    // Length is the total size. Absent for ordinary files, so configurations without sessions are unchanged.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SessionId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<NativeSessionFile>? SessionFiles = null)
+{
+    [JsonIgnore] public bool IsSession => SessionId is not null;
+}
+
+/// <summary>One split file of a session source: path relative to the session root ('/' separators) and its size in bytes.</summary>
+public sealed record NativeSessionFile(
+    [property: JsonRequired] string RelativePath,
+    [property: JsonRequired] long Length);
 
 /// <summary>Colour of one curve, addressed by the binding name (never by display order).</summary>
 public sealed record NativeCurveStyle([property: JsonRequired] string BindingName, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Color = null);
@@ -85,16 +98,29 @@ public sealed record NativeAnalysisExtras(
     [JsonIgnore] public IReadOnlyList<NativeComparison> ComparisonList => Comparisons ?? [];
 }
 
-public enum NativeFileState { Ok, Missing, LengthMismatch, HashMismatch }
+/// <summary><see cref="SessionIncomplete"/>: the session folder was found but at least one of its recorded files is gone.</summary>
+public enum NativeFileState { Ok, Missing, LengthMismatch, HashMismatch, SessionIncomplete }
 
 public sealed record NativeFileCheck(NativeFileReference Reference, NativeFileState State, string? ResolvedPath)
 {
-    public string Describe() => State switch
+    /// <summary>The session key to open when a session reference was located (root folder found), else null.</summary>
+    public string? SessionKey => Reference.IsSession && ResolvedPath is not null && State is NativeFileState.Ok
+        ? SessionReferenceKey.Format(ResolvedPath, Reference.SessionId!) : null;
+
+    public string Describe() => Reference.IsSession ? DescribeSession() : State switch
     {
         NativeFileState.Ok => $"{Reference.FileName}: same file",
         NativeFileState.Missing => $"{Reference.FileName}: not found (looked for the saved name)",
         NativeFileState.LengthMismatch => $"{Reference.FileName}: found but its size differs from the saved one — it was modified",
         _ => $"{Reference.FileName}: found but its content (SHA-256) differs from the saved one — it was modified",
+    };
+
+    private string DescribeSession() => State switch
+    {
+        NativeFileState.Ok => $"{Reference.FileName} (session {Reference.SessionId}): same files",
+        NativeFileState.Missing => $"{Reference.FileName} (session {Reference.SessionId}): folder not found (looked for the saved name)",
+        NativeFileState.SessionIncomplete => $"{Reference.FileName} (session {Reference.SessionId}): folder found but a recorded file is missing",
+        _ => $"{Reference.FileName} (session {Reference.SessionId}): folder found but a file's size differs from the saved one — it was modified",
     };
 }
 
@@ -127,6 +153,35 @@ public static class NativeSourceReferenceChecker
         return new NativeFileReference(kind, info.Name, relative, info.Length, hash);
     }
 
+    /// <summary>Describes a log-session source: its root folder, id and split files (paths relative to the root).
+    /// The reference keeps the folder name and, when the folder is inside <paramref name="baseDirectory"/>, its relative path.</summary>
+    public static NativeFileReference DescribeSession(string rootFolder, string sessionId, IEnumerable<string> relativeFiles, string? baseDirectory = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
+        var root = Path.GetFullPath(rootFolder);
+        if (root.Length > Path.GetPathRoot(root)!.Length) root = root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (!Directory.Exists(root)) throw new DirectoryNotFoundException("The session folder was not found.");
+        var files = new List<NativeSessionFile>();
+        foreach (var file in relativeFiles)
+        {
+            if (!SessionRelativePath.TryNormalize(file, out var rel))
+                throw new ArgumentException("A session file path is not a safe relative path.", nameof(relativeFiles));
+            var info = new FileInfo(Path.Combine(root, rel.Replace('/', Path.DirectorySeparatorChar)));
+            if (!info.Exists) throw new FileNotFoundException("A session file was not found.", info.FullName);
+            files.Add(new NativeSessionFile(rel, info.Length));
+        }
+        if (files.Count == 0) throw new ArgumentException("A session needs at least one file.", nameof(relativeFiles));
+        string? relative = null;
+        if (!string.IsNullOrWhiteSpace(baseDirectory))
+        {
+            var candidate = Path.GetRelativePath(baseDirectory, root);
+            if (!candidate.StartsWith("..", StringComparison.Ordinal) && !Path.IsPathRooted(candidate)) relative = candidate.Replace('\\', '/');
+        }
+        var name = Path.GetFileName(root);
+        if (name.Length == 0) name = "root";
+        return new NativeFileReference(KindTrace, name, relative, files.Sum(f => f.Length), null, sessionId, files);
+    }
+
     /// <summary>Looks each reference up in <paramref name="searchDirectories"/> (relative path first, then file name) and in
     /// <paramref name="knownPaths"/> (files already open, matched by file name). Never guesses by similarity.</summary>
     public static IReadOnlyList<NativeFileCheck> Check(IReadOnlyList<NativeFileReference> references,
@@ -137,6 +192,7 @@ public static class NativeSourceReferenceChecker
         var results = new List<NativeFileCheck>(references.Count);
         foreach (var reference in references)
         {
+            if (reference.IsSession) { results.Add(CheckSession(reference, directories, knownPaths ?? [])); continue; }
             var path = Locate(reference, directories, known);
             if (path is null) { results.Add(new NativeFileCheck(reference, NativeFileState.Missing, null)); continue; }
             var info = new FileInfo(path);
@@ -149,6 +205,62 @@ public static class NativeSourceReferenceChecker
         }
         return results;
     }
+
+    private static NativeFileCheck CheckSession(NativeFileReference reference, string[] directories, IEnumerable<string> knownPaths)
+    {
+        var root = LocateSessionRoot(reference, directories, knownPaths);
+        if (root is null) return new NativeFileCheck(reference, NativeFileState.Missing, null);
+        var changed = false;
+        foreach (var file in reference.SessionFiles ?? [])
+        {
+            if (!SessionRelativePath.TryNormalize(file.RelativePath, out var rel))
+                return new NativeFileCheck(reference, NativeFileState.SessionIncomplete, root);
+            var info = new FileInfo(Path.Combine(root, rel.Replace('/', Path.DirectorySeparatorChar)));
+            if (!info.Exists) return new NativeFileCheck(reference, NativeFileState.SessionIncomplete, root);
+            if (info.Length != file.Length) changed = true;
+        }
+        return new NativeFileCheck(reference, changed ? NativeFileState.LengthMismatch : NativeFileState.Ok, root);
+    }
+
+    private static string? LocateSessionRoot(NativeFileReference reference, string[] directories, IEnumerable<string> knownPaths)
+    {
+        foreach (var directory in directories)
+        {
+            // Both parts are untrusted file content: only a simple folder name and a safe relative path are accepted,
+            // and the folder must resolve inside the search directory (same rules as the project file).
+            var full = Path.GetFullPath(directory);
+            if (SessionRelativePath.TryNormalize(reference.RelativePath, out var rel))
+            {
+                var viaRelative = Path.GetFullPath(Path.Combine(full, rel.Replace('/', Path.DirectorySeparatorChar)));
+                if (IsInside(full, viaRelative) && Directory.Exists(viaRelative)) return viaRelative.TrimEnd(Path.DirectorySeparatorChar);
+            }
+            if (IsSimpleFolderName(reference.FileName))
+            {
+                var byName = Path.GetFullPath(Path.Combine(full, reference.FileName));
+                if (IsInside(full, byName) && Directory.Exists(byName)) return byName;
+            }
+        }
+        // An already open session of the same id whose folder has the saved name.
+        foreach (var known in knownPaths)
+            if (SessionReferenceKey.TryParse(known, out var knownRoot, out var knownId) &&
+                string.Equals(knownId, reference.SessionId, StringComparison.Ordinal) &&
+                string.Equals(Path.GetFileName(knownRoot), reference.FileName, StringComparison.OrdinalIgnoreCase) &&
+                Directory.Exists(knownRoot))
+                return knownRoot;
+        return null;
+    }
+
+    private static bool IsInside(string directory, string candidate)
+    {
+        var rel = Path.GetRelativePath(directory, candidate);
+        return rel != ".." && !rel.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal) &&
+               !rel.StartsWith("../", StringComparison.Ordinal) && !Path.IsPathRooted(rel);
+    }
+
+    /// <summary>True for a single folder name: no separators, not "." or "..", not drive-qualified.</summary>
+    internal static bool IsSimpleFolderName(string? name) =>
+        !string.IsNullOrWhiteSpace(name) && name is not ("." or "..") &&
+        name.IndexOfAny(['/', '\\', ':', '\0']) < 0 && !name.Any(char.IsControl);
 
     private static string? Locate(NativeFileReference reference, string[] directories, string[] known)
     {
@@ -182,6 +294,12 @@ internal static class NativeAnalysisExtrasValidator
 
         foreach (var source in extras.SourceList)
         {
+            if (source is not null && (source.SessionId is not null || source.SessionFiles is not null))
+            {
+                if (!ValidSession(source))
+                    throw new InvalidDataException("A session source reference is invalid (kind, id, file list or sizes).");
+                continue;
+            }
             if (source is null || !Kinds.Contains(source.Kind) || !Text(source.FileName) || source.Length < 0 ||
                 (source.RelativePath is not null && !Text(source.RelativePath)) ||
                 (source.Sha256 is not null && !Regex.IsMatch(source.Sha256, "^[0-9a-f]{64}$", RegexOptions.CultureInvariant)))
@@ -234,6 +352,26 @@ internal static class NativeAnalysisExtrasValidator
                 (cmp.BindingNames?.Count ?? 0) > MaxListItems || (cmp.BindingNames?.Any(n => !bindingNames.Contains(n)) ?? false))
                 throw new InvalidDataException("A saved comparison is invalid.");
         }
+    }
+
+    public const int MaxSessionFiles = 4096;
+
+    private static bool ValidSession(NativeFileReference source)
+    {
+        if (source.Kind != NativeSourceReferenceChecker.KindTrace || !Text(source.FileName) || source.Length < 0 ||
+            source.Sha256 is not null || !Text(source.SessionId) ||
+            !NativeSourceReferenceChecker.IsSimpleFolderName(source.FileName) ||
+            (source.RelativePath is not null && (!Text(source.RelativePath) || !SessionRelativePath.TryNormalize(source.RelativePath, out _))) ||
+            source.SessionFiles is not { Count: > 0 and <= MaxSessionFiles } files)
+            return false;
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var file in files)
+        {
+            if (file is null || file.Length < 0 || !SessionRelativePath.TryNormalize(file.RelativePath, out var rel) ||
+                !Text(rel) || !seen.Add(rel))
+                return false;
+        }
+        return true;
     }
 
     private static bool Text(string? value) =>

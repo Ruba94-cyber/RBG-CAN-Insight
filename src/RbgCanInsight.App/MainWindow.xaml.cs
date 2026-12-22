@@ -8,6 +8,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using RbgCanInsight.Analysis;
 using RbgCanInsight.App.Common;
 using RbgCanInsight.App.ViewModels;
 using RbgCanInsight.Correlation;
@@ -28,31 +29,37 @@ public partial class MainWindow : Window
     private bool _exportingCorrelationEvidence;
     private readonly HashSet<SignalDetailWindow> _openQuickPlots = [];
     private readonly HashSet<Controls.SignalPlotControl> _investigationCharts = [];
-    private OnboardingWindow? _openTour;
+    private OnboardingWindow? _openWelcome;
+    private readonly bool _announceEssentialUpgrade;
 
     private const double DefaultWidth = 1480;
     private const double DefaultHeight = 900;
 
     public MainWindow()
     {
-        _viewModel = new MainViewModel
-        {
-            ThemeIndex = AppSettingsStore.LoadThemeIndex(),
-            SelectedNavIndex = Math.Clamp(AppSettingsStore.LoadSelectedNavIndex(), 0, MainViewModel.DataStudioNavIndex)
-        };
+        var navProfile = AppSettingsStore.LoadNavProfile();
+        _announceEssentialUpgrade = navProfile.AnnounceUpgrade;
+        _viewModel = new MainViewModel();
+        _viewModel.InitializeNavProfile(navProfile.ShowAdvanced);
+        _viewModel.ThemeIndex = AppSettingsStore.LoadThemeIndex();
+        _viewModel.SelectedNavIndex = NavigationProfile.CoerceStartIndex(
+            AppSettingsStore.LoadSelectedNavIndex(), navProfile.ShowAdvanced);
         var plotPreferences = AppSettingsStore.LoadSignalsChartPreferences();
         _viewModel.Signals.LinearInterpolation = plotPreferences.Linear;
         _viewModel.Signals.YAxisModeIndex = plotPreferences.YAxisMode;
         _viewModel.Signals.ShowInlineLegend = plotPreferences.Legend;
         _viewModel.Signals.IsCumulativeReveal = plotPreferences.Cumulative;
         DataContext = _viewModel;
+        _viewModel.ExportForAiRequested += (_, _) => OnExportForAiClick(this, new RoutedEventArgs());
         InitializeComponent();
         TitleBarTheme.Hook(this);
         ApplyWorkspaceOrder();
+        ApplyNavAvailability();
         UtilityPanelExpander.IsExpanded = AppSettingsStore.LoadUtilityPanelExpanded();
         _traceOverviewPreferredHeight = AppSettingsStore.LoadTraceOverviewHeight();
         TraceOverviewRow.Height = new GridLength(_traceOverviewPreferredHeight);
         ByteMatrixOverviewRow.Height = new GridLength(AppSettingsStore.LoadByteMatrixOverviewHeight());
+        InitializePanelLayouts();
         ApplyStartupPlacement();
         _viewModel.CaptureViewScreenshot = CaptureContentHostImage;
         _layoutGrids = [TraceGrid, UdsTransactionsGrid, WatchGrid, SignalsGrid, MatrixGrid, ByteMatrixGrid, StatisticsGrid, MappingGrid];
@@ -68,12 +75,23 @@ public partial class MainWindow : Window
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         _viewModel.Signals.PropertyChanged += OnSignalsCatalogChanged;
         Plot.ZoomChanged += OnMainPlotZoomChanged;
+        Plot.FitRequested += OnMainPlotFitRequested;
+        Plot.LegendContextRequested += OnMainPlotLegendContextRequested;
         Plot.CursorSelected += OnMainPlotCursorSelected;
+        Plot.VisibleWindowChanged += OnPlotVisibleWindowChanged;
+        PlotEventStrip.EventActivated += OnPlotEventActivated;
+        _viewModel.VehicleEventSettingsRequested += (_, _) => new VehicleEventSettingsWindow(_viewModel) { Owner = this }.ShowDialog();
+        PlotEventStrip.GroupZoomRequested += OnPlotEventGroupZoomRequested;
+        BuildPlotEventFilter();
+        _viewModel.PropertyChanged += OnPlotEventsPropertyChanged;
         Plot.OriginalFrameRequested += OnPlotOriginalFrameRequested;
         PlotSyncBroker.ZoomChanged += OnBrokerPlotZoomChanged;
         PlotSyncBroker.CursorChanged += OnBrokerPlotCursorChanged;
+        _viewModel.Trace.RowsReplacing += OnTraceRowsReplacing;
+        _viewModel.Trace.PropertyChanged += OnTraceRowsPropertyChanged;
         _viewModel.Trace.BringRowIntoViewRequested += (_, row) =>
         {
+            _traceScrollAnchorSuperseded = true;
             TraceGrid.ScrollIntoView(row);
             _viewModel.PlotCursorNanoseconds = row.TimestampNanoseconds;
         };
@@ -91,11 +109,18 @@ public partial class MainWindow : Window
                 LoadGridLayouts();
                 LogStartupDiagnostics();
             });
-            if (!AppSettingsStore.LoadOnboardingShown())
+            if (WelcomePolicy.ShouldShowOnStartup(AppSettingsStore.LoadOnboardingShown()))
             {
                 OpenOnboardingTour();
             }
+            else if (_announceEssentialUpgrade)
+            {
+                _viewModel.AnnounceEssentialUpgrade();
+            }
         };
+        UpdateWindowTitle();
+        Projects.ProjectSession.DirtyChanged += OnProjectTitleStateChanged;
+        Projects.ProjectSession.ProjectChanged += OnProjectTitleStateChanged;
         Closing += (_, e) =>
         {
             if (_viewModel.DbcEditor.HasStagedChanges &&
@@ -109,11 +134,11 @@ public partial class MainWindow : Window
             }
             SaveGridLayouts();
             SaveWorkspaceOrder();
-            AppSettingsStore.SaveUtilityPanelExpanded(UtilityPanelExpander.IsExpanded);
-            AppSettingsStore.SaveTraceOverviewHeight(_traceOverviewPreferredHeight);
-            AppSettingsStore.SaveByteMatrixOverviewHeight(ByteMatrixOverviewRow.ActualHeight);
-            AppSettingsStore.SaveSelectedNavIndex(_viewModel.SelectedNavIndex);
-            AppSettingsStore.SaveSignalsChartPreferences(
+            AppSettingsStore.SaveWindowCloseState(
+                UtilityPanelExpander.IsExpanded,
+                _traceOverviewPreferredHeight,
+                ByteMatrixOverviewRow.ActualHeight,
+                _viewModel.SelectedNavIndex,
                 _viewModel.Signals.LinearInterpolation,
                 _viewModel.Signals.YAxisModeIndex,
                 _viewModel.Signals.ShowInlineLegend,
@@ -122,7 +147,11 @@ public partial class MainWindow : Window
         };
         Closed += (_, _) =>
         {
+            Projects.ProjectSession.DirtyChanged -= OnProjectTitleStateChanged;
+            Projects.ProjectSession.ProjectChanged -= OnProjectTitleStateChanged;
             Plot.ZoomChanged -= OnMainPlotZoomChanged;
+            Plot.FitRequested -= OnMainPlotFitRequested;
+            Plot.LegendContextRequested -= OnMainPlotLegendContextRequested;
             Plot.CursorSelected -= OnMainPlotCursorSelected;
             Plot.OriginalFrameRequested -= OnPlotOriginalFrameRequested;
             PlotSyncBroker.ZoomChanged -= OnBrokerPlotZoomChanged;
@@ -145,6 +174,114 @@ public partial class MainWindow : Window
 
         foreach (var detail in _openQuickPlots.ToArray())
             detail.Close();
+    }
+
+    private void OnMainPlotLegendContextRequested(object? sender, PlotSeriesViewModel row) =>
+        ShowSourceMenu(Plot, _viewModel.SourcePathOfSignal(row.Timeline));
+
+    // Ghost rows shift the display position of the rows below them. When the row list is replaced
+    // (replay, filter) the grid keeps the same real row at the top instead of jumping. Only active
+    // while ghost rows exist, so ordinary scrolling behaviour is unchanged.
+    private int _traceScrollAnchorFrame = -1;
+    private bool _traceScrollAnchorHadGhosts;
+    private bool _traceScrollAnchorSuperseded;
+    private bool _applyingTraceScrollAnchor;
+    private ScrollViewer? _hookedTraceScrollViewer;
+
+    private void EnsureTraceScrollHooked(ScrollViewer scroll)
+    {
+        if (ReferenceEquals(_hookedTraceScrollViewer, scroll)) return;
+        if (_hookedTraceScrollViewer is not null)
+            _hookedTraceScrollViewer.ScrollChanged -= OnTraceScrollChanged;
+        _hookedTraceScrollViewer = scroll;
+        scroll.ScrollChanged += OnTraceScrollChanged;
+    }
+
+    private void OnTraceScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        if (!_applyingTraceScrollAnchor && Math.Abs(e.VerticalChange) > 0)
+            _traceScrollAnchorSuperseded = true;
+    }
+
+    private void OnTraceRowsReplacing(object? sender, VirtualRowList old)
+    {
+        _traceScrollAnchorFrame = -1;
+        _traceScrollAnchorHadGhosts = old.GhostCount > 0;
+        _traceScrollAnchorSuperseded = false;
+        if (_viewModel.Trace.GhostDurationSeconds <= 0 && old.GhostCount == 0) return;
+        if (FindVisualDescendant<ScrollViewer>(TraceGrid) is not { } scroll) return;
+        EnsureTraceScrollHooked(scroll);
+        var offset = (int)scroll.VerticalOffset;
+        if (offset <= 0 || offset >= old.DisplayCount) return;
+        var top = old.DisplayRowAt(offset);
+        _traceScrollAnchorFrame = top.IsGhost ? top.ParentFrameIndex : top.FrameIndex;
+    }
+
+    private void OnTraceRowsPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(TraceViewModel.Rows) || _traceScrollAnchorFrame < 0) return;
+        var frame = _traceScrollAnchorFrame;
+        var rows = _viewModel.Trace.Rows;
+        _traceScrollAnchorFrame = -1;
+        if (!_traceScrollAnchorHadGhosts && rows.GhostCount == 0) return;
+        if (FindVisualDescendant<ScrollViewer>(TraceGrid) is { } currentScroll)
+            EnsureTraceScrollHooked(currentScroll);
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () =>
+        {
+            // An explicit scroll-into-view (selection / playback head) or manual scroll takes precedence over the anchor.
+            if (_traceScrollAnchorSuperseded || !ReferenceEquals(rows, _viewModel.Trace.Rows)) return;
+            if (FindVisualDescendant<ScrollViewer>(TraceGrid) is not { } scroll) return;
+            EnsureTraceScrollHooked(scroll);
+            var display = rows.DisplayPositionOfRealPosition(rows.PositionOfFrameIndex(frame));
+            if (display >= 0 && Math.Abs(scroll.VerticalOffset - display) >= 1)
+            {
+                _applyingTraceScrollAnchor = true;
+                try { scroll.ScrollToVerticalOffset(display); }
+                finally { _applyingTraceScrollAnchor = false; }
+            }
+        });
+    }
+
+    private void OnTraceGridSourceMenuRemoveClick(object sender, RoutedEventArgs e) =>
+        RemoveSourceOfSelectedTraceRow();
+
+    private void OnTraceGridSourceMenuShowOnlyClick(object sender, RoutedEventArgs e) =>
+        FocusSourceOfSelectedTraceRow();
+
+    private void RemoveSourceOfSelectedTraceRow()
+    {
+        if (_viewModel.Trace.SelectedRow is { } row && _viewModel.SourcePathOfFrame(row.FrameIndex) is { } path)
+            _viewModel.RemoveTraceSourcePathCommand.Execute(path);
+    }
+
+    private void FocusSourceOfSelectedTraceRow()
+    {
+        if (_viewModel.Trace.SelectedRow is { } row && _viewModel.SourcePathOfFrame(row.FrameIndex) is { } path)
+            _viewModel.FocusTraceSourcePathCommand.Execute(path);
+    }
+
+    /// <summary>Opens the shared "Remove this file" / "Show only this file" menu for a source. Does nothing when the
+    /// source is unknown (derived signal) so no misleading entry appears.</summary>
+    private void ShowSourceMenu(FrameworkElement target, string? path)
+    {
+        if (path is null) return;
+        var remove = new MenuItem { Header = "Remove this file" };
+        System.Windows.Automation.AutomationProperties.SetAutomationId(remove, "source.menuRemove");
+        remove.Click += (_, _) => _viewModel.RemoveTraceSourcePathCommand.Execute(path);
+        var showOnly = new MenuItem
+        {
+            Header = "Show only this file",
+            IsEnabled = TraceSourceListing.CanShowOnly(_viewModel.TraceWorkspacePaths, path)
+        };
+        System.Windows.Automation.AutomationProperties.SetAutomationId(showOnly, "source.menuShowOnly");
+        showOnly.Click += (_, _) => _viewModel.FocusTraceSourcePathCommand.Execute(path);
+        new ContextMenu { Items = { remove, showOnly }, PlacementTarget = target, IsOpen = true };
+    }
+
+    private void OnMainPlotFitRequested(object? sender, EventArgs e)
+    {
+        Plot.ResetZoom();
+        _viewModel.Signals.FitAllCommand.Execute(null);
     }
 
     private void OnMainPlotZoomChanged(object? sender, EventArgs e)
@@ -314,8 +451,9 @@ public partial class MainWindow : Window
 
     private void OnTraceOverviewResized(object sender, DragCompletedEventArgs e)
     {
-        _traceOverviewPreferredHeight = TraceOverviewRow.ActualHeight;
-        AppSettingsStore.SaveTraceOverviewHeight(_traceOverviewPreferredHeight);
+        // Persistence is handled once by OnPanelSplitterDragCompleted so dragging does not double-write settings.
+        if (!IsTraceOverviewCompact && TraceOverviewRow.ActualHeight > 0)
+            _traceOverviewPreferredHeight = Math.Max(0, TraceOverviewRow.ActualHeight - PanelHeaderAllowance);
         UpdateTraceToolsMaxHeight();
     }
 
@@ -337,11 +475,12 @@ public partial class MainWindow : Window
         {
             ApplyTraceSecondaryVisibility();
         }
-        // On short windows the density strip shrinks to a thin band so the frame grid keeps its space.
-        var compact = TraceRootGrid.ActualHeight < 640;
-        TraceOverviewRow.MaxHeight = compact ? 36 : 520;
-        var overview = compact ? 36 : Math.Max(TraceOverviewRow.MinHeight, TraceOverviewRow.ActualHeight);
-        const double minTableHeight = 150, splitter = 6, gaps = 16, floor = 90;
+        // On short windows (once measured) the density strip shrinks to a thin band so the frame grid keeps its space.
+        var compact = IsTraceOverviewCompact;
+        // The overview row contains its own panel header (PanelHeaderAllowance).
+        TraceOverviewRow.MaxHeight = (compact ? 36 : 520) + PanelHeaderAllowance;
+        var overview = compact ? 36 + PanelHeaderAllowance : Math.Max(TraceOverviewRow.MinHeight, TraceOverviewRow.ActualHeight);
+        const double minTableHeight = 150 + PanelHeaderAllowance, splitter = 6, gaps = 16 + 20 /* tools header */, floor = 90;
         var available = TraceRootGrid.ActualHeight - overview - splitter - minTableHeight - gaps;
         TraceTopScroll.MaxHeight = Math.Max(floor, available);
     }
@@ -453,6 +592,12 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (e.PropertyName == nameof(MainViewModel.NavAvailabilityVersion))
+        {
+            ApplyNavAvailability();
+            return;
+        }
+
         if (e.PropertyName != nameof(MainViewModel.SelectedNavIndex))
         {
             return;
@@ -471,6 +616,7 @@ public partial class MainWindow : Window
             8 => NavUds,
             MainViewModel.InvestigationNavIndex => NavInvestigation,
             MainViewModel.DataStudioNavIndex => NavDataStudio,
+            NavigationProfile.EventsNavIndex => NavEvents,
             _ => NavDashboard
         };
         if (target.IsChecked != true)
@@ -478,6 +624,22 @@ public partial class MainWindow : Window
             target.IsChecked = true;
         }
     }
+
+    /// <summary>Hides the advanced workspace buttons while the Essential profile is active. A view opened
+    /// by a session, preset or saved analysis stays reachable for the rest of the session.</summary>
+    private void ApplyNavAvailability()
+    {
+        foreach (var (button, index) in NavButtonsByIndex())
+            button.Visibility = _viewModel.IsNavHidden(index) ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private IEnumerable<(RadioButton Button, int Index)> NavButtonsByIndex() =>
+    [
+        (NavDashboard, 0), (NavTrace, 1), (NavDbcManager, 2), (NavSignals, 3), (NavMatrix, 4),
+        (NavByteMatrix, 5), (NavStatistics, 6), (NavMapping, 7), (NavUds, 8),
+        (NavInvestigation, MainViewModel.InvestigationNavIndex), (NavDataStudio, MainViewModel.DataStudioNavIndex),
+        (NavEvents, NavigationProfile.EventsNavIndex)
+    ];
 
     private void OnNavChecked(object sender, RoutedEventArgs e)
     {
@@ -498,6 +660,7 @@ public partial class MainWindow : Window
             _ when ReferenceEquals(sender, NavUds) => 8,
             _ when ReferenceEquals(sender, NavInvestigation) => MainViewModel.InvestigationNavIndex,
             _ when ReferenceEquals(sender, NavDataStudio) => MainViewModel.DataStudioNavIndex,
+            _ when ReferenceEquals(sender, NavEvents) => NavigationProfile.EventsNavIndex,
             _ => 0
         };
     }
@@ -511,24 +674,44 @@ public partial class MainWindow : Window
 
     private void OnQuickTourClick(object sender, RoutedEventArgs e) => OpenOnboardingTour();
 
+    private void OnShowNextStepsClick(object sender, RoutedEventArgs e)
+    {
+        if (!_viewModel.IsTraceLoaded)
+        {
+            _viewModel.StatusText = "Open a trace first, then Show next steps suggests what to do with it.";
+            return;
+        }
+
+        _viewModel.NextSteps.ShowOnRequest();
+    }
+
     private void OnLicenseClick(object sender, RoutedEventArgs e) =>
         new LicenseWindow { Owner = this }.ShowDialog();
 
-    /// <summary>One non-modal guide at a time; repeatedly pressing F1
-    /// brings the existing tour forward instead of spawning duplicates.</summary>
+    /// <summary>One welcome window at a time; repeatedly pressing F1
+    /// brings the existing window forward instead of spawning duplicates.</summary>
     private void OpenOnboardingTour()
     {
-        if (_openTour is { IsVisible: true })
+        if (_openWelcome is { IsVisible: true })
         {
-            _openTour.Activate();
+            _openWelcome.Activate();
             return;
         }
         var window = new OnboardingWindow(_viewModel) { Owner = this };
-        _openTour = window;
+        _openWelcome = window;
         window.Closed += (_, _) =>
         {
-            if (ReferenceEquals(_openTour, window))
-                _openTour = null;
+            if (ReferenceEquals(_openWelcome, window))
+                _openWelcome = null;
+            switch (window.Choice)
+            {
+                case WelcomeChoice.OpenDemo:
+                    _ = _viewModel.OpenDemoAsync();
+                    break;
+                case WelcomeChoice.OpenFile:
+                    _viewModel.OpenTraceCommand.Execute(null);
+                    break;
+            }
         };
         window.Show();
     }
@@ -544,6 +727,13 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (e.Key == Key.S && Keyboard.Modifiers == ModifierKeys.Control)
+        {
+            Projects.ProjectCommands.SaveProject(this, _viewModel);
+            e.Handled = true;
+            return;
+        }
+
         if (e.Key == Key.K && Keyboard.Modifiers == ModifierKeys.Control)
         {
             OpenGlobalSearch();
@@ -551,7 +741,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (e.Key == Key.F && Keyboard.Modifiers.HasFlag(ModifierKeys.Control))
+        if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control)
         {
             var searchBox = _viewModel.SelectedNavIndex switch
             {
@@ -562,8 +752,9 @@ public partial class MainWindow : Window
                 5 => ByteMatrixFilterBox,
                 6 => StatisticsSearchBox,
                 7 => MappingSearchBox,
-                8 when _viewModel.Uds.SelectedViewIndex == 5 => UdsCorrelationSearchBox,
+                8 when _viewModel.Uds.SelectedViewIndex == 6 => UdsCorrelationSearchBox,
                 8 => UdsSearchBox,
+                NavigationProfile.EventsNavIndex => DiagnosticInsightHost.EventsSearchBox,
                 _ => null
             };
             if (searchBox is null)
@@ -602,7 +793,8 @@ public partial class MainWindow : Window
              ReferenceEquals(focusedSearch, ByteMatrixFilterBox) ||
              ReferenceEquals(focusedSearch, StatisticsSearchBox) ||
              ReferenceEquals(focusedSearch, MappingSearchBox) ||
-             ReferenceEquals(focusedSearch, UdsSearchBox)))
+             ReferenceEquals(focusedSearch, UdsSearchBox) ||
+             ReferenceEquals(focusedSearch, DiagnosticInsightHost.EventsSearchBox)))
         {
             focusedSearch.Clear();
             e.Handled = true;
@@ -652,7 +844,7 @@ public partial class MainWindow : Window
         // F3 is never interpreted as a source claim or a fabricated sample;
         // it only selects one of the already recorded frame pairs.
         if (e.Key == Key.F3 && _viewModel.SelectedNavIndex == 8 &&
-            _viewModel.Uds.SelectedViewIndex == 5 &&
+            _viewModel.Uds.SelectedViewIndex == 6 &&
             (Keyboard.Modifiers == ModifierKeys.None || Keyboard.Modifiers == ModifierKeys.Shift))
         {
             if (Keyboard.Modifiers == ModifierKeys.Shift)
@@ -837,7 +1029,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        var dialog = new Microsoft.Win32.SaveFileDialog
+        var dialog = new RbgCanInsight.App.Common.SeamSaveFileDialog
         {
             Title = "Export recorded UDS / CAN correlation evidence",
             FileName = $"UDS_CAN_DID_{selected.Candidate.Did.Did:X4}_{DateTime.Now:yyyyMMdd_HHmmss}.csv",
@@ -1166,6 +1358,76 @@ public partial class MainWindow : Window
     /// controls look like they only affect the mini-plots below.</summary>
     private void OnPlotWindowControlClick(object sender, RoutedEventArgs e) => Plot.SetViewRange(-1, -1);
 
+    // ---- Event strip above the plot (diagnostics, error frames, gaps). Pure grouping lives in PlotEventGrouper.
+
+    private void OnPlotVisibleWindowChanged(object? sender, EventArgs e) =>
+        PlotEventStrip.SetWindow(Plot.VisibleWindow.Start, Plot.VisibleWindow.End);
+
+    private void OnPlotEventsPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(MainViewModel.PlotEvents))
+            PlotEventStrip.Events = _viewModel.PlotEvents;
+    }
+
+    // Plain click moves the shared cursor (the plot follows); Ctrl+click / double-click opens the original frame.
+    private void OnPlotEventActivated(object? sender, RbgCanInsight.App.Controls.PlotEventActivatedEventArgs e)
+    {
+        // The same event is selected in the Events timeline (without leaving the plot).
+        _viewModel.Insight.SelectEventForPlotMark(e.Event);
+        if (e.OpenFrame && e.Event.FrameIndex >= 0)
+            OnPlotOriginalFrameRequested(sender, e.Event.FrameIndex);
+        else
+            _viewModel.PlotCursorNanoseconds = e.Event.TimestampNanoseconds;
+    }
+
+    private void OnPlotEventGroupZoomRequested(object? sender, (long Start, long End) range) =>
+        Plot.SetViewRange(range.Start, range.End);
+
+    private void BuildPlotEventFilter()
+    {
+        foreach (var kind in RbgCanInsight.Correlation.PlotEventStyle.ActiveKinds)
+        {
+            var box = new CheckBox
+            {
+                Content = $"{RbgCanInsight.Correlation.PlotEventStyle.Glyph(kind)}  {RbgCanInsight.Correlation.PlotEventStyle.Name(kind)}",
+                IsChecked = true,
+                Margin = new Thickness(0, 2, 0, 2)
+            };
+            System.Windows.Automation.AutomationProperties.SetAutomationId(box, "signals.eventFilter." + kind);
+            System.Windows.Automation.AutomationProperties.SetName(box, RbgCanInsight.Correlation.PlotEventStyle.Name(kind));
+            var captured = kind;
+            box.Checked += (_, _) => PlotEventStrip.SetKindEnabled(captured, true);
+            box.Unchecked += (_, _) => PlotEventStrip.SetKindEnabled(captured, false);
+            PlotEventFilterPanel.Children.Add(box);
+        }
+    }
+
+    private long _plotEventFilterClosedAtTick;
+
+    private void OnPlotEventFilterClick(object sender, RoutedEventArgs e)
+    {
+        if (Environment.TickCount64 - _plotEventFilterClosedAtTick < 250)
+            return;
+        PlotEventFilterPopup.IsOpen = !PlotEventFilterPopup.IsOpen;
+    }
+
+    private void OnPlotEventFilterClosed(object? sender, EventArgs e) =>
+        _plotEventFilterClosedAtTick = Environment.TickCount64;
+
+    private long _plotLegendClosedAtTick;
+
+    // A click on "?" while the legend is open first closes it (outside click); without this guard the same
+    // click would immediately reopen it.
+    private void OnPlotLegendHelpClick(object sender, RoutedEventArgs e)
+    {
+        if (Environment.TickCount64 - _plotLegendClosedAtTick < 250)
+            return;
+        PlotLegendPopupHost.IsOpen = !PlotLegendPopupHost.IsOpen;
+    }
+
+    private void OnPlotLegendPopupClosed(object? sender, EventArgs e) =>
+        _plotLegendClosedAtTick = Environment.TickCount64;
+
     private void OnSignalsTimelineDragStarted(object sender, DragStartedEventArgs e) => Plot.SetViewRange(-1, -1);
 
     private void OnSignalsTimelinePreviewMouseDown(object sender, MouseButtonEventArgs e) => Plot.SetViewRange(-1, -1);
@@ -1196,7 +1458,7 @@ public partial class MainWindow : Window
         series.IsPlotted = true; // idempotent; never discards other curves
         if (series.Samples.Count > 0)
         {
-            Plot.ResetZoom();
+            // Adding a curve must not undo a restricted window or a wheel zoom.
             _viewModel.Signals.SeekToTimestamp(series.Samples[^1].TimestampNanoseconds);
         }
         _viewModel.StatusText = $"Added exact {series.RecordingText} / " +
@@ -1255,18 +1517,8 @@ public partial class MainWindow : Window
         }
 
         e.Handled = true;
-        var steps = Math.Max(1, Math.Abs(e.Delta) / 40);
-        for (var index = 0; index < steps; index++)
-        {
-            if (e.Delta > 0)
-            {
-                traceScrollViewer.LineUp();
-            }
-            else
-            {
-                traceScrollViewer.LineDown();
-            }
-        }
+        traceScrollViewer.ScrollToVerticalOffset(
+            Math.Clamp(traceScrollViewer.VerticalOffset - e.Delta * 0.6, 0, traceScrollViewer.ScrollableHeight));
     }
 
     private static T? FindVisualDescendant<T>(DependencyObject root)
@@ -1558,6 +1810,14 @@ public partial class MainWindow : Window
 
     /// <summary>Opens the selected UDS transaction's transport, payload and decoded
     /// values in a window (double-click on a transaction row).</summary>
+    private void OnUdsConversationDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (FindAncestorSafe<DataGridRow>(e.OriginalSource) is null)
+            return;
+        if (_viewModel.Uds.OpenConversationFrameCommand.CanExecute(null))
+            _viewModel.Uds.OpenConversationFrameCommand.Execute(null);
+    }
+
     private void OnUdsTransactionDoubleClick(object sender, MouseButtonEventArgs e)
     {
         if (FindAncestorSafe<DataGridRow>(e.OriginalSource) is null)
@@ -1567,7 +1827,7 @@ public partial class MainWindow : Window
 
     private (string, string, System.Data.DataTable) PickA2lXcpReport(IReadOnlyList<RbgCanInsight.Domain.CanFrame> frames)
     {
-        var open = new Microsoft.Win32.OpenFileDialog { Title = "Select an A2L (ASAP2) file", Filter = "A2L (*.a2l)|*.a2l|All files (*.*)|*.*" };
+        var open = new RbgCanInsight.App.Common.SeamOpenFileDialog { Title = "Select an A2L (ASAP2) file", Filter = "A2L (*.a2l)|*.a2l|All files (*.*)|*.*" };
         if (open.ShowDialog(this) != true) throw new OperationCanceledException();
         var a2l = RbgCanInsight.Analysis.Xcp.A2l.A2lReader.ReadFile(open.FileName);
         return ("XCP / CCP + A2L", $"{System.IO.Path.GetFileName(open.FileName)}: {a2l.MeasurementCount:N0} measurements, {a2l.CharacteristicCount:N0} characteristics; read-only, addresses are matched exactly",
@@ -1652,7 +1912,7 @@ public partial class MainWindow : Window
         {
             if (kind == "linsignals")
             {
-                var open = new Microsoft.Win32.OpenFileDialog { Title = "Select a LIN Description File", Filter = "LIN description (*.ldf)|*.ldf|All files (*.*)|*.*" };
+                var open = new RbgCanInsight.App.Common.SeamOpenFileDialog { Title = "Select a LIN Description File", Filter = "LIN description (*.ldf)|*.ldf|All files (*.*)|*.*" };
                 if (open.ShowDialog(this) != true)
                     return;
                 _linLdf = Analysis.Buses.LdfParser.Parse(System.IO.File.ReadAllText(open.FileName));
@@ -1711,7 +1971,7 @@ public partial class MainWindow : Window
 
     private async void OnMergeTracesClick(object sender, RoutedEventArgs e)
     {
-        var open = new Microsoft.Win32.OpenFileDialog
+        var open = new RbgCanInsight.App.Common.SeamOpenFileDialog
         {
             Title = "Select two or more traces to merge",
             Filter = TraceIO.TraceImporter.FileDialogFilter,
@@ -1729,7 +1989,7 @@ public partial class MainWindow : Window
         if (TraceMergeModeDialog.Ask(this, open.FileNames.Length) is not { } mergeMode)
             return;
 
-        var save = new Microsoft.Win32.SaveFileDialog
+        var save = new RbgCanInsight.App.Common.SeamSaveFileDialog
         {
             Title = "Save merged trace",
             Filter = "Vector ASCII (*.asc)|*.asc|CSV (*.csv)|*.csv|PCAN trace (*.trc)|*.trc|Vector binary log (*.blf)|*.blf",
@@ -1833,6 +2093,13 @@ public partial class MainWindow : Window
     private void OnTraceToolsClick(object sender, RoutedEventArgs e) => TraceToolsWindow.Open(this, _viewModel);
 
     private void OnNotesClick(object sender, RoutedEventArgs e) => AnnotationsWindow.Open(this, _viewModel);
+
+    private void OnProjectTitleStateChanged(object? sender, EventArgs e) =>
+        Dispatcher.BeginInvoke(new Action(UpdateWindowTitle));
+
+    private void UpdateWindowTitle() =>
+        Title = RbgCanInsight.Analysis.Projects.WindowTitleFormatter.Format(
+            Projects.ProjectSession.Current.Name, Projects.ProjectSession.IsDirty);
 
     private void OnProjectSaveClick(object sender, RoutedEventArgs e) => Projects.ProjectCommands.SaveProject(this, _viewModel);
 
@@ -2018,7 +2285,7 @@ public partial class MainWindow : Window
 
     private void OnExportLayoutClick(object sender, RoutedEventArgs e)
     {
-        var dialog = new Microsoft.Win32.SaveFileDialog
+        var dialog = new RbgCanInsight.App.Common.SeamSaveFileDialog
         {
             Filter = "RBG CAN Insight layout (*.rbglayout)|*.rbglayout|JSON (*.json)|*.json",
             DefaultExt = ".rbglayout",
@@ -2044,7 +2311,7 @@ public partial class MainWindow : Window
 
     private void OnImportLayoutClick(object sender, RoutedEventArgs e)
     {
-        var dialog = new Microsoft.Win32.OpenFileDialog
+        var dialog = new RbgCanInsight.App.Common.SeamOpenFileDialog
         {
             Filter = "RBG CAN Insight layout (*.rbglayout)|*.rbglayout|JSON (*.json)|*.json|All files (*.*)|*.*",
             Title = "Import UI layout"
@@ -2064,6 +2331,7 @@ public partial class MainWindow : Window
 
             ApplyGridLayouts(package.Grids);
             _viewModel.SelectedNavIndex = package.SelectedNavIndex;
+            _viewModel.AnnounceRevealedView();
             SaveGridLayouts();
         }
         catch (Exception exception)

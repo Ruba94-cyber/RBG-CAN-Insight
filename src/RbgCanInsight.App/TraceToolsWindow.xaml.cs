@@ -27,6 +27,12 @@ public partial class TraceToolsWindow : Window
             MessageBox.Show(owner, "Open a trace first.", "Trace tools", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
+        if (vm.Frames.Count == 0)
+        {
+            // A DoIP-only capture is loaded but has no CAN frames to cut, merge or export.
+            vm.StatusText = "Trace tools work on CAN frames; the loaded capture contains none.";
+            return;
+        }
         new TraceToolsWindow(vm, fromSeconds, toSeconds) { Owner = owner }.Show();
     }
 
@@ -110,7 +116,7 @@ public partial class TraceToolsWindow : Window
     private async void OnSaveClick(object sender, RoutedEventArgs e)
     {
         if (_outcome is not { FrameCount: > 0 } outcome) return;
-        var dialog = new SaveFileDialog
+        var dialog = new RbgCanInsight.App.Common.SeamSaveFileDialog
         {
             Title = "Save edited trace as a new file",
             Filter = "Vector ASC (*.asc)|*.asc|CSV (*.csv)|*.csv|PEAK TRC (*.trc)|*.trc|Vector BLF (*.blf)|*.blf|MDF4 (*.mf4)|*.mf4",

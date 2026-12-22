@@ -68,7 +68,7 @@ public sealed class TraceAggregateCellsTests
         var report = TraceAggregateCells.Calculate(frames, 4, i => i,
             TraceAggregateKind.BySource, i => sources[i], new[] { "a.asc", "b.asc" });
         Assert.Equal(2, report.UniqueGroups);
-        var a = Assert.Single(report.Rows.Where(row => row.SourceIndex == 0));
+        var a = Assert.Single(report.Rows, row => row.SourceIndex == 0);
         Assert.Equal(3, a.Frames);
         Assert.Equal(1, a.ErrorFrames);
         Assert.Equal(1, a.CanFdFrames);
@@ -186,7 +186,7 @@ public sealed class TraceAggregateCellsTests
         var result = TraceAggregateCells.Calculate(frames, frames.Length, i => i,
             TraceAggregateKind.BySecond);
         Assert.Equal(3, result.UniqueGroups);
-        var minusOne = Assert.Single(result.Rows.Where(row => row.BucketSecond == -1));
+        var minusOne = Assert.Single(result.Rows, row => row.BucketSecond == -1);
         Assert.Equal(2, minusOne.Frames);
         Assert.Contains(result.Rows, row => row.BucketSecond == -2);
         Assert.Contains(result.Rows, row => row.BucketSecond == -9_223_372_037L);

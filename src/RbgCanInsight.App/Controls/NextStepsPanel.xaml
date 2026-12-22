@@ -1,0 +1,32 @@
+<UserControl x:Class="RbgCanInsight.App.Controls.NextStepsPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             AutomationProperties.AutomationId="nextSteps.panel" AutomationProperties.Name="Next steps">
+  <!-- Floating card hosted in an overlay layer of the main window (no layout row): showing or hiding it never moves
+       scroll positions or selections underneath. DataContext is the NextStepsViewModel. -->
+  <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1"
+          CornerRadius="8" Padding="14,10" Width="320">
+    <Border.Effect>
+      <DropShadowEffect BlurRadius="12" ShadowDepth="2" Opacity="0.4" />
+    </Border.Effect>
+    <StackPanel>
+      <DockPanel Margin="0,0,0,6">
+        <Button DockPanel.Dock="Right" Content="Hide" Style="{StaticResource SubtleButton}"
+                Command="{Binding HideCommand}" AutomationProperties.AutomationId="nextSteps.hide"
+                ToolTip="Hide until you open another file" />
+        <TextBlock Text="Next steps" FontWeight="Bold" FontSize="14" VerticalAlignment="Center" />
+      </DockPanel>
+      <ItemsControl ItemsSource="{Binding Steps}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <Button Content="{Binding Text}" Command="{Binding Invoke}" HorizontalContentAlignment="Left"
+                    Margin="0,0,0,4" Padding="8,5" AutomationProperties.AutomationId="{Binding AutomationId}" />
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+      <Button Content="Don't show again" Style="{StaticResource SubtleButton}" HorizontalAlignment="Left" Margin="0,4,0,0"
+              Command="{Binding DismissForGoodCommand}" AutomationProperties.AutomationId="nextSteps.dismiss"
+              ToolTip="Turn this panel off. You can bring it back with Show next steps in the left rail." />
+    </StackPanel>
+  </Border>
+</UserControl>

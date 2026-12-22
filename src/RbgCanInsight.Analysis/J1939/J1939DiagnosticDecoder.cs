@@ -23,13 +23,82 @@ public sealed record J1939Name(
 
 public sealed record J1939AddressClaim(byte ClaimedAddress, J1939Name Name);
 
+public enum J1939AckControl { Positive = 0, Negative = 1, AccessDenied = 2, CannotRespond = 3, Unknown = 255 }
+
+/// <summary>PGN 0xE800 acknowledgment: control byte, group function, the address that was (negatively)
+/// acknowledged (byte 5) and the PGN the acknowledgment is about (bytes 6-8).</summary>
+public sealed record J1939Acknowledgment(
+    J1939AckControl Control, byte GroupFunction, byte AddressAcknowledged, uint Pgn)
+{
+    public bool IsPositive => Control == J1939AckControl.Positive;
+}
+
+/// <summary>DM5 diagnostic readiness 1: counts of active and previously active DTCs (0xFF = not available).</summary>
+public sealed record J1939Dm5(byte? ActiveDtcCount, byte? PreviouslyActiveDtcCount, byte ObdCompliance);
+
 public static class J1939DiagnosticDecoder
 {
     public const uint Dm1Pgn = 0xFECA;
     public const uint Dm2Pgn = 0xFECB;
     public const uint AddressClaimPgn = 0xEE00;
+    public const uint Dm3Pgn = 0xFECC;
+    public const uint Dm5Pgn = 0xFECE;
+    public const uint Dm11Pgn = 0xFED3;
+    public const uint Dm13Pgn = 0xDF00;
+    public const uint Dm4Pgn = 0xFECD;
+    public const uint Dm6Pgn = 0xFECF;
+    public const uint Dm12Pgn = 0xFED4;
+    public const uint Dm19Pgn = 0xD300;
+    public const uint Dm20Pgn = 0xC200;
+    public const uint Dm21Pgn = 0xC100;
+    public const uint Dm22Pgn = 0xC300;
+    public const uint Dm23Pgn = 0xFDB5;
+    public const uint Dm27Pgn = 0xFD82;
+    public const uint RequestPgn = 0xEA00;
+    public const uint AcknowledgmentPgn = 0xE800;
 
-    private static readonly string[] FmiNames =
+    /// <summary>Short label of a diagnostic-message PGN ("DM3"), or null when it is not one this decoder tracks.</summary>
+    public static string? DmLabel(uint pgn) => J1939Catalog.Normalize(pgn) switch
+    {
+        Dm1Pgn => "DM1", Dm2Pgn => "DM2", Dm3Pgn => "DM3", Dm5Pgn => "DM5", Dm11Pgn => "DM11", Dm13Pgn => "DM13",
+        Dm23Pgn => "DM23", Dm4Pgn => "DM4", Dm12Pgn => "DM12",
+        _ => null
+    };
+
+    /// <summary>True for PGNs that use the DM1 payload layout (two lamp bytes then 4-byte DTCs): DM1, DM2, DM6,
+    /// DM12, DM23 and DM27 (SAE J1939-73).</summary>
+    public static bool IsDtcListPgn(uint pgn) =>
+        J1939Catalog.Normalize(pgn) is Dm1Pgn or Dm2Pgn or Dm6Pgn or Dm12Pgn or Dm23Pgn or Dm27Pgn;
+
+    /// <summary>Decodes an acknowledgment payload (8 bytes). Returns false for any other length.</summary>
+    public static bool TryDecodeAck(ReadOnlySpan<byte> payload, out J1939Acknowledgment? ack)
+    {
+        ack = null;
+        if (payload.Length != 8) return false;
+        var control = payload[0] <= 3 ? (J1939AckControl)payload[0] : J1939AckControl.Unknown;
+        ack = new J1939Acknowledgment(control, payload[1], payload[4],
+            (uint)(payload[5] | (payload[6] << 8) | (payload[7] << 16)));
+        return true;
+    }
+
+    /// <summary>Decodes the requested PGN of a Request (PGN 0xEA00) payload: three bytes, least significant first.</summary>
+    public static bool TryDecodeRequest(ReadOnlySpan<byte> payload, out uint requestedPgn)
+    {
+        requestedPgn = 0;
+        if (payload.Length < 3) return false;
+        requestedPgn = (uint)(payload[0] | (payload[1] << 8) | ((payload[2] & 0x03) << 16));
+        return true;
+    }
+
+    public static bool TryDecodeDm5(ReadOnlySpan<byte> payload, out J1939Dm5? dm5)
+    {
+        dm5 = null;
+        if (payload.Length != 8) return false;
+        dm5 = new J1939Dm5(payload[0] == 0xFF ? null : payload[0], payload[1] == 0xFF ? null : payload[1], payload[2]);
+        return true;
+    }
+
+    internal static readonly string[] FmiNames =
     [
         "Data valid but above normal operational range - most severe",
         "Data valid but below normal operational range - most severe",
@@ -53,9 +122,9 @@ public static class J1939DiagnosticDecoder
         "Received network data in error",
         "Data drifted high",
         "Data drifted low",
-        "Reserved (21)", "Reserved (22)", "Reserved (23)", "Reserved (24)",
-        "Reserved (25)", "Reserved (26)", "Reserved (27)", "Reserved (28)",
-        "Reserved (29)", "Condition exists"
+        "Reserved (22)", "Reserved (23)", "Reserved (24)", "Reserved (25)",
+        "Reserved (26)", "Reserved (27)", "Reserved (28)", "Reserved (29)",
+        "Reserved (30)", "Condition exists"
     ];
 
     public static bool TryDecodeDm1(ReadOnlySpan<byte> payload, out J1939DiagnosticMessage? message) =>
@@ -72,7 +141,8 @@ public static class J1939DiagnosticDecoder
     public static bool TryDecode(uint pgn, ReadOnlySpan<byte> payload, out J1939DiagnosticMessage? message)
     {
         message = null;
-        if (pgn != Dm1Pgn && pgn != Dm2Pgn) return false;
+        if (!IsDtcListPgn(pgn)) return false;
+        pgn = J1939Catalog.Normalize(pgn);
         if (payload.Length < 2) return false;
         var rest = payload[2..];
         var full = rest.Length / 4;

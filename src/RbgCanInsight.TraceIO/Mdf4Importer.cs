@@ -22,6 +22,11 @@ public sealed record Mdf4ReadOptions
     /// <summary>Optional probe filled during the read (for tests and diagnostics).</summary>
     public Mdf4ReadStats? Stats { get; init; }
 
+    /// <summary>Added to every frame timestamp. An MF4 split restarts its record clock near 0 at its own header start
+    /// time; a session reader passes <c>start_i - start_session</c> here so all splits share one timeline. 0 (the default)
+    /// leaves single-file behaviour unchanged.</summary>
+    public long TimeShiftNanoseconds { get; init; }
+
     public static Mdf4ReadOptions Default { get; } = new();
 }
 
@@ -56,16 +61,20 @@ public static class Mdf4Importer
         string path,
         [EnumeratorCancellation] CancellationToken cancellationToken = default,
         TraceImportHealth? diagnostics = null,
-        Mdf4ReadOptions? options = null)
+        Mdf4ReadOptions? options = null,
+        TraceReadOptions? readOptions = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         await Task.CompletedTask;
         Stream Open() => new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite,
             bufferSize: 64 * 1024, FileOptions.RandomAccess);
-        foreach (var frame in ReadStream(Open, diagnostics, options ?? Mdf4ReadOptions.Default))
+        options ??= Mdf4ReadOptions.Default;
+        foreach (var frame in ReadStream(Open, diagnostics, options, readOptions))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            yield return frame;
+            yield return options.TimeShiftNanoseconds == 0
+                ? frame
+                : CanFrameTime.Shifted(frame, options.TimeShiftNanoseconds);
         }
     }
 
@@ -77,7 +86,7 @@ public static class Mdf4Importer
     private sealed record DataGroupPlan(int RecordIdSize, List<GroupLayout> Groups, long DataLink);
 
     private static IEnumerable<CanFrame> ReadStream(
-        Func<Stream> open, TraceImportHealth? diagnostics, Mdf4ReadOptions options)
+        Func<Stream> open, TraceImportHealth? diagnostics, Mdf4ReadOptions options, TraceReadOptions? readOptions = null)
     {
         if (options.MaxBlockBytes < 1024 || options.ChunkBytes < 64)
             throw new ArgumentOutOfRangeException(nameof(options), "MDF4 read limits are too small.");
@@ -169,11 +178,22 @@ public static class Mdf4Importer
             }
         }
 
-        var sources = plans.Select(plan => new DataGroupReader(plan, open, unfinalized, diagnostics, options)).ToList();
+        // Seeking and seek points need one data group: with several groups the frames are merged by timestamp and a
+        // frame number no longer maps to one position in one record stream.
+        var seekable = plans.Count == 1 && !plans[0].Groups.Any(g => g.IsVariableLength);
+        if (readOptions?.Seek is not null && !seekable)
+            throw new InvalidDataException("This MF4 file has no seekable data layout (several or variable-length data groups).");
+        long sequence = readOptions?.Seek?.FrameIndex ?? 0;
+        if (readOptions?.Seek is { } requested && (requested.FrameIndex < 0 || requested.ByteOffset <= 0))
+            throw new InvalidDataException("The MF4 seek point is invalid.");
+        Action<long>? onBlock = seekable && readOptions?.OnSeekPoint is { } report
+            ? link => report(new TraceSeekStart(sequence, link))
+            : null;
+        var sources = plans.Select(plan => new DataGroupReader(plan, open, unfinalized, diagnostics, options,
+            readOptions?.Seek?.ByteOffset, onBlock)).ToList();
         var enumerators = new List<IEnumerator<CanFrame>>();
         try
         {
-            long sequence = 0;
             if (sources.Count == 1)
             {
                 foreach (var frame in sources[0].Frames())
@@ -216,7 +236,8 @@ public static class Mdf4Importer
     /// carrying a partially received record across chunk and block boundaries.</summary>
     private sealed class DataGroupReader(
         DataGroupPlan plan, Func<Stream> open, bool unfinalized,
-        TraceImportHealth? diagnostics, Mdf4ReadOptions options)
+        TraceImportHealth? diagnostics, Mdf4ReadOptions options,
+        long? skipUntilBlock = null, Action<long>? onBlockStart = null)
     {
         private readonly Dictionary<ulong, GroupLayout> _byId = plan.Groups
             .GroupBy(group => group.RecordId).ToDictionary(g => g.Key, g => g.First());
@@ -233,13 +254,25 @@ public static class Mdf4Importer
             var chunk = new byte[options.ChunkBytes];
             foreach (var data in EnumerateData(stream, chunk))
             {
-                Append(data.Span);
-                options.Stats?.Observe(chunk.Length + _carry.Length);
-                foreach (var frame in Drain(final: false)) yield return frame;
+                if (_carryLength == 0)
+                {
+                    options.Stats?.Observe(chunk.Length + _carry.Length);
+                    foreach (var frame in DrainMemory(data, final: false, copyRemainder: true))
+                        yield return frame;
+                }
+                else
+                {
+                    Append(data.Span);
+                    options.Stats?.Observe(chunk.Length + _carry.Length);
+                    foreach (var frame in DrainMemory(_carry.AsMemory(0, _carryLength), final: false, copyRemainder: false))
+                        yield return frame;
+                }
                 if (_stopped) yield break;
             }
 
-            foreach (var frame in Drain(final: true)) yield return frame;
+            if (_carryLength > 0)
+                foreach (var frame in DrainMemory(_carry.AsMemory(0, _carryLength), final: true, copyRemainder: false))
+                    yield return frame;
         }
 
         private void Append(ReadOnlySpan<byte> data)
@@ -253,31 +286,46 @@ public static class Mdf4Importer
             _carryLength += data.Length;
         }
 
-        private IEnumerable<CanFrame> Drain(bool final)
+        private IEnumerable<CanFrame> DrainMemory(ReadOnlyMemory<byte> memory, bool final, bool copyRemainder)
         {
             _position = 0;
             while (!_stopped)
             {
-                var status = Step(final, out var frame);
+                var status = Step(memory.Span, final, out var frame);
                 if (status == StepStatus.Frame)
                     yield return frame;
                 else if (status != StepStatus.Skipped)
                     break;
             }
 
-            var leftover = _carryLength - _position;
-            if (leftover > 0 && _position > 0)
-                Buffer.BlockCopy(_carry, _position, _carry, 0, leftover);
-            _carryLength = Math.Max(0, leftover);
+            var leftover = memory.Length - _position;
+            if (copyRemainder)
+            {
+                if (leftover > 0)
+                {
+                    if (leftover > options.MaxBlockBytes + options.ChunkBytes + 65536L)
+                        throw new InvalidDataException("A pending MDF4 record exceeds the safe buffer budget.");
+                    if (leftover > _carry.Length)
+                        Array.Resize(ref _carry, (int)Math.Min(
+                            Math.Max((long)_carry.Length * 2, (long)leftover), int.MaxValue / 2));
+                    memory.Span.Slice(_position, leftover).CopyTo(_carry);
+                }
+                _carryLength = Math.Max(0, leftover);
+            }
+            else
+            {
+                if (leftover > 0 && _position > 0)
+                    Buffer.BlockCopy(_carry, _position, _carry, 0, leftover);
+                _carryLength = Math.Max(0, leftover);
+            }
             _position = 0;
         }
 
         private enum StepStatus { Frame, Skipped, NeedMore }
 
-        private StepStatus Step(bool final, out CanFrame frame)
+        private StepStatus Step(ReadOnlySpan<byte> data, bool final, out CanFrame frame)
         {
             frame = default;
-            var data = _carry.AsSpan(0, _carryLength);
             var offset = _position;
             if (offset >= data.Length) return StepStatus.NeedMore;
             GroupLayout? group;
@@ -396,6 +444,7 @@ public static class Mdf4Importer
         {
             var visited = new HashSet<long>();
             var pending = new Stack<long>();
+            var skipping = skipUntilBlock is not null;
             pending.Push(plan.DataLink);
             while (pending.Count > 0)
             {
@@ -406,6 +455,13 @@ public static class Mdf4Importer
                 if (!visited.Add(link))
                     throw new InvalidDataException("Cyclic or repeated MDF4 data-block link; refusing duplicate records.");
                 var block = Block.ReadHeader(stream, link, options.MaxBlockBytes);
+                if (block.Id is "##DT" or "##DV" or "##DZ")
+                {
+                    if (skipping && link == skipUntilBlock) skipping = false;
+                    if (skipping) continue; // before the seek point: only the header was read
+                    // A record boundary at the start of a data block is a place to restart reading.
+                    if (_carryLength == 0) onBlockStart?.Invoke(link);
+                }
                 switch (block.Id)
                 {
                     case "##DT" or "##DV":
@@ -462,6 +518,8 @@ public static class Mdf4Importer
                             $"MDF4 data block '{block.Id}' is not supported by the raw CAN importer.");
                 }
             }
+            if (skipping)
+                throw new InvalidDataException("The MF4 seek point was not found in the data block chain.");
         }
 
         private byte[] InflateDz(Stream stream, Block block)
@@ -590,6 +648,8 @@ public static class Mdf4Importer
     }
 
     /// <summary>Byte/bit layout of one channel group's record, resolved to CAN frame fields.</summary>
+    private enum FrameKind { Data, Error, Remote }
+
     private sealed class GroupLayout
     {
         public ulong RecordId { get; private init; }
@@ -607,6 +667,10 @@ public static class Mdf4Importer
         private ChannelField? _errorStateIndicator;
         private ChannelField? _busChannel;
         private ChannelField? _ide;
+        private ChannelField? _errorType;
+        private ChannelField? _transmitErrors;
+        private ChannelField? _receiveErrors;
+        private FrameKind _kind = FrameKind.Data;
         private double _timeFactor = 1;
         private double _timeOffset;
 
@@ -645,7 +709,12 @@ public static class Mdf4Importer
                 cnLink = cn.Link(0);
             }
 
-            var isCan = layout is { _time: not null, _id: not null, _dataBytes: not null };
+            var isCan = layout._kind switch
+            {
+                FrameKind.Error => layout._time is not null,
+                FrameKind.Remote => layout is { _time: not null, _id: not null },
+                _ => layout is { _time: not null, _id: not null, _dataBytes: not null }
+            };
             return isCan
                 ? new GroupLayout
                 {
@@ -663,6 +732,10 @@ public static class Mdf4Importer
                     _errorStateIndicator = layout._errorStateIndicator,
                     _busChannel = layout._busChannel,
                     _ide = layout._ide,
+                    _errorType = layout._errorType,
+                    _transmitErrors = layout._transmitErrors,
+                    _receiveErrors = layout._receiveErrors,
+                    _kind = layout._kind,
                     _timeFactor = layout._timeFactor,
                     _timeOffset = layout._timeOffset
                 }
@@ -713,9 +786,22 @@ public static class Mdf4Importer
             }
             else
             {
+                if (name.StartsWith("CAN_ErrorFrame", StringComparison.Ordinal))
+                    _kind = FrameKind.Error;
+                else if (name.StartsWith("CAN_RemoteFrame", StringComparison.Ordinal))
+                    _kind = FrameKind.Remote;
                 var leaf = name[(name.LastIndexOf('.') + 1)..];
                 switch (leaf)
                 {
+                    case "ErrorType":
+                        _errorType ??= field;
+                        break;
+                    case "TEC" or "TxErrorCounter" or "TransmitErrorCounter":
+                        _transmitErrors ??= field;
+                        break;
+                    case "REC" or "RxErrorCounter" or "ReceiveErrorCounter":
+                        _receiveErrors ??= field;
+                        break;
                     case "ID":
                         _id ??= field;
                         break;
@@ -769,7 +855,77 @@ public static class Mdf4Importer
             }
         }
 
-        public CanFrame? ParseFrame(ReadOnlySpan<byte> record)
+        public CanFrame? ParseFrame(ReadOnlySpan<byte> record) => _kind switch
+        {
+            FrameKind.Error => ParseErrorFrame(record),
+            FrameKind.Remote => ParseRemoteFrame(record),
+            _ => ParseDataFrame(record)
+        };
+
+        private long TimestampNs(ReadOnlySpan<byte> record)
+        {
+            var seconds = _time!.Value.ReadDouble(record) * _timeFactor + _timeOffset;
+            return checked((long)(seconds * 1_000_000_000d));
+        }
+
+        private int Channel(ReadOnlySpan<byte> record) =>
+            _busChannel is { } bus ? Math.Max(0, (int)bus.ReadUnsigned(record) - 1) : 0;
+
+        /// <summary>CAN_RemoteFrame: ID, IDE and DLC only; the requested length is kept, no payload is invented.</summary>
+        private CanFrame? ParseRemoteFrame(ReadOnlySpan<byte> record)
+        {
+            if (_time is null || _id is null) return null;
+            var id = (uint)_id.Value.ReadUnsigned(record);
+            var extended = _ide is { } ide ? ide.ReadUnsigned(record) != 0 : id > 0x7FF;
+            var requested = _dataLength is { } dl ? dl.ReadUnsigned(record) : 0;
+            var length = _lengthIsDlc ? (requested > 15 ? 8 : Math.Min(8, (int)requested)) : (int)Math.Min(8UL, requested);
+            return new CanFrame(Channel(record), id & 0x1FFF_FFFFu, [], TimestampNs(record),
+                CanFrameFlags.Remote | (extended ? CanFrameFlags.Extended : CanFrameFlags.None),
+                declaredDataLength: (byte)length);
+        }
+
+        /// <summary>CAN_ErrorFrame: every member besides the time stamp is optional. A frame is always produced,
+        /// carrying whatever ID / payload / error type the group provides.</summary>
+        private CanFrame? ParseErrorFrame(ReadOnlySpan<byte> record)
+        {
+            if (_time is null) return null;
+            var id = _id is { } idField ? (uint)idField.ReadUnsigned(record) : 0u;
+            var flags = CanFrameFlags.Error;
+            var extended = _ide is { } ide ? ide.ReadUnsigned(record) != 0 : id > 0x7FF;
+            if (extended) flags |= CanFrameFlags.Extended;
+            if (_fdFormat is { } fd && fd.ReadUnsigned(record) != 0) flags |= CanFrameFlags.FlexibleDataRate;
+            if ((flags & CanFrameFlags.FlexibleDataRate) != 0)
+            {
+                if (_bitRateSwitch is { } brs && brs.ReadUnsigned(record) != 0) flags |= CanFrameFlags.BitRateSwitch;
+                if (_errorStateIndicator is { } esi)
+                {
+                    flags |= CanFrameFlags.CanFdErrorStateKnown;
+                    if (esi.ReadUnsigned(record) != 0) flags |= CanFrameFlags.CanFdErrorPassive;
+                }
+            }
+
+            var payload = ReadOnlySpan<byte>.Empty;
+            if (_dataBytes is { } bytesField && bytesField.ByteOffset >= 0 && bytesField.ByteOffset <= record.Length &&
+                bytesField.BitCount > 0)
+            {
+                var available = Math.Min(bytesField.BitCount / 8, record.Length - bytesField.ByteOffset);
+                var lengthRaw = _dataLength is { } dl ? dl.ReadUnsigned(record) : 0UL;
+                var length = lengthRaw > (_lengthIsDlc ? 15UL : 64UL) ? 0
+                    : _lengthIsDlc ? CanFdLength.FromDlc((int)lengthRaw) : (int)lengthRaw;
+                if (length > 0 && length <= available && length <= 64)
+                    payload = record.Slice(bytesField.ByteOffset, length);
+            }
+
+            var errorCode = _errorType is { } et ? (byte)Math.Min(et.ReadUnsigned(record), 255UL) : (byte)0;
+            return new CanFrame(Channel(record), id & 0x1FFF_FFFFu, payload, TimestampNs(record), flags)
+            {
+                ErrorCode = errorCode,
+                TransmitErrorCount = _transmitErrors is { } tec ? (byte)Math.Min(tec.ReadUnsigned(record), 255UL) : null,
+                ReceiveErrorCount = _receiveErrors is { } rec ? (byte)Math.Min(rec.ReadUnsigned(record), 255UL) : null
+            };
+        }
+
+        private CanFrame? ParseDataFrame(ReadOnlySpan<byte> record)
         {
             if (_time is null || _id is null || _dataBytes is null)
             {
@@ -842,7 +998,10 @@ public static class Mdf4Importer
     {
         public ulong ReadUnsigned(ReadOnlySpan<byte> record)
         {
-            var byteCount = (BitOffset + BitCount + 7) / 8;
+            // A hostile channel block can declare a negative (wrapped) offset or width: read nothing.
+            if (ByteOffset < 0 || BitOffset < 0 || BitCount <= 0 || ByteOffset >= record.Length) return 0;
+            var bits = Math.Min(BitCount, 64);
+            var byteCount = (BitOffset + bits + 7) / 8;
             ulong value = 0;
             if (DataType is 1 or 3 or 5) // big endian
             {
@@ -863,9 +1022,9 @@ public static class Mdf4Importer
             }
 
             value >>= BitOffset;
-            if (BitCount < 64)
+            if (bits < 64)
             {
-                value &= (1UL << BitCount) - 1;
+                value &= (1UL << bits) - 1;
             }
 
             return value;
@@ -874,22 +1033,23 @@ public static class Mdf4Importer
         public double ReadDouble(ReadOnlySpan<byte> record)
         {
             // Float channels (data types 4/5) are read directly; integers via ReadUnsigned.
-            if (DataType == 4 && BitCount == 64 && ByteOffset + 8 <= record.Length)
+            if (ByteOffset < 0) return 0;
+            if (DataType == 4 && BitCount == 64 && record.Length - ByteOffset >= 8)
             {
                 return BinaryPrimitives.ReadDoubleLittleEndian(record[ByteOffset..]);
             }
 
-            if (DataType == 4 && BitCount == 32 && ByteOffset + 4 <= record.Length)
+            if (DataType == 4 && BitCount == 32 && record.Length - ByteOffset >= 4)
             {
                 return BinaryPrimitives.ReadSingleLittleEndian(record[ByteOffset..]);
             }
 
-            if (DataType == 5 && BitCount == 64 && ByteOffset + 8 <= record.Length)
+            if (DataType == 5 && BitCount == 64 && record.Length - ByteOffset >= 8)
             {
                 return BinaryPrimitives.ReadDoubleBigEndian(record[ByteOffset..]);
             }
 
-            if (DataType == 5 && BitCount == 32 && ByteOffset + 4 <= record.Length)
+            if (DataType == 5 && BitCount == 32 && record.Length - ByteOffset >= 4)
             {
                 return BinaryPrimitives.ReadSingleBigEndian(record[ByteOffset..]);
             }

@@ -30,8 +30,8 @@ public sealed class NearbySignalChangeFinderTests
             sourceAt: i => i is 1 or 3 ? 1 : 0,
             sourcePaths: ["first.asc", "second.asc"]);
         return (curves,
-            Assert.Single(curves.Where(t => t.Signal.Name == "EngineSpeed" &&
-                t.OriginalSourceIndex == 0)));
+            Assert.Single(curves, t => t.Signal.Name == "EngineSpeed" &&
+                t.OriginalSourceIndex == 0));
     }
 
     [Fact]

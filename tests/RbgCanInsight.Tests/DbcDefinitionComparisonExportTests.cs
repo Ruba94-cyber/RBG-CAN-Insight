@@ -27,7 +27,7 @@ public sealed class DbcDefinitionComparisonExportTests
             report, @"C:\source\before.dbc", "/source/after.dbc");
         Assert.Equal(3, sheets.Count);
         Assert.Equal("DBC differences", sheets[1].Name);
-        var row = Assert.Single(sheets[1].Rows.Where(row => row[3] == "Speed"));
+        var row = Assert.Single(sheets[1].Rows, row => row[3] == "Speed");
         Assert.Equal("0x100", row[1]);
         Assert.Equal("11-bit", row[2]);
         Assert.Equal("Changed", row[4]);
@@ -62,7 +62,7 @@ public sealed class DbcDefinitionComparisonExportTests
             using (var zip = ZipFile.OpenRead(zipPath))
             {
                 Assert.Equal(3, zip.Entries.Count);
-                var detail = Assert.Single(zip.Entries.Where(e => e.Name == "DBC differences.csv"));
+                var detail = Assert.Single(zip.Entries, e => e.Name == "DBC differences.csv");
                 using var reader = new StreamReader(detail.Open());
                 var csv = reader.ReadToEnd();
                 Assert.Contains("Changed", csv);

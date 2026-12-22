@@ -1,0 +1,2 @@
+ECU,DTC,Protocol,First seen [s],Last seen [s],Steps,Clears,Reappeared,Last status,Summary
+ECU 0,0x042000,Uds,0.168700,0.168700,1,0,0,0x09,Uds 0x042000 on ECU 0 · 1 step(s)

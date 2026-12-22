@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using RbgCanInsight.Analysis;
 using RbgCanInsight.Dbc;
 using RbgCanInsight.DiagData;
 using RbgCanInsight.Diagnostics;
@@ -55,6 +56,41 @@ public static partial class CliCommands
         var failing = report.Findings.Count(f => SeverityRank(f.Severity.ToString()) <= failOn);
         await o.WriteLineAsync(string.Create(CultureInfo.InvariantCulture,
             $"check-cdd: {(failing == 0 ? "PASS" : "FAIL")} {Path.GetFileName(pos[0])}: {catalogs.Count} catalog(s), {report.Count(CatalogSeverity.Error)} error(s), {report.Count(CatalogSeverity.Warning)} warning(s), {report.Count(CatalogSeverity.Review)} review item(s), {report.RulesEvaluated.Count} rule(s) evaluated."));
+        return failing == 0 ? 0 : 1;
+    }
+
+    private static async Task<int> DiagCheckAsync(string[] a, TextWriter o, CancellationToken ct)
+    {
+        var (pos, opts) = Parse(a, 1, 1, ["--catalog", "--csv", "--fail-on", "--j1939-uds-pgns"], multi: ["--catalog"]);
+        var failOn = opts.ContainsKey("--fail-on") ? ParseFailOn(opts) : 1; // specification findings are warnings: fail on them by default
+        if (!opts.TryGetValue("--catalog", out var catalogPaths))
+            throw new UsageException("diag-check needs at least one --catalog <cdd|odx|pdx>.");
+        var catalogs = catalogPaths.SelectMany(LoadCatalogs).ToArray();
+        var frames = await LoadAsync(pos[0], ct);
+        var transactions = UdsTransactionAnalyzer.Analyze(frames, catalogs, null, ct);
+        var j1939Pgns = ResolveJ1939UdsPgns(frames, opts);
+        if (j1939Pgns.Count > 0)
+        {
+            var messages = J1939UdsAdapter.ToIsoTpMessages(J1939TransportAnalyzer.Reassemble(frames, null), j1939Pgns);
+            if (messages.Count > 0)
+            {
+                var extra = UdsTransactionAnalyzer.AnalyzeMessages(messages, catalogs, ct)
+                    .Select(t => t with { Endpoint = t.Endpoint with { Ecu = J1939UdsDiagnostics.LabelEcu(t.Endpoint.Ecu) } });
+                transactions = transactions.Concat(extra)
+                    .OrderBy(t => t.StartTimestampNanoseconds)
+                    .Select((t, i) => t with { Sequence = i + 1 })
+                    .ToArray();
+            }
+        }
+        var report = SpecConformanceChecker.Check(transactions, catalogs, ct);
+        if (opts.TryGetValue("--csv", out var csvPath))
+            await File.WriteAllTextAsync(csvPath[0], report.ToCsv(), new UTF8Encoding(true), ct);
+        var failing = report.Findings.Count(f => SeverityRank(f.Severity == DiagnosticTimingSeverity.Information ? "Info" : f.Severity.ToString()) <= failOn);
+        var errors = report.Findings.Count(f => f.Severity == DiagnosticTimingSeverity.Error);
+        var warnings = report.Findings.Count(f => f.Severity == DiagnosticTimingSeverity.Warning);
+        var infos = report.Findings.Count - errors - warnings;
+        await o.WriteLineAsync(string.Create(CultureInfo.InvariantCulture,
+            $"diag-check: {(failing == 0 ? "PASS" : "FAIL")} {Path.GetFileName(pos[0])}: {report.Findings.Count} finding(s) ({errors} error(s), {warnings} warning(s), {infos} info), {report.TransactionsEvaluated} of {report.TransactionsAnalyzed} UDS transaction(s) evaluated against {catalogs.Length} catalog(s), {report.NotEvaluated.Count} check(s) not evaluated."));
         return failing == 0 ? 0 : 1;
     }
 
@@ -150,11 +186,12 @@ public static partial class CliCommands
 
     private static async Task<int> FaultsReportAsync(string[] rest, TextWriter o, CancellationToken ct)
     {
-        var (pos, _) = Parse(rest, 2, 2, []);
+        var (pos, opts) = Parse(rest, 2, 2, ["--catalog"], multi: ["--catalog"]);
+        var catalogs = (opts.TryGetValue("--catalog", out var catalogPaths) ? catalogPaths.SelectMany(LoadCatalogs).ToArray() : []);
         var frames = await LoadAsync(pos[0], ct);
-        var transactions = UdsTransactionAnalyzer.Analyze(frames, [], null, ct);
-        var insight = DiagnosticInsightAnalyzer.Analyze(transactions, []);
-        var rows = FaultMemoryTable.Build(insight.Faults);
+        var transactions = UdsTransactionAnalyzer.Analyze(frames, catalogs, null, ct);
+        var insight = DiagnosticInsightAnalyzer.Analyze(transactions, catalogs);
+        var rows = FaultMemoryTable.Build(insight.Faults, catalogs);
         await File.WriteAllTextAsync(pos[1], FaultMemoryTable.ToCsv(rows), new UTF8Encoding(true), ct);
         await o.WriteLineAsync($"faults: {rows.Count} DTC(s) on {rows.Select(r => r.Ecu).Distinct().Count()} ECU(s) from {frames.Count} frames written to {Path.GetFileName(pos[1])}.");
         return 0;

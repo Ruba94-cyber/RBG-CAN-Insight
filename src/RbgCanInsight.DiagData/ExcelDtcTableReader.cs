@@ -136,12 +136,17 @@ public static class ExcelDtcTableReader
 
     private static XDocument ReadXml(ZipArchiveEntry entry)
     {
-        using var reader = XmlReader.Create(entry.Open(), new XmlReaderSettings
+        static XmlReaderSettings Settings() => new()
         {
             DtdProcessing = DtdProcessing.Prohibit,
             XmlResolver = null,
             MaxCharactersInDocument = MaxPartBytes
-        });
+        };
+        using (var guardStream = entry.Open())
+        using (var guard = XmlReader.Create(guardStream, Settings()))
+            XmlDepthGuard.Check(guard);
+        using var stream = entry.Open();
+        using var reader = XmlReader.Create(stream, Settings());
         return XDocument.Load(reader, LoadOptions.None);
     }
 

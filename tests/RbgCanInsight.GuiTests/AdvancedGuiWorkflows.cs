@@ -142,7 +142,7 @@ public sealed class AdvancedGuiWorkflows
         // laptops. A real 125/150-percent DPI pass remains necessary.
         ui.ResizeTo(1280, 720);
         ui.Navigate("nav.uds");
-        ui.Visible("uds.viewSelector").AsComboBox().Select(11);
+        ui.Visible("uds.viewSelector").AsComboBox().Select(12);
         Assert.False(ui.Visible("diagnostics.exportEngineering").IsOffscreen);
         Assert.NotNull(ui.Find("diagnostics.ecuFilter"));
         Assert.NotNull(ui.Find("diagnostics.search"));

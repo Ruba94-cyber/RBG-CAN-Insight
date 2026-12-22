@@ -4,6 +4,9 @@ namespace RbgCanInsight.Analysis.Projects;
 public sealed record ProjectDbcSource(string Path, int? BusChannel, bool J1939Pgn);
 
 /// <summary>Result of <see cref="ProjectAssembler.Capture"/>.</summary>
+/// <summary>A log session as the application knows it when saving: root folder, id and the split files relative to the root.</summary>
+public sealed record ProjectSessionSource(string RootFolder, string SessionId, IReadOnlyList<string> RelativeFiles);
+
 public sealed record ProjectCaptureResult(AnalysisProject Project, IReadOnlyList<string> SkippedFiles);
 
 /// <summary>A DBC file the app should load, with the options recorded in the project.</summary>
@@ -45,7 +48,8 @@ public static class ProjectAssembler
         IEnumerable<ProjectDbcSource> dbcs,
         IEnumerable<string> catalogPaths,
         IEnumerable<ProjectMarker> markers,
-        string traceMergeMode = "ByTime")
+        string traceMergeMode = "ByTime",
+        Func<string, ProjectSessionSource?>? sessionResolver = null)
     {
         var project = existing ?? new AnalysisProject { CreatedUtc = DateTimeOffset.UtcNow };
         if (string.IsNullOrWhiteSpace(project.Name))
@@ -53,12 +57,38 @@ public static class ProjectAssembler
         var skipped = new List<string>();
 
         project.TraceMergeMode = string.IsNullOrWhiteSpace(traceMergeMode) ? "ByTime" : traceMergeMode;
+        var previousTraceFiles = project.TraceFiles ?? new();
         project.TraceFiles = new();
         foreach (var tracePath in tracePaths.Where(p => !string.IsNullOrWhiteSpace(p))
                      .Distinct(StringComparer.OrdinalIgnoreCase))
         {
-            if (File.Exists(tracePath))
-                project.TraceFiles.Add(ProjectStore.CreateFileRef<TraceFileRef>(projectFilePath, tracePath));
+            if (SessionReferenceKey.IsSessionKey(tracePath))
+            {
+                // A session source: the resolver (supplied by the application) says which files it consists of.
+                try
+                {
+                    if (sessionResolver?.Invoke(tracePath) is { } session)
+                        project.TraceFiles.Add(ProjectStore.CreateSessionRef(
+                            projectFilePath, session.RootFolder, session.SessionId, session.RelativeFiles));
+                    else
+                        skipped.Add(tracePath);
+                }
+                catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException)
+                {
+                    skipped.Add(tracePath);
+                }
+            }
+            else if (File.Exists(tracePath))
+            {
+                var created = ProjectStore.CreateFileRef<TraceFileRef>(projectFilePath, tracePath);
+                // A recapture must not forget the clock offset remembered for this trace by an earlier comparison.
+                if (TraceAlignmentStore.Find(new AnalysisProject { TraceFiles = previousTraceFiles }, tracePath) is { } previous)
+                {
+                    created.AlignmentOffsetNanoseconds = previous.AlignmentOffsetNanoseconds;
+                    created.AlignmentDriftPpm = previous.AlignmentDriftPpm;
+                }
+                project.TraceFiles.Add(created);
+            }
             else
                 skipped.Add(tracePath);
         }
@@ -101,17 +131,22 @@ public static class ProjectAssembler
         {
             bool changed = i.Kind is ProjectIssueKind.HashMismatch or ProjectIssueKind.LengthMismatch;
             if (changed && openChangedFiles) continue;
-            blocked[i.Section + "|" + i.Path] = i;
+            blocked[IssueKey(i.Section, i.Path, i.SessionId)] = i;
         }
         var skipped = new List<ProjectIssue>();
 
         string? Resolve(string section, ProjectFileRef r)
         {
-            if (blocked.TryGetValue(section + "|" + r.Path, out var issue)) { skipped.Add(issue); return null; }
+            if (blocked.TryGetValue(IssueKey(section, r.Path, (r as TraceFileRef)?.SessionId), out var issue)) { skipped.Add(issue); return null; }
             return ProjectStore.ResolvePath(projectFilePath, r);
         }
 
-        var traces = loaded.Project.TraceFiles.Select(f => Resolve("traceFiles", f)).OfType<string>().ToList();
+        // A session is opened as one source identified by its key (root folder + id), never as its individual splits.
+        var traces = loaded.Project.TraceFiles
+            .Select(f => Resolve("traceFiles", f) is { } resolved
+                ? (f.IsSession ? SessionReferenceKey.Format(resolved, f.SessionId!) : resolved)
+                : null)
+            .OfType<string>().ToList();
         var dbcs = new List<ProjectDbcLoad>();
         foreach (var f in loaded.Project.DbcFiles)
             if (Resolve("dbcFiles", f) is { } p) dbcs.Add(new ProjectDbcLoad(p, f.BusChannel, f.J1939Pgn));
@@ -119,11 +154,14 @@ public static class ProjectAssembler
         return new ProjectOpenPlan(traces, dbcs, cats, skipped);
     }
 
+    private static string IssueKey(string section, string path, string? sessionId) =>
+        section + "|" + path + (sessionId is null ? "" : "|" + sessionId);
+
     public static bool HasChangedFiles(ProjectLoadResult loaded) =>
         loaded.Issues.Any(i => i.Kind is ProjectIssueKind.HashMismatch or ProjectIssueKind.LengthMismatch);
 
     /// <summary>Plain-language sentence for an issue.</summary>
-    public static string Describe(ProjectIssue i) => i.Kind switch
+    public static string Describe(ProjectIssue i) => i.SessionId is not null ? DescribeSession(i) : i.Kind switch
     {
         ProjectIssueKind.MissingFile => $"{i.Path}: the file was not found. It will be skipped.",
         ProjectIssueKind.HashMismatch => $"{i.Path}: the file has changed since the project was saved (its checksum differs).",
@@ -134,6 +172,21 @@ public static class ProjectAssembler
         ProjectIssueKind.UnreadableFile => $"{i.Path}: the file could not be read. It will be skipped.",
         _ => $"{i.Path}: {i.Message}",
     };
+
+    private static string DescribeSession(ProjectIssue i)
+    {
+        var where = $"{i.Path} (session {i.SessionId})";
+        return i.Kind switch
+        {
+            ProjectIssueKind.ExternalPathNotRead =>
+                $"{where}: the session folder is outside the project folder and is not opened automatically. Open it manually.",
+            ProjectIssueKind.MissingFile => $"{where}: {i.Message} It will be skipped.",
+            ProjectIssueKind.PathEscapesProject => $"{where}: {i.Message}",
+            ProjectIssueKind.NoIntegrityRecord => $"{where}: {i.Message} It will be skipped.",
+            ProjectIssueKind.LengthMismatch => $"{where}: {i.Message}",
+            _ => $"{where}: {i.Message}",
+        };
+    }
 
     // ---------- annotations ----------
 

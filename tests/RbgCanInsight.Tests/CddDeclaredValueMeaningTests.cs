@@ -111,10 +111,10 @@ public sealed class CddDeclaredValueMeaningTests
             var catalog = DidCatalog.Load(path);
             var did = Assert.Single(catalog.Parameters);
             Assert.Equal(0xF190, did.Did);
-            var master = Assert.Single(did.EngineeringParameters.Where(item =>
-                item.Name == "EngineeringStatusData"));
-            var mode = Assert.Single(did.EngineeringParameters.Where(item =>
-                item.Name == "Mode"));
+            var master = Assert.Single(did.EngineeringParameters, item =>
+                item.Name == "EngineeringStatusData");
+            var mode = Assert.Single(did.EngineeringParameters, item =>
+                item.Name == "Mode");
             Assert.Equal(master.Path, mode.ParentPath);
             Assert.Equal("mode.definition", mode.SourceId);
             Assert.Equal("0x23", mode.DeclaredParCode);

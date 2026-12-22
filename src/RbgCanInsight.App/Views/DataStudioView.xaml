@@ -202,7 +202,7 @@
                          AutomationProperties.AutomationId="studio.savedName"
                          AutomationProperties.Name="Analysis name" ToolTip="Name for a new analysis, or a new name for the selected one"/>
               </DockPanel>
-              <ListBox ItemsSource="{Binding DataStudio.SavedAnalyses}"
+              <ListBox AutomationProperties.Name="Saved analyses list" ItemsSource="{Binding DataStudio.SavedAnalyses}"
                        SelectedItem="{Binding DataStudio.SelectedSavedAnalysis, Mode=TwoWay}"
                        MaxHeight="180" AutomationProperties.AutomationId="studio.savedList">
                 <ListBox.ItemTemplate>
@@ -369,21 +369,21 @@
                       AutomationProperties.AutomationId="studio.quickErrors" Margin="0,0,8,5"
                       ToolTip="Show error frames that were actually recorded in the trace"/>
               <TextBlock Text="Rows" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="5,0,5,5"/>
-              <ComboBox MinWidth="130" SelectedIndex="{Binding Trace.ViewModeIndex}" Margin="0,0,8,5">
+              <ComboBox AutomationProperties.Name="Trace view mode selector" MinWidth="130" SelectedIndex="{Binding Trace.ViewModeIndex}" Margin="0,0,8,5">
                 <ComboBoxItem Content="All frames"/>
                 <ComboBoxItem Content="Latest per ID"/>
                 <ComboBoxItem Content="Changes only"/>
               </ComboBox>
               <TextBlock Text="Time" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="5,0,5,5"/>
-              <ComboBox ItemsSource="{Binding Trace.TimeDisplayModeChoices}"
+              <ComboBox AutomationProperties.Name="Time display mode selector" ItemsSource="{Binding Trace.TimeDisplayModeChoices}"
                         SelectedIndex="{Binding Trace.TimeDisplayModeIndex}"
                         MinWidth="140" Margin="0,0,8,5"/>
               <TextBlock Text="{Binding Trace.RowCountText}" Style="{StaticResource MutedText}" VerticalAlignment="Center"/>
             </WrapPanel>
           </StackPanel>
         </Border>
-        <DataGrid Grid.Row="1" AutomationProperties.AutomationId="studio.resultsGrid"
-                  ItemsSource="{Binding Trace.Rows}" SelectedItem="{Binding Trace.SelectedRow}"
+        <DataGrid common:GridEmptyState.Text="No result rows - load a trace or change the filter" AutomationProperties.Name="Results table" Grid.Row="1" AutomationProperties.AutomationId="studio.resultsGrid"
+                  ItemsSource="{Binding Trace.RealRows}" SelectedItem="{Binding Trace.SelectedRow}"
                   AutoGenerateColumns="False" IsReadOnly="True" CanUserSortColumns="False"
                   EnableRowVirtualization="True" VirtualizingPanel.IsVirtualizing="True"
                   VirtualizingPanel.VirtualizationMode="Recycling"
@@ -426,7 +426,7 @@
               <WrapPanel Margin="0,4,0,6">
                 <TextBlock Text="Group by" Style="{StaticResource MutedText}"
                            VerticalAlignment="Center" Margin="0,0,8,0" />
-                <ComboBox SelectedIndex="{Binding DataStudio.AggregateKindIndex}"
+                <ComboBox AutomationProperties.Name="Aggregate kind selector" SelectedIndex="{Binding DataStudio.AggregateKindIndex}"
                           AutomationProperties.AutomationId="studio.aggregateKind"
                           MinWidth="170" Margin="0,0,8,5">
                   <ComboBoxItem Content="CAN ID + bus + source" />
@@ -465,7 +465,7 @@
               <TextBlock Text="{Binding DataStudio.AggregateStatus}" Style="{StaticResource MutedText}"
                          TextWrapping="Wrap" Margin="0,0,0,6"
                          AutomationProperties.AutomationId="studio.aggregateStatus" />
-              <DataGrid x:Name="AggregateGrid" ItemsSource="{Binding DataStudio.AggregateRows}"
+              <DataGrid common:GridEmptyState.Text="No aggregate rows - run an aggregation" AutomationProperties.Name="Aggregate table" x:Name="AggregateGrid" ItemsSource="{Binding DataStudio.AggregateRows}"
                         SelectedItem="{Binding DataStudio.SelectedAggregateRow}"
                         AutomationProperties.AutomationId="studio.aggregateGrid"
                         AutoGenerateColumns="False" IsReadOnly="True" CanUserSortColumns="True"
@@ -558,7 +558,7 @@
                          Style="{StaticResource MutedText}" TextWrapping="Wrap"
                          AutomationProperties.AutomationId="studio.udsSourceStatus"
                          Margin="0,0,0,8"/>
-              <DataGrid ItemsSource="{Binding DataStudio.UdsSourceRows}"
+              <DataGrid common:GridEmptyState.Text="No UDS traffic by source to show" AutomationProperties.Name="UDS source table" ItemsSource="{Binding DataStudio.UdsSourceRows}"
                         SelectedItem="{Binding DataStudio.SelectedUdsSourceRow}"
                         AutomationProperties.AutomationId="studio.udsSourceGrid"
                         AutoGenerateColumns="False" IsReadOnly="True"
@@ -609,7 +609,7 @@
                          Text="{Binding DataStudio.DtcSearchText, UpdateSourceTrigger=PropertyChanged}"
                          common:PlaceholderService.Text="Search code, ECU or name…"
                          AutomationProperties.AutomationId="studio.dtcSearch"/>
-                <ComboBox Width="175" Margin="0,0,8,6"
+                <ComboBox AutomationProperties.Name="DTC state filter selector" Width="175" Margin="0,0,8,6"
                           SelectedIndex="{Binding DataStudio.DtcStateFilterIndex, Mode=TwoWay}"
                           AutomationProperties.AutomationId="studio.dtcStateFilter">
                   <ComboBoxItem Content="All DTC histories"/>
@@ -619,7 +619,7 @@
                 </ComboBox>
                 <Button Content="Open in UDS" Command="{Binding DataStudio.OpenDtcInUdsCommand}"
                         AutomationProperties.AutomationId="studio.dtcOpenUds" Margin="0,0,8,6"/>
-                <ComboBox x:Name="FaultContextWindowChoice" Width="115" SelectedIndex="1" Margin="0,0,7,6"
+                <ComboBox AutomationProperties.Name="Fault window selector" x:Name="FaultContextWindowChoice" Width="115" SelectedIndex="1" Margin="0,0,7,6"
                           AutomationProperties.AutomationId="studio.faultWindow"
                           ToolTip="Time window on either side of the recorded DTC event, not necessarily physical fault onset">
                   <ComboBoxItem Content="±1 s"/>
@@ -643,7 +643,7 @@
               <TextBlock Text="{Binding DataStudio.DtcSummary}" Style="{StaticResource MutedText}"
                          AutomationProperties.AutomationId="studio.dtcSummary"
                          TextWrapping="Wrap" Margin="0,0,0,7"/>
-              <DataGrid ItemsSource="{Binding DataStudio.DtcRows}"
+              <DataGrid common:GridEmptyState.Text="No DTCs observed" AutomationProperties.Name="DTC table" ItemsSource="{Binding DataStudio.DtcRows}"
                         SelectedItem="{Binding DataStudio.SelectedDtc, Mode=TwoWay}"
                         AutomationProperties.AutomationId="studio.dtcGrid"
                         AutoGenerateColumns="False" IsReadOnly="True"
@@ -655,7 +655,7 @@
                     <DataGridTextColumn.ElementStyle>
                       <Style TargetType="TextBlock">
                         <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
-                        <Setter Property="ToolTip" Value="{Binding OriginalSourcePath}"/>
+                        <Setter Property="ToolTip" Value="{Binding OriginalSourceLocation}"/>
                       </Style>
                     </DataGridTextColumn.ElementStyle>
                   </DataGridTextColumn>
@@ -689,7 +689,7 @@
                          ToolTip="Alternative declarations from competing CDD/ODX/DTC tables. They have not been verified against the original ECU."/>
               <TextBlock Text="Selected DTC · recorded status and clear history"
                          Style="{StaticResource MutedText}" FontSize="11" Margin="0,3,0,4"/>
-              <DataGrid ItemsSource="{Binding DataStudio.SelectedDtcTimeline}"
+              <DataGrid common:GridEmptyState.Text="No timeline entries for the selected DTC" AutomationProperties.Name="DTC timeline table" ItemsSource="{Binding DataStudio.SelectedDtcTimeline}"
                         SelectedItem="{Binding DataStudio.SelectedDtcTransition, Mode=TwoWay}"
                         AutomationProperties.AutomationId="studio.dtcTimeline"
                         AutoGenerateColumns="False" IsReadOnly="True"
@@ -712,7 +712,7 @@
 
               <TextBlock Text="DTC snapshot and extended-data records · decoded catalog fields and original bytes"
                          Style="{StaticResource MutedText}" FontSize="11" Margin="0,10,0,5"/>
-              <DataGrid ItemsSource="{Binding DataStudio.SelectedDtcRecords}"
+              <DataGrid common:GridEmptyState.Text="No snapshot or extended-data records for the selected DTC" AutomationProperties.Name="DTC records table" ItemsSource="{Binding DataStudio.SelectedDtcRecords}"
                         SelectedItem="{Binding DataStudio.SelectedDtcRecord, Mode=TwoWay}"
                         AutomationProperties.AutomationId="studio.dtcRecords"
                         AutoGenerateColumns="False" IsReadOnly="True"
@@ -728,7 +728,7 @@
               </DataGrid>
               <TextBlock Text="{Binding DataStudio.DtcRecordEventExplanation}"
                          Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,5,0,5"/>
-              <DataGrid ItemsSource="{Binding DataStudio.SelectedDtcRecordValues}"
+              <DataGrid common:GridEmptyState.Text="No record fields to show" AutomationProperties.Name="DTC record fields table" ItemsSource="{Binding DataStudio.SelectedDtcRecordValues}"
                         SelectedItem="{Binding DataStudio.SelectedDtcRecordField, Mode=TwoWay}"
                         AutomationProperties.AutomationId="studio.dtcRecordFields"
                         AutoGenerateColumns="False" IsReadOnly="True"
@@ -763,7 +763,7 @@
               <TextBlock Text="{Binding DataStudio.DtcCanSummary}"
                          AutomationProperties.AutomationId="studio.dtcCanSummary"
                          Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,0,0,6"/>
-              <DataGrid ItemsSource="{Binding DataStudio.DtcCanCandidates}"
+              <DataGrid common:GridEmptyState.Text="No CAN signal candidates for the selected DTC" AutomationProperties.Name="DTC CAN table" ItemsSource="{Binding DataStudio.DtcCanCandidates}"
                         SelectedItem="{Binding DataStudio.SelectedDtcCanCandidate, Mode=TwoWay}"
                         AutomationProperties.AutomationId="studio.dtcCanGrid"
                         AutoGenerateColumns="False" IsReadOnly="True"
@@ -828,7 +828,7 @@
               <TextBlock Text="{Binding DataStudio.MappingSummary}" Style="{StaticResource MutedText}"
                          AutomationProperties.AutomationId="studio.mappingSummary"
                          Margin="0,0,0,8" TextWrapping="Wrap"/>
-              <DataGrid ItemsSource="{Binding DataStudio.MappingRows}"
+              <DataGrid common:GridEmptyState.Text="No mapping rows to show" AutomationProperties.Name="Mapping table" ItemsSource="{Binding DataStudio.MappingRows}"
                         SelectedItem="{Binding DataStudio.SelectedMapping, Mode=TwoWay}"
                         AutomationProperties.AutomationId="studio.mappingGrid"
                         AutoGenerateColumns="False" IsReadOnly="True"

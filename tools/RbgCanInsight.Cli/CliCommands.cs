@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Reflection;
 using System.Text;
 using RbgCanInsight.Analysis.Analytics;
 using RbgCanInsight.Analysis.Buses;
@@ -19,6 +20,7 @@ public static partial class CliCommands
     public const string UsageText =
         """
         Usage: rbgcan <command> [arguments]
+          --version | -V | version                   print the product version and exit 0
           convert <in> <out> [--assume-esi-active]   convert traces; the option explicitly writes unknown BLF ESI as Error Active
           info <trace> [--dbc a.dbc ...]             frame counts per channel, id count, time range, DBC coverage
           merge <out> <in1> <in2> ... [--assume-esi-active] time-merge traces (channels are offset per input)
@@ -35,20 +37,37 @@ public static partial class CliCommands
           report candidates <trace> <out.csv>        counter and checksum candidates per identifier
           report busload <trace> <out.csv> --kbps <n> [--data-kbps <n>]   bus load per channel and second (upper estimate)
           report suggest-dbc <trace> <out.csv> <dbc1> [dbc2 ...]          rank DBC files by how well they fit the trace
-          report e2e <trace> <out.csv> --id <hex> [--channel <n>] --profile p1|p2|p5 --data-id <hex> [--cycle-ms <n>]
+          report e2e <trace> <out.csv> --id <hex> [--channel <n>] --profile p1|p2|p4|p5|p6|p7|p11 --data-id <hex> [--cycle-ms <n>] [--header-byte <n>]
                                                      AUTOSAR E2E check; prints one verdict line, exit 1 when problems are found
           report signal-stats <trace> <dbc> <out.csv> --signal Message.Signal   statistics, histogram, spectrum of one signal
           check-dbc <dbc> [--out report.csv] [--fail-on error|warning|review]   DBC consistency check (DBC-0xx rules); exit 1 when a finding at or above the level exists (default error)
           check-cdd <cdd|odx|pdx> [--out report.csv] [--fail-on error|warning|review]   catalog consistency check (CAT-0xx rules), same exit codes
+          diag-check <trace> --catalog <cdd|odx|pdx> [--catalog ...] [--csv report.csv] [--fail-on error|warning|review] [--j1939-uds-pgns auto|none|<hex,...>]   check the UDS traffic against the CDD/ODX specification (SPC-0xx rules); exit 1 when a finding at or above the level exists (default warning)
           compare <a> <b> [--out report.csv]         compare two DBCs or two CDD/ODX/PDX descriptions (same kind); exit 1 when they differ
           export-odx <cdd|odx|pdx> <out.odx> [--ecu <name>]   write the catalog as ODX 2.2 and structurally validate it; exit 1 on problems
           import-vector <in> [--out project.rbgproj] [--report summary.json]   non-destructively import Vector snapshot/XVP/sysvar/CFG folder metadata
           report timing <trace> <out.csv> [--p2-ms <n>] [--p2star-ms <n>] [--s3-ms <n>] [--nbs-ms <n>] [--ncr-ms <n>]   UDS/ISO-TP timing findings (P2, P2*, NRC 0x78, S3, N_Bs, N_Cr, STmin); exit 1 on errors
-          report faults <trace> <out.csv>             per-ECU fault memory table with status bits and decoded snapshot / extended data
+          report faults <trace> <out.csv> [--catalog <cdd|odx>]...  per-ECU fault memory table with status bits and decoded snapshot / extended data (DTC text and layouts from the catalogs)
+          report html|pdf <trace> <out> [--dbc a.dbc ...] [--catalog c.odx ...] [--project p.rbgproj] [--redact] [--stamp <text>] [--max-rows <n>] [--title <text>]
+                                                     self-contained diagnostic report (summary, ECU identity, conversations, DTC stories, events, conformance, transfers, security, annotations); --redact masks VIN, serial numbers, paths and authors; no timestamp unless --stamp is given, so repeated runs are byte-identical
+          conversations|events|dtc-story|conformance|identity <trace> <out|-> [--dbc a.dbc ...] [--catalog c.odx ...] [--project p.rbgproj] [--j1939-uds-pgns auto|none|<hex,...>] [--assert "<expr>" ...]
+                                                     decoded diagnostic tables; "-" writes the table to stdout (the summary line then goes to stderr); dtc-story takes --steps,
+                                                     conformance takes --fail-on error|warning|review and --xlsx <file.xlsx> (Summary, Findings and Rules sheets; --redact masks VINs and paths), identity takes --redact;
+                                                     --assert is a pass/fail check such as "events.count(BusState) == 0 && conversations.problems <= 2" (exit 1 when false)
+          query <trace> "<expr>" [<out|->] [--frames] [--dbc ...] [--catalog ...] [--project p] [--j1939-uds-pgns auto|none|<hex,...>] [--assert "<expr>" ...]
+                                                     diagnostic query, e.g. "svc=22 did=F190|F18C", "nrc=31|78 OR dur>50ms", "dtc=P0420 -ecu=0x7E1", "text~\"vin\"";
+                                                     terms: svc sub did rid nrc dtc ecu kind dur t cert proto text; catalog names work (did=EngineSpeed); prints the matching
+                                                     conversations (or with --frames the frame numbers); exit 2 with position and suggestions when the query is invalid
+          batch <script.rbgbatch.json> [--var name=value ...] [--summary <out.json|->] [--continue-on-error]
+                                                     run the steps of a JSON script ({"vars":{..},"steps":[{"command":"report","args":["busload","${trace}","out.csv","--kbps","500"]}]});
+                                                     ${name} substitution, stop on the first failing step unless continueOnError, "parallel":true steps run together up to --threads
+        Global options (any position): --format csv|json|jsonl   table files and "-" output (json: {"schema","headers","rows"}; jsonl: one object per row) and the result envelope of summary lines
+                                       --quiet   suppress summary lines on stdout (errors stay on stderr)
+                                       --threads <n>   concurrent steps for batch (default 1)
         Exit codes: 0 ok, 1 findings or errors, 2 usage. Report commands print a single summary line on stdout.
         """;
 
-    public static async Task<int> RunAsync(string[] args, TextWriter stdout, TextWriter stderr, CancellationToken ct = default)
+    private static async Task<int> RunCoreAsync(string[] args, TextWriter stdout, TextWriter stderr, CancellationToken ct)
     {
         try
         {
@@ -60,6 +79,11 @@ public static partial class CliCommands
             if (args[0] is "--help" or "-h" or "help")
             {
                 await stdout.WriteLineAsync(UsageText);
+                return 0;
+            }
+            if (args[0] is "--version" or "-V" or "version")
+            {
+                await stdout.WriteLineAsync(VersionText());
                 return 0;
             }
             var rest = args[1..];
@@ -75,9 +99,17 @@ public static partial class CliCommands
                 case "report": code = await ReportAsync(rest, stdout, ct); break;
                 case "check-dbc": code = await CheckDbcAsync(rest, stdout, ct); break;
                 case "check-cdd": code = await CheckCddAsync(rest, stdout, ct); break;
+                case "diag-check": code = await DiagCheckAsync(rest, stdout, ct); break;
                 case "compare": code = await CompareAsync(rest, stdout, ct); break;
                 case "export-odx": code = await ExportOdxAsync(rest, stdout, ct); break;
                 case "import-vector": code = await ImportVectorAsync(rest, stdout, ct); break;
+                case "conversations":
+                case "events":
+                case "dtc-story":
+                case "conformance":
+                case "identity": code = await WorkflowAsync(args[0], rest, stdout, ct); break;
+                case "query": code = await QueryAsync(rest, stdout, ct); break;
+                case "batch": code = await BatchAsync(rest, stdout, ct); break;
                 default: throw new UsageException($"Unknown command '{args[0]}'.");
             }
             return code;
@@ -95,12 +127,22 @@ public static partial class CliCommands
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException
                                        or ArgumentException or InvalidDataException or FormatException
-                                       or InvalidOperationException or OverflowException)
+                                       or InvalidOperationException or OverflowException or System.Xml.XmlException)
         {
             // Expected failures: message only, no stack trace, no payload content.
             await stderr.WriteLineAsync("Error: " + ex.Message);
             return 1;
         }
+    }
+
+    /// <summary>The product version (without any build metadata after '+'), e.g. "rbgcan 6.0.0".</summary>
+    public static string VersionText()
+    {
+        var info = typeof(CliCommands).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+                   ?? typeof(CliCommands).Assembly.GetName().Version?.ToString(3)
+                   ?? "0.0.0";
+        var plus = info.IndexOf('+');
+        return "rbgcan " + (plus >= 0 ? info[..plus] : info);
     }
 
     // ---- commands ----
@@ -211,7 +253,7 @@ public static partial class CliCommands
 
     private static async Task<int> ReportAsync(string[] a, TextWriter o, CancellationToken ct)
     {
-        if (a.Length == 0) throw new UsageException("report needs a sub-command (j1939, xcp, obd, lin, flexray, canxl, candidates, busload, suggest-dbc, e2e, signal-stats, timing, faults).");
+        if (a.Length == 0) throw new UsageException("report needs a sub-command (j1939, xcp, obd, lin, flexray, canxl, candidates, busload, suggest-dbc, e2e, signal-stats, timing, faults, html, pdf).");
         var rest = a[1..];
         switch (a[0])
         {
@@ -362,6 +404,8 @@ public static partial class CliCommands
                 await o.WriteLineAsync($"signal-stats: {series.Count} samples of {spec}; {table.Rows.Count} rows written to {Path.GetFileName(pos[2])}.");
                 return 0;
             }
+            case "html":
+            case "pdf": return await ReportDocumentAsync(a[0], rest, o, ct);
             case "e2e": return await E2eAsync(rest, o, ct);
             case "timing": return await TimingReportAsync(rest, o, ct);
             case "faults": return await FaultsReportAsync(rest, o, ct);
@@ -371,7 +415,7 @@ public static partial class CliCommands
 
     private static async Task<int> E2eAsync(string[] a, TextWriter o, CancellationToken ct)
     {
-        var (pos, opts) = Parse(a, 2, 2, ["--id", "--channel", "--profile", "--data-id", "--cycle-ms"]);
+        var (pos, opts) = Parse(a, 2, 2, ["--id", "--channel", "--profile", "--data-id", "--cycle-ms", "--header-byte"]);
         var idArg = Required(opts, "--id").Trim();
         var idText = idArg;
         var extended = idText.EndsWith('x') || idText.EndsWith('X');
@@ -386,13 +430,8 @@ public static partial class CliCommands
             if (!int.TryParse(ch[0], NumberStyles.None, CultureInfo.InvariantCulture, out var c)) throw new UsageException("--channel expects a whole number.");
             channel = c;
         }
-        var profile = Required(opts, "--profile").ToLowerInvariant() switch
-        {
-            "p1" => E2eProfile.P01,
-            "p2" => E2eProfile.P02,
-            "p5" => E2eProfile.P05,
-            _ => throw new UsageException("--profile expects p1, p2 or p5.")
-        };
+        var profile = E2eCheckLogic.ParseProfile(Required(opts, "--profile"))
+            ?? throw new UsageException("--profile expects p1, p2, p4, p5, p6, p7 or p11.");
         var dataId = Required(opts, "--data-id");
         var cycle = opts.TryGetValue("--cycle-ms", out var cm) ? cm[0] : null;
 
@@ -405,7 +444,8 @@ public static partial class CliCommands
         }
         var entry = entries[0];
         var stream = E2eCheckLogic.StreamFrames(frames, entry);
-        var (cfg, error) = E2eCheckLogic.BuildConfig(entry, profile, dataId, cycle, null, null, E2eCheckLogic.DominantLength(stream));
+        var (cfg, error) = E2eCheckLogic.BuildConfig(entry, profile, dataId, cycle,
+            opts.TryGetValue("--header-byte", out var hb) ? hb[0] : null, null, E2eCheckLogic.DominantLength(stream));
         if (cfg is null) throw new UsageException(error ?? "Invalid E2E settings.");
         var report = E2eChecker.Check(stream, [cfg]);
         if (report.Summaries.Count == 0) throw new InvalidOperationException(report.ConfigError ?? "The E2E check produced no result.");
@@ -422,13 +462,16 @@ public static partial class CliCommands
 
     private static async Task WriteTableAsync(string path, ReportTable table, CancellationToken ct)
     {
-        await using var w = new StreamWriter(path, false, new UTF8Encoding(false));
-        await w.WriteLineAsync(string.Join(",", table.Headers.Select(Csv)));
-        foreach (var row in table.Rows)
+        var ctx = CliContext.Current;
+        var format = ctx?.Format ?? CliFormat.Csv;
+        if (path == "-" && ctx is not null)
         {
-            ct.ThrowIfCancellationRequested();
-            await w.WriteLineAsync(string.Join(",", row.Select(Csv)));
+            ctx.TableToStdout = true;
+            await ctx.RawOut.WriteAsync(CliTableFormatter.Format(table, format, ct));
+            await ctx.RawOut.FlushAsync(ct);
+            return;
         }
+        await File.WriteAllTextAsync(path, CliTableFormatter.Format(table, format, ct), new UTF8Encoding(false), ct);
     }
 
     private static double ParsePositive(string text, string name)

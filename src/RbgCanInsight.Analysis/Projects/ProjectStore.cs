@@ -18,7 +18,8 @@ public enum ProjectIssueKind
 }
 
 /// <summary>A problem found while validating project file references. The file is NOT to be treated as identical.</summary>
-public sealed record ProjectIssue(ProjectIssueKind Kind, string Section, string Path, string Message, string? ResolvedPath = null);
+public sealed record ProjectIssue(ProjectIssueKind Kind, string Section, string Path, string Message, string? ResolvedPath = null,
+    string? SessionId = null);
 
 public sealed record ProjectLoadResult(AnalysisProject Project, IReadOnlyList<ProjectIssue> Issues)
 {
@@ -66,14 +67,53 @@ public static class ProjectStore
         return r;
     }
 
-    /// <summary>Resolves a reference to a full path, or null when it is external or escapes the project directory.</summary>
+    /// <summary>Resolves a reference to a full path, or null when it is external or escapes the project directory.
+    /// A session reference may name the project directory itself as its root.</summary>
     public static string? ResolvePath(string projectFilePath, ProjectFileRef r)
     {
         if (r.External || string.IsNullOrWhiteSpace(r.Path) || Path.IsPathRooted(r.Path)) return null;
         if (r.Path.IndexOf('\0') >= 0) return null;
         var projDir = ProjectDir(projectFilePath);
-        var full = Path.GetFullPath(Path.Combine(projDir, r.Path.Replace('/', Path.DirectorySeparatorChar)));
-        return IsInside(projDir, full) ? full : null;
+        var full = Path.GetFullPath(Path.Combine(projDir, r.Path.Replace('\\', Path.DirectorySeparatorChar).Replace('/', Path.DirectorySeparatorChar)));
+        if (IsInside(projDir, full)) return full;
+        return r is TraceFileRef { IsSession: true } && string.Equals(full.TrimEnd(Path.DirectorySeparatorChar), projDir.TrimEnd(Path.DirectorySeparatorChar), PathCmp)
+            ? full.TrimEnd(Path.DirectorySeparatorChar) : null;
+    }
+
+    /// <summary>
+    /// Builds a session reference: the root folder (relative to the project directory when inside it, else absolute and
+    /// External), the session id and the sizes of the split files (<paramref name="relativeFiles"/>, relative to the root).
+    /// </summary>
+    /// <exception cref="FileNotFoundException">A listed split does not exist under the root.</exception>
+    /// <exception cref="ArgumentException">A listed path is unsafe (rooted or containing "..").</exception>
+    public static TraceFileRef CreateSessionRef(string projectFilePath, string rootFolder, string sessionId, IEnumerable<string> relativeFiles)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sessionId);
+        var root = Path.GetFullPath(rootFolder);
+        if (root.Length > Path.GetPathRoot(root)!.Length) root = root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (!Directory.Exists(root)) throw new DirectoryNotFoundException("The session folder does not exist.");
+        var r = new TraceFileRef { SessionId = sessionId, SessionFiles = new() };
+        foreach (var file in relativeFiles)
+        {
+            if (!SessionRelativePath.TryNormalize(file, out var rel))
+                throw new ArgumentException("A session file path is not a safe relative path.", nameof(relativeFiles));
+            var full = Path.Combine(root, rel.Replace('/', Path.DirectorySeparatorChar));
+            var info = new FileInfo(full);
+            if (!info.Exists) throw new FileNotFoundException("A session file was not found.", full);
+            r.SessionFiles.Add(new ProjectSessionFile { Path = rel, Length = info.Length });
+        }
+        if (r.SessionFiles.Count == 0) throw new ArgumentException("A session needs at least one file.", nameof(relativeFiles));
+        var projDir = ProjectDir(projectFilePath);
+        if (IsInside(projDir, root))
+            r.Path = Path.GetRelativePath(projDir, root).Replace('\\', '/');
+        else if (string.Equals(root, projDir.TrimEnd(Path.DirectorySeparatorChar), PathCmp))
+            r.Path = ".";
+        else
+        {
+            r.Path = root;
+            r.External = true;
+        }
+        return r;
     }
 
     // ---------- save ----------
@@ -114,6 +154,8 @@ public static class ProjectStore
     public static ProjectLoadResult Load(string path)
     {
         var full = Path.GetFullPath(path);
+        try { RbgCanInsight.DiagData.InputLimits.EnsureWithin(full, "Project file"); }
+        catch (InvalidDataException ex) { throw new ProjectFormatException(ex.Message, ex); }
         byte[] bytes = File.ReadAllBytes(full);
         AnalysisProject? p;
         try
@@ -140,10 +182,80 @@ public static class ProjectStore
         p.Normalize();
 
         var issues = new List<ProjectIssue>();
-        foreach (var f in p.TraceFiles) Check(full, "traceFiles", f, issues);
+        foreach (var f in p.TraceFiles)
+        {
+            if (f.IsSession) CheckSession(full, f, issues);
+            else Check(full, "traceFiles", f, issues);
+        }
         foreach (var f in p.DbcFiles) Check(full, "dbcFiles", f, issues);
         foreach (var f in p.CatalogFiles) Check(full, "catalogFiles", f, issues);
         return new ProjectLoadResult(p, issues);
+    }
+
+    private static void CheckSession(string projectFile, TraceFileRef r, List<ProjectIssue> issues)
+    {
+        const string section = "traceFiles";
+        var id = r.SessionId;
+        if (r.External)
+        {
+            issues.Add(new(ProjectIssueKind.ExternalPathNotRead, section, r.Path,
+                "The session folder is outside the project directory and was not read or verified.", null, id));
+            return;
+        }
+        var resolved = ResolvePath(projectFile, r);
+        if (resolved is null)
+        {
+            issues.Add(new(ProjectIssueKind.PathEscapesProject, section, r.Path,
+                "Path is absolute or escapes the project directory and is not flagged external; refused.", null, id));
+            return;
+        }
+        if (!Directory.Exists(resolved))
+        {
+            issues.Add(new(ProjectIssueKind.MissingFile, section, r.Path, "The session folder was not found.", resolved, id));
+            return;
+        }
+        if (r.SessionFiles is not { Count: > 0 })
+        {
+            issues.Add(new(ProjectIssueKind.NoIntegrityRecord, section, r.Path,
+                "The project lists no files for this session, so it cannot be verified.", resolved, id));
+            return;
+        }
+        foreach (var file in r.SessionFiles)
+        {
+            if (!SessionRelativePath.TryNormalize(file.Path, out var rel))
+            {
+                issues.Add(new(ProjectIssueKind.PathEscapesProject, section, r.Path,
+                    $"The session file path '{file.Path}' is not a safe relative path; refused.", resolved, id));
+                return;
+            }
+            var path = Path.GetFullPath(Path.Combine(resolved, rel.Replace('/', Path.DirectorySeparatorChar)));
+            if (!IsInside(resolved, path))
+            {
+                issues.Add(new(ProjectIssueKind.PathEscapesProject, section, r.Path,
+                    $"The session file path '{file.Path}' escapes the session folder; refused.", resolved, id));
+                return;
+            }
+            try
+            {
+                var info = new FileInfo(path);
+                if (!info.Exists)
+                {
+                    issues.Add(new(ProjectIssueKind.MissingFile, section, r.Path, $"The session file '{rel}' was not found.", resolved, id));
+                    return;
+                }
+                if (info.Length != file.Length)
+                {
+                    issues.Add(new(ProjectIssueKind.LengthMismatch, section, r.Path,
+                        $"The session file '{rel}' has a different size than recorded; it has changed.", resolved, id));
+                    return;
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                issues.Add(new(ProjectIssueKind.UnreadableFile, section, r.Path, $"The session file '{rel}' could not be read: " + ex.Message, resolved, id));
+                return;
+            }
+        }
     }
 
     private static void Check(string projectFile, string section, ProjectFileRef r, List<ProjectIssue> issues)

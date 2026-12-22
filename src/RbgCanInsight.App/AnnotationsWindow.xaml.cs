@@ -162,7 +162,7 @@ public partial class AnnotationsWindow : Window
 
     private void Export(string filter, string ext, string name, string content)
     {
-        var dialog = new SaveFileDialog { Title = "Export notes", Filter = filter, DefaultExt = ext, AddExtension = true, FileName = name };
+        var dialog = new RbgCanInsight.App.Common.SeamSaveFileDialog { Title = "Export notes", Filter = filter, DefaultExt = ext, AddExtension = true, FileName = name };
         if (dialog.ShowDialog(this) != true) return;
         try
         {

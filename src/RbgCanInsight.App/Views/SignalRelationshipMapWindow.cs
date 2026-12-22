@@ -298,7 +298,7 @@ public sealed class SignalRelationshipMapWindow : Window
         footer.Children.Add(inspect);
         Action("Export observed evidence CSV…", "relationMap.exportCsv", () =>
         {
-            var dialog = new Microsoft.Win32.SaveFileDialog
+            var dialog = new RbgCanInsight.App.Common.SeamSaveFileDialog
             {
                 Title = "Export CAN relationship observations (not causal proof)",
                 FileName = $"can-signal-relations-logger-{_report.OriginalSourceIndex + 1}.csv",

@@ -29,10 +29,25 @@ public static partial class TraceImporter
         TraceImportHealth? diagnostics = null) =>
         ReadTrackedAsync(path, cancellationToken, diagnostics);
 
+    /// <summary>True for the formats whose reader can start at a <see cref="TraceSeekStart"/> (BLF, MF4).</summary>
+    public static bool SupportsSeek(string path) =>
+        Path.GetExtension(path).ToLowerInvariant() is ".blf" or ".mf4" or ".mdf";
+
+    /// <summary>Like <see cref="ReadAsync(string, CancellationToken, TraceImportHealth?)"/> with seek points and an
+    /// optional start (see <see cref="TraceReadOptions"/>).</summary>
+    public static IAsyncEnumerable<CanFrame> ReadAsync(
+        string path, TraceReadOptions options, CancellationToken cancellationToken = default,
+        TraceImportHealth? diagnostics = null)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        return ReadTrackedAsync(path, cancellationToken, diagnostics, options);
+    }
+
     private static async IAsyncEnumerable<CanFrame> ReadTrackedAsync(
         string path,
         [EnumeratorCancellation] CancellationToken cancellationToken,
-        TraceImportHealth? diagnostics)
+        TraceImportHealth? diagnostics,
+        TraceReadOptions? readOptions = null)
     {
         var extension = Path.GetExtension(path).ToLowerInvariant();
         diagnostics?.Start(extension);
@@ -42,8 +57,8 @@ public static partial class TraceImporter
             ".log" or ".txt" => ReadTextAsync(path, ParseCandump, extension, diagnostics, cancellationToken),
             ".csv" => ReadTextAsync(path, ParseCsv, extension, diagnostics, cancellationToken),
             ".trc" => TrcImporter.ReadAsync(path, cancellationToken, diagnostics),
-            ".blf" => BlfImporter.ReadAsync(path, cancellationToken, diagnostics),
-            ".mf4" or ".mdf" => Mdf4Importer.ReadAsync(path, cancellationToken, diagnostics),
+            ".blf" => BlfImporter.ReadAsync(path, cancellationToken, diagnostics, readOptions),
+            ".mf4" or ".mdf" => Mdf4Importer.ReadAsync(path, cancellationToken, diagnostics, null, readOptions),
             ".pcap" or ".pcapng" => PcapngCanImporter.ReadAsync(path, cancellationToken, diagnostics),
             _ => throw new NotSupportedException(
                 $"Unsupported trace format '{extension}'. Supported: {string.Join(", ", SupportedExtensions)}.")
@@ -242,7 +257,10 @@ public static partial class TraceImporter
         {
             // Bus error frames carry no CAN identifier or payload that can be trusted.
             return new CanFrame(Math.Max(0, errorChannel - 1), 0, [],
-                checked((long)Math.Round(errorSeconds * 1_000_000_000d)), CanFrameFlags.Error);
+                checked((long)Math.Round(errorSeconds * 1_000_000_000d)), CanFrameFlags.Error)
+            {
+                ErrorCode = AscErrorCode(span, cells, 3, count)
+            };
         }
 
         if (count < 5 ||
@@ -322,6 +340,26 @@ public static partial class TraceImporter
             (extended ? CanFrameFlags.Extended : CanFrameFlags.None) | AscDirection(span[cells[3]]));
     }
 
+    /// <summary>Error class from the optional "ECC: 10100010" trailer of an ASC ErrorFrame line (SJA1000 error-capture
+    /// byte, 8 binary digits); 0 when the trailer is absent or malformed. Never throws.</summary>
+    internal static byte AscErrorCode(ReadOnlySpan<char> span, ReadOnlySpan<Range> cells, int firstTrailer, int count)
+    {
+        for (var i = firstTrailer; i + 1 < count; i++)
+        {
+            if (!span[cells[i]].Equals("ECC:", StringComparison.OrdinalIgnoreCase)) continue;
+            var bits = span[cells[i + 1]];
+            if (bits.Length != 8) return 0;
+            var value = 0;
+            foreach (var c in bits)
+            {
+                if (c is not ('0' or '1')) return 0;
+                value = (value << 1) | (c - '0');
+            }
+            return value == 0 ? (byte)0 : BlfImporter.ErrorCodeFromEcc((byte)value);
+        }
+        return 0;
+    }
+
     /// <summary>"Tx" in the ASC direction column marks a transmitted frame; "Rx" (and "TxRq") leave it unset.</summary>
     private static CanFrameFlags AscDirection(ReadOnlySpan<char> token) =>
         token.Equals("Tx", StringComparison.OrdinalIgnoreCase) ? CanFrameFlags.Transmit : CanFrameFlags.None;
@@ -336,7 +374,10 @@ public static partial class TraceImporter
         var timestamp = checked((long)Math.Round(seconds * 1_000_000_000d));
         if (span[cells[4]].Equals("ErrorFrame", StringComparison.OrdinalIgnoreCase))
             return new CanFrame(Math.Max(0, channelNumber - 1), 0, [], timestamp,
-                CanFrameFlags.Error | CanFrameFlags.FlexibleDataRate);
+                CanFrameFlags.Error | CanFrameFlags.FlexibleDataRate)
+            {
+                ErrorCode = AscErrorCode(span, cells, 5, count)
+            };
 
         var idText = span[cells[4]];
         var extended = idText.EndsWith("x", StringComparison.OrdinalIgnoreCase);

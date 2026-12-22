@@ -86,11 +86,11 @@ public sealed class TraceSourceCoverageWindow : Window
 
         for (var i = 0; i < report.SourcePaths.Count; i++)
         {
-            var sourceName = Path.GetFileName(report.SourcePaths[i]);
+            var sourceName = RbgCanInsight.Analysis.SourceDisplayName.Label(report.SourcePaths[i]);
             // Parent directory disambiguates common filenames like trace.asc.
-            if (report.SourcePaths.Count(p => string.Equals(Path.GetFileName(p),
+            if (report.SourcePaths.Count(p => string.Equals(RbgCanInsight.Analysis.SourceDisplayName.Label(p),
                 sourceName, StringComparison.OrdinalIgnoreCase)) > 1)
-                sourceName += " · " + Path.GetFileName(Path.GetDirectoryName(report.SourcePaths[i]));
+                sourceName += " · " + Path.GetFileName(RbgCanInsight.Analysis.SourceDisplayName.Folder(report.SourcePaths[i]));
             AddColumn(grid, sourceName, $"Counts[{i}]", 125);
         }
 
@@ -134,7 +134,7 @@ public sealed class TraceSourceCoverageWindow : Window
 
     private void ExportCsv()
     {
-        var dialog = new SaveFileDialog
+        var dialog = new RbgCanInsight.App.Common.SeamSaveFileDialog
         {
             Title = "Export cross-file CAN coverage",
             Filter = "CSV (*.csv)|*.csv",
