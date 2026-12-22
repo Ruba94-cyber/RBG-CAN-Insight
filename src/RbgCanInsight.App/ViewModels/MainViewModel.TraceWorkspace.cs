@@ -529,6 +529,7 @@ public sealed partial class MainViewModel
             _loadedFrames = null;
             _frames = [];
             _framesSnapshot = [];
+            _sharedPrescan = null; // drops the reference to the previous frames
             _traceImportHealth = null;
             BusFrames = new BusFrameCollection();
             _traceSourceFingerprint = null;
@@ -602,6 +603,7 @@ public sealed partial class MainViewModel
             swapped = true;
             _frames = undo.Frames;
             _framesSnapshot = undo.Frames;
+            _sharedPrescan = null; // drops the reference to the previous frames
             _traceImportHealth = undo.Health;
             BusFrames = undo.Bus;
             _traceSourceFingerprint = undo.Fingerprint;

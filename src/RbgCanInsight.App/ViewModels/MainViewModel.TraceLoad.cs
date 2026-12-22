@@ -450,6 +450,7 @@ public sealed partial class MainViewModel
             var frames = imported.Frames;
             _frames = frames;
             _framesSnapshot = frames;
+            _sharedPrescan = null; // drops the reference to the previous frames
             _loadedFrames = imported;
             _importGeneration++;
             _doipDiagnostics = doipResult;
@@ -557,6 +558,7 @@ public sealed partial class MainViewModel
         _loadedFrames = null;
         _frames = [];
         _framesSnapshot = [];
+        _sharedPrescan = null; // drops the reference to the previous frames
         PlotEvents = [];
         _insightConversations = [];
         _doipDiagnostics = DoipDiagnosticsResult.Empty;

@@ -145,6 +145,7 @@ public sealed partial class MainViewModel
         _analysisCancellation?.Dispose();
         var cancellation = new System.Threading.CancellationTokenSource();
         _analysisCancellation = cancellation;
+        _fullAnalysis = cancellation;
         var token = cancellation.Token;
 
         BusyText = "Decoding signals…";
@@ -345,8 +346,13 @@ public sealed partial class MainViewModel
         }
         finally
         {
-            IsBusy = false;
-            BusyProgressPercent = null;
+            if (ReferenceEquals(_fullAnalysis, cancellation)) _fullAnalysis = null;
+            // A canceled run must not hide the progress indicator of the run that replaced it.
+            if (ReferenceEquals(_analysisCancellation, cancellation))
+            {
+                IsBusy = false;
+                BusyProgressPercent = null;
+            }
         }
     }
 

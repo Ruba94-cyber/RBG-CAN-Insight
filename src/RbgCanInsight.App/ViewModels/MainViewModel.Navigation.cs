@@ -119,7 +119,10 @@ public sealed partial class MainViewModel
     private async Task ApplyAnalysisInvalidationAsync(RbgCanInsight.Analysis.Insight.AnalysisSettingsSection section)
     {
         var plan = RbgCanInsight.Analysis.Insight.AnalysisInvalidation.PlanFor(section, IsBusy);
-        if (plan.FullRefresh) await RefreshUdsAnalysisAsync();
+        // Both lighter runs would cancel a running full analysis, and the trace, signal and statistics results of
+        // that trace would then never be published. Restart it instead: it reads the new settings itself.
+        if (_fullAnalysis is not null && (plan.FullRefresh || plan.RebuildEvents)) await RebuildAnalysisAsync();
+        else if (plan.FullRefresh) await RefreshUdsAnalysisAsync();
         else if (plan.RebuildEvents) await RebuildInsightAsync();
         if (plan.RerunCompare && _lastComparePath is { } path && !IsBusy) await CompareWithAsync(path, rememberAsReference: false);
     }
@@ -151,7 +154,7 @@ public sealed partial class MainViewModel
             {
                 var built = DiagnosticInsightBuilder.Build(frames, conversations, transactions,
                     RbgCanInsight.Analysis.Events.VehicleEventServicesComposer.Compose(settings, databases, catalogs, timelines).With(SharedPrescan(frames, catalogs)), token);
-                return (built, DiagnosticInsightBuilder.SpecRows(transactions, catalogs, token));
+                return (built, DiagnosticInsightBuilder.SpecRows(transactions, catalogs, token, built.Catalog));
             }, token);
             token.ThrowIfCancellationRequested();
             if (!ReferenceEquals(frames, _framesSnapshot)) return;

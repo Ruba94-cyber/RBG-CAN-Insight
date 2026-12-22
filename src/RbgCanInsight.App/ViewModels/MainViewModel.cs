@@ -541,6 +541,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private string _busyText = string.Empty;
     private double? _busyProgressPercent;
     private System.Threading.CancellationTokenSource? _analysisCancellation;
+    /// <summary>Set while <c>RebuildAnalysisAsync</c> runs; see <c>ApplyAnalysisInvalidationAsync</c>.</summary>
+    private System.Threading.CancellationTokenSource? _fullAnalysis;
     private string _statusText = "Open a CAN trace to start.";
     private int _themeIndex;
     private string _traceName = string.Empty;
