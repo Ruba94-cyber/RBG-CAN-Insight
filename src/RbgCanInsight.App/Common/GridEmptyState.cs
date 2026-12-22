@@ -46,10 +46,12 @@ public static class GridEmptyState
         if (grid.GetValue(AdornerProperty) is not null) return;
         var layer = AdornerLayer.GetAdornerLayer(grid);
         if (layer is null) return;
-        var adorner = new EmptyAdorner(grid, GetText(grid) ?? string.Empty);
+        var adorner = new EmptyAdorner(grid, GetText(grid) ?? string.Empty, layer);
         layer.Add(adorner);
         grid.SetValue(AdornerProperty, adorner);
         ((INotifyCollectionChanged)grid.Items).CollectionChanged += adorner.OnItemsChanged;
+        // A grid can be loaded while its panel is still collapsed, or be collapsed later.
+        grid.IsVisibleChanged += adorner.OnVisibleChanged;
         adorner.Refresh();
     }
 
@@ -57,7 +59,9 @@ public static class GridEmptyState
     {
         if (grid.GetValue(AdornerProperty) is not EmptyAdorner adorner) return;
         ((INotifyCollectionChanged)grid.Items).CollectionChanged -= adorner.OnItemsChanged;
-        AdornerLayer.GetAdornerLayer(grid)?.Remove(adorner);
+        grid.IsVisibleChanged -= adorner.OnVisibleChanged;
+        // The layer the adorner was added to: it may no longer be found once the grid has left the tree.
+        adorner.Layer.Remove(adorner);
         grid.ClearValue(AdornerProperty);
     }
 
@@ -66,14 +70,19 @@ public static class GridEmptyState
         private readonly DataGrid _grid;
         private readonly string _text;
 
-        public EmptyAdorner(DataGrid grid, string text) : base(grid)
+        public AdornerLayer Layer { get; }
+
+        public EmptyAdorner(DataGrid grid, string text, AdornerLayer layer) : base(grid)
         {
+            Layer = layer;
             _grid = grid;
             _text = text;
             IsHitTestVisible = false;
         }
 
         public void OnItemsChanged(object? sender, NotifyCollectionChangedEventArgs e) => Refresh();
+
+        public void OnVisibleChanged(object sender, DependencyPropertyChangedEventArgs e) => Refresh();
 
         public void Refresh()
         {
