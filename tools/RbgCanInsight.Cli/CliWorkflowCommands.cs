@@ -303,6 +303,8 @@ public static partial class CliCommands
             overrides[v[..eq]] = v[(eq + 1)..];
         }
 
+        // Refused on the file length, before it is read; the parser keeps its own smaller limit on the text.
+        RbgCanInsight.DiagData.InputLimits.EnsureWithin(pos[0], "Batch script");
         BatchScript script;
         IReadOnlyList<BatchStep> steps;
         try

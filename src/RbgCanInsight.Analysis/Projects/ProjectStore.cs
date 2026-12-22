@@ -154,6 +154,8 @@ public static class ProjectStore
     public static ProjectLoadResult Load(string path)
     {
         var full = Path.GetFullPath(path);
+        try { RbgCanInsight.DiagData.InputLimits.EnsureWithin(full, "Project file"); }
+        catch (InvalidDataException ex) { throw new ProjectFormatException(ex.Message, ex); }
         byte[] bytes = File.ReadAllBytes(full);
         AnalysisProject? p;
         try

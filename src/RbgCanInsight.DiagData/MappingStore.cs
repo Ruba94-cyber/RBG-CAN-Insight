@@ -84,8 +84,7 @@ public sealed record MappingDocument(
     public static MappingDocument Load(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
-        if (new FileInfo(path).Length > MaxDocumentBytes)
-            throw new InvalidDataException("Mapping file exceeds the 128 MiB safety limit.");
+        InputLimits.EnsureWithin(path, "Mapping file", MaxDocumentBytes);
 
         // Stream instead of first materializing an additional whole-file JSON string.
         using var stream = File.OpenRead(path);

@@ -23,7 +23,9 @@ public static partial class BatchScriptParser
 
     public static BatchScript Parse(string json, string defaultName = "batch")
     {
-        if (json is null || Encoding.UTF8.GetByteCount(json) > MaxScriptBytes) throw new BatchScriptException("The batch script is missing or too large.");
+        if (json is null) throw new BatchScriptException("The batch script is missing.");
+        if (Encoding.UTF8.GetByteCount(json) > MaxScriptBytes)
+            throw new BatchScriptException($"The batch script is too large (limit {MaxScriptBytes / (1024 * 1024)} MiB).");
         JsonDocument doc;
         try { doc = JsonDocument.Parse(json, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true, MaxDepth = 16 }); }
         catch (JsonException ex) { throw new BatchScriptException("The batch script is not valid JSON: " + ex.Message); }
