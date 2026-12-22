@@ -134,7 +134,10 @@ public static class DtcLifecycleBuilder
         public string CodeText { get; set; } = codeText;
         public List<DtcStoryStep> Steps { get; } = [];
         public byte? LastStatus;
-        public bool WasActive;
+        /// <summary>The memories that currently list the DTC (J1939 DM1, DM12, ...): one of them dropping it
+        /// does not deactivate the story while another still lists it.</summary>
+        public HashSet<string> ActiveIn { get; } = new(StringComparer.Ordinal);
+        public bool WasActive => ActiveIn.Count > 0;
         public bool ClearedSinceLastReport;
         public bool ClearUnknown;
         public int Clears;
@@ -203,11 +206,8 @@ public static class DtcLifecycleBuilder
 
         if (o.Kind == DtcObservationKind.Inactive)
         {
-            if (b.WasActive)
-            {
+            if (b.ActiveIn.Remove(o.Memory) && !b.WasActive)
                 b.Steps.Add(new DtcStoryStep(o.TimestampNanoseconds, DtcStoryStepKind.Deactivated, o.Status, o.Detail, frames));
-                b.WasActive = false;
-            }
             return;
         }
 
@@ -251,7 +251,7 @@ public static class DtcLifecycleBuilder
             b.Steps.Add(new DtcStoryStep(o.TimestampNanoseconds, DtcStoryStepKind.RecordsRead, o.Status, o.Detail, frames));
         }
 
-        if (o.Kind == DtcObservationKind.Active) b.WasActive = true;
+        if (o.Kind == DtcObservationKind.Active) b.ActiveIn.Add(o.Memory);
         if (o.Status is not null) b.LastStatus = o.Status;
         if (o.Memory.Length > 0) b.LastMemory = o.Memory;
         b.ClearedSinceLastReport = false;
@@ -310,7 +310,7 @@ public static class DtcLifecycleBuilder
                     b.Clears++;
                     b.ClearedSinceLastReport = true;
                     b.ClearUnknown = false;
-                    b.WasActive = false;
+                    b.ActiveIn.Clear();
                     b.Steps.Add(new DtcStoryStep(o.TimestampNanoseconds, DtcStoryStepKind.Cleared, 0, o.Detail, o.FrameIndices));
                     break;
                 case DtcObservationKind.ClearRejected:

@@ -57,6 +57,17 @@ public sealed class J1939Dm12Dm4LifecycleTests
     }
 
     [Fact]
+    public void Dm12Dropping_DoesNotDeactivateAStoryThatDm1StillLists()
+    {
+        var b = new J1939Builder().At(1)
+            .Single(Dm1, Ecu, 0xFF, J1939Builder.DtcList(0x40, J1939Builder.Dtc(110, 3, 1))).Advance(10)
+            .Single(Dm12, Ecu, 0xFF, J1939Builder.DtcList(0x40, J1939Builder.Dtc(110, 3, 1))).Advance(1000)
+            .Single(Dm12, Ecu, 0xFF, NoFaults);
+        var story = Assert.Single(RbgCanInsight.Diagnostics.DtcLifecycleBuilder.Build(Run(b).Observations).Stories);
+        Assert.DoesNotContain(story.Steps, s => s.Kind == RbgCanInsight.Diagnostics.DtcStoryStepKind.Deactivated);
+    }
+
+    [Fact]
     public void Dm12_Multipacket_ViaBam_IsReassembled()
     {
         var payload = J1939Builder.DtcList(0x40, J1939Builder.Dtc(110, 3, 1), J1939Builder.Dtc(100, 4, 2), J1939Builder.Dtc(190, 2, 5));
