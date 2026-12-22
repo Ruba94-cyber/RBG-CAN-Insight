@@ -97,7 +97,7 @@
                    common:PlaceholderService.Text="🔍 Filter description, source or detector…"
                    AutomationProperties.Name="Filter events" AutomationProperties.AutomationId="events.search" />
         </DockPanel>
-        <DataGrid Grid.Row="1" x:Name="EventsGrid" AutomationProperties.AutomationId="events.grid"
+        <DataGrid common:GridEmptyState.Text="No events to show - load a trace or change the filters" Grid.Row="1" x:Name="EventsGrid" AutomationProperties.AutomationId="events.grid"
                   AutomationProperties.Name="Vehicle events" ItemsSource="{Binding Insight.VisibleEvents}"
                   SelectedItem="{Binding Insight.SelectedEvent, Mode=TwoWay}" RowStyle="{StaticResource InsightErrorRow}"
                   MouseDoubleClick="OnEventsGridDoubleClick" SelectionChanged="OnEventsGridSelectionChanged"
@@ -144,7 +144,7 @@
           <TextBlock Text="{Binding Insight.DtcSummaryText}" Style="{StaticResource MutedText}" VerticalAlignment="Center"
                      AutomationProperties.AutomationId="dtc.summary" />
         </DockPanel>
-        <DataGrid Grid.Row="1" AutomationProperties.AutomationId="dtc.grid" AutomationProperties.Name="DTC stories"
+        <DataGrid common:GridEmptyState.Text="No DTC stories to show" Grid.Row="1" AutomationProperties.AutomationId="dtc.grid" AutomationProperties.Name="DTC stories"
                   ItemsSource="{Binding Insight.DtcStories}" SelectedItem="{Binding Insight.SelectedDtcStory, Mode=TwoWay}"
                   MouseDoubleClick="OnDtcGridDoubleClick"
                   AutoGenerateColumns="False" IsReadOnly="True" CanUserSortColumns="True" SelectionMode="Single" FontSize="12.5" RowHeight="28">
@@ -273,7 +273,7 @@
             <TextBlock Text="{Binding Insight.TransferSummaryText}" Style="{StaticResource MutedText}" VerticalAlignment="Center"
                        AutomationProperties.AutomationId="flash.summary" />
           </DockPanel>
-          <DataGrid Grid.Row="1" AutomationProperties.AutomationId="flash.sessionsGrid" AutomationProperties.Name="Flash transfer sessions"
+          <DataGrid common:GridEmptyState.Text="No flash transfer sessions found" Grid.Row="1" AutomationProperties.AutomationId="flash.sessionsGrid" AutomationProperties.Name="Flash transfer sessions"
                     ItemsSource="{Binding Insight.TransferSessions}" SelectedItem="{Binding Insight.SelectedTransfer, Mode=TwoWay}"
                     RowStyle="{StaticResource InsightProblemRow}"
                     AutoGenerateColumns="False" IsReadOnly="True" CanUserSortColumns="True" SelectionMode="Single" FontSize="12.5" RowHeight="28">
@@ -301,7 +301,7 @@
                          AutomationProperties.AutomationId="flash.detailText" />
             </ScrollViewer>
           </Border>
-          <DataGrid Grid.Row="3" Margin="0,8,0,0" AutomationProperties.AutomationId="flash.findingsGrid" AutomationProperties.Name="Flash findings"
+          <DataGrid common:GridEmptyState.Text="No flash findings" Grid.Row="3" Margin="0,8,0,0" AutomationProperties.AutomationId="flash.findingsGrid" AutomationProperties.Name="Flash findings"
                     ItemsSource="{Binding Insight.TransferFindings}" RowStyle="{StaticResource InsightErrorRow}"
                     AutoGenerateColumns="False" IsReadOnly="True" CanUserSortColumns="True" SelectionMode="Single" FontSize="12" RowHeight="26">
             <DataGrid.Columns>
@@ -325,7 +325,7 @@
           </Grid.RowDefinitions>
           <TextBlock Text="{Binding Insight.AuthSummaryText}" Style="{StaticResource MutedText}" Margin="0,0,0,6"
                      AutomationProperties.AutomationId="auth.summary" />
-          <DataGrid Grid.Row="1" AutomationProperties.AutomationId="auth.grid" AutomationProperties.Name="Authentication exchanges"
+          <DataGrid common:GridEmptyState.Text="No authentication exchanges" Grid.Row="1" AutomationProperties.AutomationId="auth.grid" AutomationProperties.Name="Authentication exchanges"
                     ItemsSource="{Binding Insight.AuthenticationRows}" RowStyle="{StaticResource InsightProblemRow}"
                     AutoGenerateColumns="False" IsReadOnly="True" CanUserSortColumns="True" SelectionMode="Single" FontSize="12.5" RowHeight="28">
             <DataGrid.Columns>
@@ -340,7 +340,7 @@
           <TextBlock Grid.Row="1" Style="{StaticResource InsightEmptyText}" AutomationProperties.AutomationId="auth.empty"
                      Text="No Authentication (0x29) exchange was found in this trace."
                      Visibility="{Binding Insight.HasNoAuthentication, Converter={StaticResource VisibleWhenTrue}}" />
-          <DataGrid Grid.Row="2" Margin="0,8,0,0" AutomationProperties.AutomationId="auth.findingsGrid" AutomationProperties.Name="Authentication findings"
+          <DataGrid common:GridEmptyState.Text="No authentication findings" Grid.Row="2" Margin="0,8,0,0" AutomationProperties.AutomationId="auth.findingsGrid" AutomationProperties.Name="Authentication findings"
                     ItemsSource="{Binding Insight.AuthenticationFindings}" RowStyle="{StaticResource InsightErrorRow}"
                     AutoGenerateColumns="False" IsReadOnly="True" CanUserSortColumns="True" SelectionMode="Single" FontSize="12" RowHeight="26">
             <DataGrid.Columns>
@@ -353,7 +353,7 @@
           </DataGrid>
           <TextBlock Grid.Row="3" Text="{Binding Insight.RoeSummaryText}" Style="{StaticResource MutedText}" Margin="0,8,0,6"
                      AutomationProperties.AutomationId="roe.summary" />
-          <DataGrid Grid.Row="4" AutomationProperties.AutomationId="roe.grid" AutomationProperties.Name="ResponseOnEvent setups"
+          <DataGrid common:GridEmptyState.Text="No ResponseOnEvent setups" Grid.Row="4" AutomationProperties.AutomationId="roe.grid" AutomationProperties.Name="ResponseOnEvent setups"
                     ItemsSource="{Binding Insight.RoeSetups}"
                     AutoGenerateColumns="False" IsReadOnly="True" CanUserSortColumns="True" SelectionMode="Single" FontSize="12" RowHeight="26">
             <DataGrid.Columns>
@@ -366,7 +366,7 @@
               <DataGridTextColumn Header="Responses" Binding="{Binding LinkedEvents}" Width="*" MinWidth="80" />
             </DataGrid.Columns>
           </DataGrid>
-          <DataGrid Grid.Row="5" Margin="0,8,0,0" AutomationProperties.AutomationId="roe.eventsGrid" AutomationProperties.Name="ResponseOnEvent responses"
+          <DataGrid common:GridEmptyState.Text="No ResponseOnEvent responses" Grid.Row="5" Margin="0,8,0,0" AutomationProperties.AutomationId="roe.eventsGrid" AutomationProperties.Name="ResponseOnEvent responses"
                     ItemsSource="{Binding Insight.RoeEvents}"
                     AutoGenerateColumns="False" IsReadOnly="True" CanUserSortColumns="True" SelectionMode="Single" FontSize="12" RowHeight="26">
             <DataGrid.Columns>
@@ -392,7 +392,7 @@
             <TextBlock Text="{Binding Insight.NoSecretsText}" Style="{StaticResource MutedText}" FontSize="11" Margin="0,2,0,0"
                        AutomationProperties.AutomationId="security.noSecrets" />
           </StackPanel>
-          <DataGrid Grid.Row="1" AutomationProperties.AutomationId="security.attemptsGrid" AutomationProperties.Name="SecurityAccess attempts"
+          <DataGrid common:GridEmptyState.Text="No SecurityAccess attempts" Grid.Row="1" AutomationProperties.AutomationId="security.attemptsGrid" AutomationProperties.Name="SecurityAccess attempts"
                     ItemsSource="{Binding Insight.SecurityAttempts}" RowStyle="{StaticResource InsightProblemRow}"
                     AutoGenerateColumns="False" IsReadOnly="True" CanUserSortColumns="True" SelectionMode="Single" FontSize="12.5" RowHeight="28">
             <DataGrid.Columns>
@@ -411,7 +411,7 @@
           <TextBlock Grid.Row="1" Style="{StaticResource InsightEmptyText}" AutomationProperties.AutomationId="security.empty"
                      Text="No SecurityAccess (service 0x27) attempts were found."
                      Visibility="{Binding Insight.HasNoSecurityAttempts, Converter={StaticResource VisibleWhenTrue}}" />
-          <DataGrid Grid.Row="2" Margin="0,8,0,0" AutomationProperties.AutomationId="security.findingsGrid" AutomationProperties.Name="SecurityAccess findings"
+          <DataGrid common:GridEmptyState.Text="No SecurityAccess findings" Grid.Row="2" Margin="0,8,0,0" AutomationProperties.AutomationId="security.findingsGrid" AutomationProperties.Name="SecurityAccess findings"
                     ItemsSource="{Binding Insight.SecurityFindings}" RowStyle="{StaticResource InsightErrorRow}"
                     AutoGenerateColumns="False" IsReadOnly="True" CanUserSortColumns="True" SelectionMode="Single" FontSize="12" RowHeight="26">
             <DataGrid.Columns>
@@ -431,7 +431,7 @@
           </Grid.RowDefinitions>
           <TextBlock Text="{Binding Insight.StateSummaryText}" Style="{StaticResource MutedText}" Margin="0,0,0,6"
                      AutomationProperties.AutomationId="state.summary" />
-          <DataGrid Grid.Row="1" AutomationProperties.AutomationId="state.grid" AutomationProperties.Name="ECU state lanes"
+          <DataGrid common:GridEmptyState.Text="No ECU state changes to show" Grid.Row="1" AutomationProperties.AutomationId="state.grid" AutomationProperties.Name="ECU state lanes"
                     ItemsSource="{Binding Insight.StateLanes}"
                     AutoGenerateColumns="False" IsReadOnly="True" CanUserSortColumns="True" SelectionMode="Single" FontSize="12.5" RowHeight="28">
             <DataGrid.Columns>
@@ -487,7 +487,7 @@
           <TextBlock Text="{Binding Insight.CatalogHintText}" Style="{StaticResource MutedText}" FontSize="11" TextWrapping="Wrap"
                      Margin="0,2,0,0" AutomationProperties.AutomationId="conformance.catalogHint" />
         </StackPanel>
-        <DataGrid Grid.Row="2" x:Name="ConformanceGrid" AutomationProperties.AutomationId="conformance.grid"
+        <DataGrid common:GridEmptyState.Text="No conformance findings to show" Grid.Row="2" x:Name="ConformanceGrid" AutomationProperties.AutomationId="conformance.grid"
                   AutomationProperties.Name="Conformance findings" ItemsSource="{Binding Insight.VisibleConformance}"
                   SelectedItem="{Binding Insight.SelectedConformance, Mode=TwoWay}" RowStyle="{StaticResource InsightErrorRow}"
                   MouseDoubleClick="OnConformanceGridDoubleClick" SelectionChanged="OnConformanceGridSelectionChanged"

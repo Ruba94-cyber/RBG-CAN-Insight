@@ -1,6 +1,7 @@
 <Window x:Class="RbgCanInsight.App.VehicleEventSettingsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:common="clr-namespace:RbgCanInsight.App.Common"
         xmlns:ins="clr-namespace:RbgCanInsight.Analysis.Insight;assembly=RbgCanInsight.Analysis"
         Title="Vehicle event settings" Width="760" Height="680" MinWidth="560" MinHeight="420"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
@@ -89,7 +90,7 @@
         <TextBlock FontWeight="SemiBold" Text="Signal level rules" Margin="0,12,0,2" />
         <TextBlock x:Name="PreservedText" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap"
                    AutomationProperties.AutomationId="eventSettings.preserved" />
-        <DataGrid AutomationProperties.Name="Rules table" x:Name="RulesGrid" AutoGenerateColumns="False" CanUserAddRows="False" Height="170" Margin="0,4,0,4"
+        <DataGrid common:GridEmptyState.Text="No signal level rules defined" AutomationProperties.Name="Rules table" x:Name="RulesGrid" AutoGenerateColumns="False" CanUserAddRows="False" Height="170" Margin="0,4,0,4"
                   HeadersVisibility="Column" SelectionMode="Single" CellEditEnding="OnRuleEdited"
                   Background="{DynamicResource SurfaceInputBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
                   AutomationProperties.AutomationId="eventSettings.rules">
@@ -150,7 +151,7 @@
           <TextBlock Style="{StaticResource FieldLabel}" Text="Events per stream" />
           <TextBox Style="{StaticResource FieldBox}" Text="{Binding E2eMaxEvents, UpdateSourceTrigger=PropertyChanged}" TextChanged="OnFieldChanged" AutomationProperties.AutomationId="eventSettings.e2eMaxEvents" />
         </WrapPanel>
-        <DataGrid x:Name="E2eGrid" AutoGenerateColumns="False" CanUserAddRows="False" Height="140" Margin="0,4,0,4"
+        <DataGrid common:GridEmptyState.Text="No E2E streams defined" x:Name="E2eGrid" AutoGenerateColumns="False" CanUserAddRows="False" Height="140" Margin="0,4,0,4"
                   HeadersVisibility="Column" SelectionMode="Single" CellEditEnding="OnRuleEdited"
                   Background="{DynamicResource SurfaceInputBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
                   AutomationProperties.AutomationId="eventSettings.e2eConfigs" AutomationProperties.Name="E2E streams">
@@ -189,7 +190,7 @@
           <TextBlock Style="{StaticResource FieldLabel}" Text="Events per route" />
           <TextBox Style="{StaticResource FieldBox}" Text="{Binding GatewayMaxEvents, UpdateSourceTrigger=PropertyChanged}" TextChanged="OnFieldChanged" AutomationProperties.AutomationId="eventSettings.gatewayMaxEvents" />
         </WrapPanel>
-        <DataGrid x:Name="GatewayGrid" AutoGenerateColumns="False" CanUserAddRows="False" Height="140" Margin="0,4,0,4"
+        <DataGrid common:GridEmptyState.Text="No gateway routes defined" x:Name="GatewayGrid" AutoGenerateColumns="False" CanUserAddRows="False" Height="140" Margin="0,4,0,4"
                   HeadersVisibility="Column" SelectionMode="Single" CellEditEnding="OnRuleEdited"
                   Background="{DynamicResource SurfaceInputBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
                   AutomationProperties.AutomationId="eventSettings.gatewayRoutes" AutomationProperties.Name="Gateway routes">
