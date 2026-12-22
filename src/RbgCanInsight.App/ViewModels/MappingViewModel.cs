@@ -467,8 +467,10 @@ public sealed class MappingViewModel : ObservableObject
             return;
         }
 
-        DidAliasStore.Save(SelectedRow.Did, candidate.Database, candidate.Message, candidate.Signal);
-        StatusMessage = $"Remembered: \"{SelectedRow.Name}\" → {candidate.Message.Name}.{candidate.Signal.Name}";
+        var saved = DidAliasStore.Save(SelectedRow.Did, candidate.Database, candidate.Message, candidate.Signal);
+        StatusMessage = saved
+            ? $"Remembered: \"{SelectedRow.Name}\" → {candidate.Message.Name}.{candidate.Signal.Name}"
+            : "The alias could not be written to disk; it is kept only until the application closes.";
     });
 
     public RelayCommand ForgetAliasCommand => _forgetAliasCommand ??= new RelayCommand(() =>
@@ -478,8 +480,9 @@ public sealed class MappingViewModel : ObservableObject
             return;
         }
 
-        DidAliasStore.Remove(SelectedRow.Did);
-        StatusMessage = $"Forgot learned alias for \"{SelectedRow.Name}\".";
+        StatusMessage = DidAliasStore.Remove(SelectedRow.Did)
+            ? $"Forgot learned alias for \"{SelectedRow.Name}\"."
+            : "The alias file could not be written; the alias will return when the application restarts.";
     });
 
     public int CatalogCount => _catalogs.Count;

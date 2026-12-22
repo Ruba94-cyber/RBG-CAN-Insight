@@ -85,7 +85,8 @@ public sealed partial class MainViewModel
         return new Analysis.Projects.ProjectSessionSource(root, id, [.. session.Files.Select(file => file.Entry.RelativePath)]);
     }
 
-    public IReadOnlyList<NativeFileReference> CaptureConfigurationSources(string configurationDirectory)
+    public IReadOnlyList<NativeFileReference> CaptureConfigurationSources(string configurationDirectory,
+        ICollection<string>? unreadable = null)
     {
         var references = new List<NativeFileReference>();
         void Add(string kind, string? path)
@@ -100,7 +101,7 @@ public sealed partial class MainViewModel
                 }
                 catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException)
                 {
-                    /* a session whose folder cannot be read now simply has no reference */
+                    unreadable?.Add(path!); // no reference can be recorded; the caller says so
                 }
 
                 return;
@@ -108,7 +109,10 @@ public sealed partial class MainViewModel
 
             if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return;
             try { references.Add(NativeSourceReferenceChecker.Describe(kind, path, configurationDirectory)); }
-            catch (IOException) { /* a file that cannot be read now simply has no reference */ }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                unreadable?.Add(path); // no reference can be recorded; the caller says so
+            }
         }
         var traces = _traceWorkspacePaths.Count > 0 ? _traceWorkspacePaths.ToArray() : [_tracePath];
         foreach (var path in traces.Distinct(StringComparer.OrdinalIgnoreCase)) Add(NativeSourceReferenceChecker.KindTrace, path);

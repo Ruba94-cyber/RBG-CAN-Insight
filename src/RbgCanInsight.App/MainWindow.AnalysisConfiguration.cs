@@ -103,7 +103,8 @@ public partial class MainWindow
             var configurationName = Path.GetFileNameWithoutExtension(dialog.FileName);
             // Source files are hashed off the UI thread (SHA-256 + size, so a later load can tell "same / modified / missing").
             var configurationDirectory = Path.GetDirectoryName(Path.GetFullPath(dialog.FileName)) ?? string.Empty;
-            var sources = await Task.Run(() => _viewModel.CaptureConfigurationSources(configurationDirectory));
+            var unreadable = new List<string>();
+            var sources = await Task.Run(() => _viewModel.CaptureConfigurationSources(configurationDirectory, unreadable));
             var extras = _viewModel.CaptureConfigurationState(sources, out var markersOmitted);
             new NativeAnalysisConfigurationStore(dialog.FileName).Write(new NativeAnalysisConfiguration(
                 NativeAnalysisConfigurationStore.CurrentSchemaVersion,
@@ -116,7 +117,8 @@ public partial class MainWindow
                 extras));
             _viewModel.StatusText = $"Saved {bindings.Length:N0} signal binding(s), {sources.Count:N0} source file reference(s), " +
                 $"{extras.MarkerList.Count:N0} marker(s) and the current filters/cursor to {Path.GetFileName(dialog.FileName)}." +
-                (markersOmitted > 0 ? $" {markersOmitted:N0} marker(s) were NOT saved (limit 5,000)." : string.Empty);
+                (markersOmitted > 0 ? $" {markersOmitted:N0} marker(s) were NOT saved (limit 5,000)." : string.Empty) +
+                (unreadable.Count > 0 ? $" {unreadable.Count:N0} source file(s) could not be read and are NOT referenced." : string.Empty);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or InvalidDataException or NotSupportedException or System.Text.Json.JsonException)
         {

@@ -1638,8 +1638,9 @@ public sealed class TraceViewModel : ObservableObject
             SelectedRuleBookmark = preset;
         }
 
-        SaveRuleBookmarkPresets();
-        FindStatus = $"rule set saved: {name}";
+        FindStatus = SaveRuleBookmarkPresets()
+            ? $"rule set saved: {name}"
+            : $"rule set {name} could not be written to disk; it is kept only for this session";
     }
 
     private void DeleteSelectedRuleBookmarkPreset()
@@ -1654,8 +1655,9 @@ public sealed class TraceViewModel : ObservableObject
         RuleBookmarkPresets.Remove(SelectedRuleBookmark);
         SelectedRuleBookmark = null;
         RuleSetName = string.Empty;
-        SaveRuleBookmarkPresets();
-        FindStatus = $"rule set deleted: {name}";
+        FindStatus = SaveRuleBookmarkPresets()
+            ? $"rule set deleted: {name}"
+            : $"rule set {name} could not be removed from disk; it will return after a restart";
     }
 
     private void SetAllRuleLinesEnabled(bool isEnabled)
@@ -1751,11 +1753,12 @@ public sealed class TraceViewModel : ObservableObject
         }
         catch
         {
+            RbgCanInsight.App.Common.UnreadableFile.Keep(RuleBookmarkPresetPath);
             // Rule presets are convenience-only; malformed local config must not block trace analysis.
         }
     }
 
-    private void SaveRuleBookmarkPresets()
+    private bool SaveRuleBookmarkPresets()
     {
         try
         {
@@ -1763,10 +1766,12 @@ public sealed class TraceViewModel : ObservableObject
             File.WriteAllText(
                 RuleBookmarkPresetPath,
                 JsonSerializer.Serialize(RuleBookmarkPresets.OrderBy(item => item.Name, StringComparer.OrdinalIgnoreCase), new JsonSerializerOptions { WriteIndented = true }));
+            return true;
         }
         catch
         {
-            // Best effort.
+            // Best effort: the caller tells the user.
+            return false;
         }
     }
 

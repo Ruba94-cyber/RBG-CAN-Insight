@@ -32,21 +32,23 @@ public static class DidAliasStore
         return Cache.Value.GetValueOrDefault(Normalize(did.Name));
     }
 
-    public static void Save(DidParameter did, string database, DbcMessage message, DbcSignal signal)
+    /// <summary>False when the alias is only kept for this session because the file could not be written.</summary>
+    public static bool Save(DidParameter did, string database, DbcMessage message, DbcSignal signal)
     {
         var alias = new DidAlias(
             did.Name, message.Name, signal.Name, did.Did, did.Ecu,
             database, message.Identifier, message.IsExtended);
         Cache.Value[Key(alias)] = alias;
-        Persist();
+        return Persist();
     }
 
-    public static void Remove(DidParameter did)
+    /// <summary>False when the removal could not be written to disk.</summary>
+    public static bool Remove(DidParameter did)
     {
         var changed = Cache.Value.Remove(Key(new DidAlias(did.Name, "", "", did.Did, did.Ecu)));
         // The user may be removing a pre-migration, name-only alias.
         changed |= Cache.Value.Remove(Normalize(did.Name));
-        if (changed) Persist();
+        return !changed || Persist();
     }
 
     private static Dictionary<string, DidAlias> Load()
@@ -65,11 +67,12 @@ public static class DidAliasStore
         }
         catch
         {
+            UnreadableFile.Keep(AliasPath);
             return new Dictionary<string, DidAlias>();
         }
     }
 
-    private static void Persist()
+    private static bool Persist()
     {
         try
         {
@@ -77,10 +80,12 @@ public static class DidAliasStore
             File.WriteAllText(AliasPath,
                 JsonSerializer.Serialize(Cache.Value.Values.ToArray(),
                     new JsonSerializerOptions { WriteIndented = true }));
+            return true;
         }
         catch
         {
-            // Profile may be read-only; do not interrupt offline analysis.
+            // Profile may be read-only; do not interrupt offline analysis (the caller tells the user).
+            return false;
         }
     }
 }
