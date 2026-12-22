@@ -35,6 +35,7 @@ public sealed class DiagnosticInsightViewModel : ObservableObject
     private int _eventCategoryIndex;
     private int _eventSeverityIndex;
     private string _eventSearchText = "";
+    private bool _eventFreezeFramesOnly;
     private VehicleEventRow? _selectedEvent;
 
     // DTC stories
@@ -140,7 +141,7 @@ public sealed class DiagnosticInsightViewModel : ObservableObject
         Interlocked.Increment(ref _specVersion);
 
         _eventList.SetEvents(report.Events, report.Catalog);
-        _eventList.SetFilter(_eventCategoryIndex, _eventSeverityIndex, _eventSearchText);
+        _eventList.SetFilter(_eventCategoryIndex, _eventSeverityIndex, _eventSearchText, _eventFreezeFramesOnly);
         _selectedEvent = null;
         RaiseEvents();
 
@@ -214,6 +215,12 @@ public sealed class DiagnosticInsightViewModel : ObservableObject
         set { if (SetProperty(ref _eventSearchText, value ?? "")) RefilterEvents(); }
     }
 
+    public bool EventFreezeFramesOnly
+    {
+        get => _eventFreezeFramesOnly;
+        set { if (SetProperty(ref _eventFreezeFramesOnly, value)) RefilterEvents(); }
+    }
+
     public VehicleEventRow? SelectedEvent
     {
         get => _selectedEvent;
@@ -225,7 +232,7 @@ public sealed class DiagnosticInsightViewModel : ObservableObject
     private void RefilterEvents()
     {
         var previous = _selectedEvent?.Index;
-        _eventList.SetFilter(_eventCategoryIndex, _eventSeverityIndex, _eventSearchText);
+        _eventList.SetFilter(_eventCategoryIndex, _eventSeverityIndex, _eventSearchText, _eventFreezeFramesOnly);
         OnPropertyChanged(nameof(VisibleEvents));
         OnPropertyChanged(nameof(EventsSummaryText));
         SelectedEvent = previous is { } index ? _eventList.VisibleRowAt(index) : null;
@@ -266,6 +273,8 @@ public sealed class DiagnosticInsightViewModel : ObservableObject
             _eventCategoryIndex = 0;
             _eventSeverityIndex = 0;
             _eventSearchText = "";
+            _eventFreezeFramesOnly = false;
+            OnPropertyChanged(nameof(EventFreezeFramesOnly));
             OnPropertyChanged(nameof(EventCategoryIndex));
             OnPropertyChanged(nameof(EventSeverityIndex));
             OnPropertyChanged(nameof(EventSearchText));

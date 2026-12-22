@@ -53,6 +53,10 @@ public sealed class VehicleEventList
     public int CategoryIndex { get; private set; }
     public int SeverityIndex { get; private set; }
     public string SearchText { get; private set; } = "";
+    public bool FreezeFramesOnly { get; private set; }
+
+    /// <summary>Kind of a J1939 freeze-frame event, offered as a one-click filter.</summary>
+    public const string FreezeFrameKindId = "dtc.j1939.freeze-frame";
 
     public static string CategoryName(VehicleEventCategory category) => category switch
     {
@@ -86,19 +90,23 @@ public sealed class VehicleEventList
         Refresh();
     }
 
-    public void SetFilter(int categoryIndex, int severityIndex, string? search)
+    public void SetFilter(int categoryIndex, int severityIndex, string? search, bool freezeFramesOnly = false)
     {
+        FreezeFramesOnly = freezeFramesOnly;
         CategoryIndex = Math.Clamp(categoryIndex, 0, CategoryChoices.Count - 1);
         SeverityIndex = Math.Clamp(severityIndex, 0, SeverityChoices.Count - 1);
         SearchText = search ?? "";
         Refresh();
     }
 
-    private void Refresh() => _visible = Apply(_all, CategoryIndex, SeverityIndex, SearchText);
+    private void Refresh() => _visible = Apply(_all, CategoryIndex, SeverityIndex, SearchText, FreezeFramesOnly);
 
-    public static IReadOnlyList<VehicleEventRow> Apply(IEnumerable<VehicleEventRow> rows, int categoryIndex, int severityIndex, string? search)
+    public static IReadOnlyList<VehicleEventRow> Apply(IEnumerable<VehicleEventRow> rows, int categoryIndex, int severityIndex, string? search,
+        bool freezeFramesOnly = false)
     {
         var query = rows;
+        if (freezeFramesOnly)
+            query = query.Where(r => r.Event.KindId == FreezeFrameKindId);
         if (categoryIndex > 0 && categoryIndex <= Categories.Count)
         {
             var category = Categories[categoryIndex - 1];

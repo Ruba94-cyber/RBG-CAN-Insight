@@ -72,6 +72,20 @@ public sealed class VehicleEventListTests
     }
 
     [Fact]
+    public void FreezeFrameFilterKeepsOnlyThatKindAndCombinesWithTheOthers()
+    {
+        var list = new VehicleEventList();
+        list.SetEvents([.. Events, new VehicleEvent(5_000_000, VehicleEventList.FreezeFrameKindId, VehicleEventCategory.Dtc,
+            VehicleEventSeverity.Info, "Freeze frame stored", [0], "ECU A")]);
+        list.SetFilter(0, 0, null, freezeFramesOnly: true);
+        Assert.Equal("Freeze frame stored", Assert.Single(list.Visible).Description);
+        list.SetFilter(0, 1, null, freezeFramesOnly: true);
+        Assert.Empty(list.Visible);
+        list.SetFilter(0, 0, null);
+        Assert.Equal(5, list.Visible.Count);
+    }
+
+    [Fact]
     public void OutOfRangeChoicesAreClamped()
     {
         var list = Loaded();

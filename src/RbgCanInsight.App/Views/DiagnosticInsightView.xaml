@@ -89,6 +89,9 @@
           <ComboBox DockPanel.Dock="Left" Width="160" Margin="0,0,8,0" ItemsSource="{Binding Insight.EventSeverityChoices}"
                     SelectedIndex="{Binding Insight.EventSeverityIndex}"
                     AutomationProperties.Name="Event severity filter" AutomationProperties.AutomationId="events.severity" />
+          <CheckBox DockPanel.Dock="Left" Content="Freeze frames only" VerticalAlignment="Center" Margin="0,0,8,0"
+                    IsChecked="{Binding Insight.EventFreezeFramesOnly}" ToolTip="Show only J1939 freeze-frame events"
+                    AutomationProperties.Name="Freeze frames only" AutomationProperties.AutomationId="events.freezeFrames" />
           <Button DockPanel.Dock="Right" Content="Open frame" Command="{Binding Insight.OpenEventFrameCommand}" Margin="8,0,0,0"
                   ToolTip="Open the first frame of the selected event in the Trace" AutomationProperties.AutomationId="events.openFrame" />
           <TextBlock DockPanel.Dock="Right" Text="{Binding Insight.EventsSummaryText}" Style="{StaticResource MutedText}"
