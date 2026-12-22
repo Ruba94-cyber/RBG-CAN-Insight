@@ -73,8 +73,6 @@ public static class DiagnosticInsightBuilder
         var traceEnd = frames[^1].TimestampNanoseconds;
         var tracker = DiagnosticSessionStateTracker.Reconstruct(transactions,
             new DiagnosticStateOptions { InferS3Expiry = true, TraceEndNanoseconds = traceEnd });
-        var lanes = EcuStateLanes.Build(tracker.Changes);
-
         var conformance = new List<ConformanceRow>();
         conformance.AddRange(ConformanceRows.FromUds(UdsConformanceChecker.Check(transactions, cancellationToken)));
         var isoTp = IsoTpConformanceAnalyzer.Analyze(frames, new IsoTpConformanceOptions(), cancellationToken);
@@ -82,13 +80,16 @@ public static class DiagnosticInsightBuilder
 
         var catalog = catalogs is { Count: > 0 } ? new InsightCatalogContext(catalogs, conversations) : InsightCatalogContext.Empty;
         var driveCycles = BuildCycles(frames, conversations, services, cancellationToken);
+        var responseOnEvent = ResponseOnEventTracker.AnalyzePerEcu(transactions,
+            ecu => RoeCycleBoundaries.From(driveCycles, transactions, ecu), cancellationToken);
+        var lanes = EcuStateLanes.Build(tracker.Changes, responseOnEvent);
         return new DiagnosticInsightReport(events, stories, identities, transfers, security, lanes,
             ConformanceRows.WithCatalog(conformance, catalog), transactions, traceEnd)
         {
             Catalog = catalog,
             DriveCycles = driveCycles,
             Authentication = AuthenticationAnalyzer.Analyze(transactions, cancellationToken),
-            ResponseOnEvent = ResponseOnEventTracker.Analyze(transactions, RoeCycleBoundaries.From(driveCycles, transactions), cancellationToken)
+            ResponseOnEvent = responseOnEvent
         };
     }
 

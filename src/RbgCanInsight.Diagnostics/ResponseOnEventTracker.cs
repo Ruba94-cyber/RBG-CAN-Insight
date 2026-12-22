@@ -95,10 +95,20 @@ public static class ResponseOnEventTracker
     /// <param name="cycleBoundaries">Timestamps (ns) at which a power or drive cycle is known to have ended/started
     /// (shared by all ECUs). Null or empty means no boundary is available.</param>
     public static RoeReport Analyze(IReadOnlyList<DiagnosticTransaction> transactions, IReadOnlyList<long>? cycleBoundaries,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        AnalyzePerEcu(transactions, _ => cycleBoundaries ?? [], cancellationToken);
+
+    /// <summary>As <see cref="Analyze(IReadOnlyList{DiagnosticTransaction}, IReadOnlyList{long}, CancellationToken)"/>,
+    /// for boundaries that differ by ECU (an ECUReset restarts one ECU only).</summary>
+    public static RoeReport AnalyzePerEcu(IReadOnlyList<DiagnosticTransaction> transactions,
+        Func<string, IReadOnlyList<long>> cycleBoundaries, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(transactions);
-        var boundaries = (cycleBoundaries ?? []).OrderBy(b => b).ToArray();
+        ArgumentNullException.ThrowIfNull(cycleBoundaries);
+        var boundariesByEcu = new Dictionary<string, long[]>(StringComparer.OrdinalIgnoreCase);
+        long[] BoundariesOf(string name) => boundariesByEcu.TryGetValue(name, out var known)
+            ? known
+            : boundariesByEcu[name] = cycleBoundaries(name).OrderBy(b => b).ToArray();
         var findings = new List<RoeWindowFinding>();
         var setups = new List<RoeSetup>();
         var events = new List<RoeEvent>();
@@ -128,7 +138,7 @@ public static class ResponseOnEventTracker
                     var setup = new RoeSetup(setups.Count, ecu, type, EventNames[type], time, window,
                         Math.Max(0, Math.Min(recordLength, req.Length - 3)), service, RoeSetupState.Configured, null, null, 0,
                         t.FrameIndices);
-                    setups.Add(WithWindow(setup, boundaries));
+                    setups.Add(WithWindow(setup, BoundariesOf(ecu)));
                     break;
                 }
                 case 0x05:
@@ -187,9 +197,17 @@ public static class ResponseOnEventTracker
         bool Matches(RoeSetup s) => Same(s.Ecu, ecu) && s.SetupTimestampNanoseconds <= time &&
                                     (s.ServiceToRespondTo is null || s.ServiceToRespondTo == requestSid);
         RoeSetup? live = null;
+        // The latest setup whose window still covers the response wins; only when every window has expired is the
+        // latest one reported as answered late.
         for (var i = setups.Count - 1; i >= 0; i--)
-            if (Matches(setups[i]) && setups[i].State is RoeSetupState.Active or RoeSetupState.Configured)
-            { live = setups[i]; break; }
+        {
+            var s = setups[i];
+            if (!Matches(s) || s.State is not (RoeSetupState.Active or RoeSetupState.Configured)) continue;
+            live ??= s;
+            if (s.WindowDeadlineNanoseconds is { } end && time > end) continue;
+            live = s;
+            break;
+        }
         if (live is not null && live.WindowDeadlineNanoseconds is { } deadline && time > deadline)
         {
             setups[live.Id] = live with { LinkedEvents = live.LinkedEvents + 1 };

@@ -1,3 +1,5 @@
+using RbgCanInsight.Analysis;
+using RbgCanInsight.Analysis.Insight;
 using RbgCanInsight.Diagnostics;
 using RbgCanInsight.Tests.Synthetic;
 using Xunit;
@@ -146,6 +148,48 @@ public sealed class RoeWindowTests
         var proven = EcuStateLanes.Build(changes, ResponseOnEventTracker.Analyze(tx, [s0 + 1_000]));
         Assert.Contains(proven, s => s.Lane == EcuStateLaneKind.ResponseOnEvent && s.State == "Response on event window expired" && s.StartNanoseconds == s0 + 1_000);
         Assert.Equal(EcuStateLanes.Build(changes).Count, none.Count);
+    }
+
+    [Fact]
+    public void AnOlderInfiniteSetupStillCoversAResponseAfterANewerWindowExpired()
+    {
+        var t = Setup(0x02, out _);
+        t.UdsExchange(Req, Resp, H("86 01 03 08 19 02 08"), H("C6 01 01 03 08 19 02 08")).Advance(20);
+        var boundary = Transactions(t).Max(x => x.EndTimestampNanoseconds) + 1_000_000;
+        t.Advance(100);
+        Event(t);
+        var report = ResponseOnEventTracker.Analyze(Transactions(t), [boundary]);
+        Assert.Empty(report.WindowFindings);
+        Assert.Equal(0, Assert.Single(report.Events).SetupId);
+        Assert.False(report.Events[0].AfterWindow);
+    }
+
+    [Fact]
+    public void ResettingAnotherEcuDoesNotExpireTheWindow()
+    {
+        var t = Setup(0x03, out _);
+        t.UdsExchange(Req2, Resp2, H("11 01"), H("51 01")).Advance(100);
+        Event(t);
+        var report = Report(t);
+        Assert.False(Assert.Single(report.ResponseOnEvent!.Setups).WindowExpired);
+    }
+
+    [Fact]
+    public void TheReportStateLanesShowTheExpiredWindow()
+    {
+        var t = Setup(0x03, out _);
+        t.UdsExchange(Req, Resp, H("11 01"), H("51 01")).Advance(100);
+        Event(t);
+        var report = Report(t);
+        Assert.True(Assert.Single(report.ResponseOnEvent!.Setups).WindowExpired);
+        Assert.Contains(report.StateSegments, s => s.State == "Response on event window expired");
+    }
+
+    private static DiagnosticInsightReport Report(TraceBuilder t)
+    {
+        var frames = t.ToFrames();
+        var transactions = UdsTransactionAnalyzer.Analyze(frames);
+        return DiagnosticInsightBuilder.Build(frames, DiagnosticConversationBuilder.Build(frames, transactions), transactions, null);
     }
 
     [Fact]
