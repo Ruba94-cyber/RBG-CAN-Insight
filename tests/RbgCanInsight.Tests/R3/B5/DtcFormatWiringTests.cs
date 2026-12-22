@@ -13,10 +13,10 @@ public sealed class DtcFormatWiringTests
     public void DecoderPassesTheLearnedFormatToTheRecordDecoder()
     {
         byte[] request = [0x19, 0x04, 0x6E, 0x00, 0x03, 0xFF];
-        byte[] response = [0x59, 0x04, 0x6E, 0x00, 0x03, 0x05, 0x09, 0x01, 0x00];
+        byte[] response = [0x59, 0x04, 0x6E, 0x00, 0x03, 0x09, 0x01, 0x00];
         var learned = UdsServiceDecoder.Decode(Message(0x7E0, request), [Message(0x7E8, response, 1000)], [], null, DtcFormat.J1939);
         var record = Assert.Single(learned.DtcRecords);
-        Assert.Equal("SPN 110 FMI 3 OC 5", record.DtcText);
+        Assert.Equal("SPN 110 FMI 3", record.DtcText);
         Assert.Equal((byte)0x09, record.Status);
     }
 
@@ -34,7 +34,7 @@ public sealed class DtcFormatWiringTests
     }
 
     [Fact]
-    public void WithoutLearnedFormatTheThreeByteLayoutIsKept()
+    public void WithoutLearnedFormatTheDtcStaysHexadecimal()
     {
         byte[] request = [0x19, 0x04, 0x6E, 0x00, 0x03, 0xFF];
         byte[] response = [0x59, 0x04, 0x6E, 0x00, 0x03, 0x09, 0x01, 0x00];

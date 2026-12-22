@@ -5,64 +5,74 @@ using Xunit;
 
 namespace RbgCanInsight.Tests.R3.B1;
 
-/// <summary>R3-05: ReadDTCInformation responses with DTCFormatIdentifier 0x02 (J1939 four-byte DTC) and WWH-OBD
-/// routing. The byte placement of the fourth byte is unverified; these tests pin the documented layout and the
-/// agreement with the J1939 DM1 decoder.</summary>
+/// <summary>R3-05: ReadDTCInformation responses with DTCFormatIdentifier 0x02 and WWH-OBD routing. The DTC is three
+/// bytes (SPN 19 bits + FMI 5 bits fill them; occurrence count and conversion method belong to J1939 DM messages only).
+/// A response that fits only a four-byte layout is kept raw. Not verified against the standard.</summary>
 public sealed class DtcFormat02Tests
 {
-    private static readonly byte[] Dtc = [0x6E, 0x00, 0x03, 0x05]; // SPN 110, FMI 3, OC 5
-    private static readonly byte[] Dtc2 = [0x64, 0x00, 0x04, 0x81]; // SPN 100, FMI 4, CM 1, OC 1
+    private static readonly byte[] Dtc = [0x6E, 0x00, 0x03]; // SPN 110, FMI 3
+    private static readonly byte[] Dtc2 = [0x64, 0x00, 0x04]; // SPN 100, FMI 4
 
     private static byte[] Concat(params byte[][] parts) => parts.SelectMany(p => p).ToArray();
 
     [Fact]
-    public void RenderIncludesOccurrenceAndConversionMethod()
-    {
-        Assert.Equal("SPN 110 FMI 3 OC 5", DtcFormats.Render(0x6E0003, DtcFormat.J1939, 0x05));
-        Assert.Equal("SPN 100 FMI 4 OC 1 CM 1", DtcFormats.Render(0x640004, DtcFormat.J1939, 0x81));
-        // Without a fourth byte or with another format the existing rendering is unchanged.
-        Assert.Equal("SPN 110 FMI 3", DtcFormats.Render(0x6E0003, DtcFormat.J1939, null));
-        Assert.Equal("SPN 110 FMI 3", DtcFormats.Render(0x6E0003, DtcFormat.J1939));
-        Assert.Equal(DtcFormats.Render(0x0133AB, DtcFormat.Iso15031), DtcFormats.Render(0x0133AB, DtcFormat.Iso15031, 0x05));
-        Assert.Equal(1, DtcFormats.ExtraBytes(DtcFormat.J1939));
-        Assert.Equal(0, DtcFormats.ExtraBytes(DtcFormat.Iso15031));
-        Assert.Equal(0, DtcFormats.ExtraBytes(null));
-    }
-
-    [Fact]
-    public void StatusListWithLearnedJ1939Format_CarriesTheFourthByte()
+    public void StatusListWithLearnedJ1939Format_UsesThreeByteDtcs()
     {
         var response = Concat([0x59, 0x02, 0xFF], Dtc, [0x09], Dtc2, [0x2F]);
         var report = DtcReportParser.Parse(response, DtcFormat.J1939)!;
         Assert.True(report.IsClean);
-        Assert.Equal(2, report.Entries.Count);
-        Assert.Equal(0x6E0003, report.Entries[0].Code);
-        Assert.Equal((byte)0x05, report.Entries[0].Extra);
-        Assert.Equal((byte)0x09, report.Entries[0].Status);
-        Assert.Equal((byte)0x81, report.Entries[1].Extra);
-        Assert.Equal((byte)0x2F, report.Entries[1].Status);
-        Assert.Equal("SPN 100 FMI 4 OC 1 CM 1", DtcFormats.Render(report.Entries[1].Code, DtcFormat.J1939, report.Entries[1].Extra));
+        Assert.Equal([(0x6E0003, (byte?)0x09), (0x640004, 0x2F)], report.Entries.Select(e => (e.Code, e.Status)));
+        Assert.Equal("SPN 100 FMI 4", DtcFormats.Render(report.Entries[1].Code, DtcFormat.J1939));
     }
 
     [Fact]
-    public void MixedFormatsInOneTrace_AreParsedPerResponseFormat()
+    public void DecodedDtcsRecordsAndParserAgreeOnThreeByteDtcs()
     {
-        // Same 5-byte-per-record shape, interpreted with two different learned formats.
-        var iso = Concat([0x59, 0x02, 0xFF], [0x01, 0x33, 0xAB, 0x09], [0x02, 0x44, 0xCD, 0x08]); // two 3-byte DTC + status
-        var asIso = DtcReportParser.Parse(iso)!;
-        Assert.Equal(2, asIso.Entries.Count);
-        Assert.All(asIso.Entries, e => Assert.Null(e.Extra));
-        var asJ1939 = DtcReportParser.Parse(Concat([0x59, 0x02, 0xFF], Dtc, [0x09]), DtcFormat.J1939)!;
-        var entry = Assert.Single(asJ1939.Entries);
-        Assert.Equal((byte)0x05, entry.Extra);
-        // A count response names its own format and is unaffected by the learned one.
+        var list = UdsServiceDecoder.Decode(Message([0x19, 0x02, 0xFF]), [Message(Concat([0x59, 0x02, 0xFF], Dtc, [0x09]))],
+            [], null, DtcFormat.J1939);
+        var dtc = Assert.Single(list.Dtcs);
+        Assert.Equal((0x6E0003, "SPN 110 FMI 3", (byte?)0x09), (dtc.Code, dtc.CodeText, dtc.Status));
+
+        var snapshot = UdsServiceDecoder.Decode(Message([0x19, 0x04, 0x6E, 0x00, 0x03, 0xFF]),
+            [Message(Concat([0x59, 0x04], Dtc, [0x09], [0x01, 0x00]))], [], null, DtcFormat.J1939);
+        var record = Assert.Single(snapshot.DtcRecords);
+        Assert.Equal((0x6E0003, "SPN 110 FMI 3", (byte?)0x09, 1), (record.Code, record.DtcText, record.Status, record.RecordNumber));
+        Assert.Equal("SPN 110 FMI 3", Assert.Single(snapshot.Dtcs).CodeText);
+    }
+
+    private static IsoTpMessage Message(byte[] payload) => new(0, 0x7E8, false, 0, 0, [0], payload, true, string.Empty);
+
+    [Theory]
+    [InlineData("59 02 FF 6E 00 03 05 09")] // one "four-byte DTC + status" record
+    [InlineData("59 03 6E 00 03 05 01")]
+    [InlineData("59 14 6E 00 03 05 10")]
+    [InlineData("59 04 6E 00 03 05 09")]
+    [InlineData("59 06 6E 00 03 05 09")]
+    [InlineData("59 18 01 6E 00 03 05 09")]
+    [InlineData("59 42 33 FF FF 02 40 6E 00 03 05 09")]
+    public void LengthThatFitsOnlyAFourByteDtcStaysRawAndIsFlagged(string hex)
+    {
+        var response = Convert.FromHexString(hex.Replace(" ", ""));
+        var report = DtcReportParser.Parse(response, DtcFormat.J1939)!;
+        Assert.Empty(report.Entries);
+        Assert.Contains(report.Issues, i => i.Contains("non-standard"));
+        Assert.Empty(DtcRecordDecoder.Decode(response, [0x19, response[1], 0x6E, 0x00, 0x03, 0xFF], [], null, DtcFormat.J1939));
+        var decoded = UdsServiceDecoder.Decode(Message([0x19, response[1], 0x6E, 0x00, 0x03, 0xFF]), [Message(response)],
+            [], null, DtcFormat.J1939);
+        Assert.Empty(decoded.Dtcs);
+        Assert.Contains("non-standard", decoded.ResponseSummary);
+    }
+
+    [Fact]
+    public void CountResponseNamesItsOwnFormat()
+    {
         var count = DtcReportParser.Parse([0x59, 0x01, 0xFF, 0x02, 0x00, 0x03], DtcFormat.Iso15031)!;
         Assert.Equal(DtcFormat.J1939, count.Format);
         Assert.Equal(3, count.Count);
     }
 
     [Fact]
-    public void WwhReport_UsesItsOwnFormatIdentifier_ToWidenRecords()
+    public void WwhReport_WithJ1939FormatIdentifier_UsesThreeByteDtcs()
     {
         // 0x42: group, status availability mask, severity availability mask, format id, then severity + DTC + status.
         var response = Concat([0x59, 0x42, 0x33, 0xFF, 0xFF, 0x02], [0x40], Dtc, [0x09]);
@@ -70,10 +80,10 @@ public sealed class DtcFormat02Tests
         Assert.True(report.IsClean);
         var e = Assert.Single(report.Entries);
         Assert.Equal((byte)0x40, e.Severity);
-        Assert.Equal((byte)0x05, e.Extra);
         Assert.Equal((byte)0x09, e.Status);
         var text = WwhObdDecoder.DescribeEntry(report, e);
-        Assert.Contains("SPN 110 FMI 3 OC 5", text);
+        Assert.Contains("SPN 110 FMI 3", text);
+        Assert.DoesNotContain(" OC ", text);
         Assert.Contains("checkAtNextHalt", text);
         Assert.Contains("emissions-system group", WwhObdDecoder.DescribeReport(report));
         Assert.Contains("SAE J1939-73", WwhObdDecoder.DescribeReport(report));
@@ -81,54 +91,25 @@ public sealed class DtcFormat02Tests
     }
 
     [Fact]
-    public void TruncatedFormat02Records_ReportAnIssueAndKeepWholeRecords()
+    public void TruncatedFormat02Responses_NeverThrow()
     {
-        var full = Concat([0x59, 0x02, 0xFF], Dtc, [0x09], Dtc2, [0x2F]);
-        for (var cut = 3; cut < full.Length; cut++)
+        var full = Concat([0x59, 0x04], Dtc, [0x09], [0x01, 0x01, 0xF4, 0x0C, 0x0F, 0xA0]);
+        for (var cut = 0; cut <= full.Length; cut++)
+        foreach (byte sub in new byte[] { 0x02, 0x03, 0x04, 0x05, 0x06, 0x10, 0x14, 0x18, 0x19 })
         {
-            var report = DtcReportParser.Parse(full.AsSpan(0, cut), DtcFormat.J1939)!;
-            var whole = (cut - 3) / 5;
-            Assert.Equal(whole, report.Entries.Count);
-            Assert.Equal((cut - 3) % 5 == 0, report.IsClean);
-        }
-        // Snapshot identification and fault counter shapes widen too and never throw when truncated.
-        for (var cut = 0; cut <= 14; cut++)
-        {
-            var bytes = Concat([0x59, 0x03], Dtc, [0x01], Dtc2, [0x02]).Take(cut).ToArray();
+            var bytes = full.Take(cut).ToArray();
+            if (bytes.Length > 1) bytes[1] = sub;
             Assert.Null(Record.Exception(() => DtcReportParser.Parse(bytes, DtcFormat.J1939)));
-            var counters = Concat([0x59, 0x14], Dtc, [0x10]).Take(cut).ToArray();
-            Assert.Null(Record.Exception(() => DtcReportParser.Parse(counters, DtcFormat.J1939)));
+            Assert.Null(Record.Exception(() => DtcRecordDecoder.Decode(bytes, [0x19, sub, 0x6E, 0x00, 0x03, 0xFF], [], null, DtcFormat.J1939)));
         }
-        var snap = DtcReportParser.Parse(Concat([0x59, 0x03], Dtc, [0x07]), DtcFormat.J1939)!;
-        var s = Assert.Single(snap.Entries);
-        Assert.Equal((byte)0x07, s.RecordNumber);
-        Assert.Equal((byte)0x05, s.Extra);
     }
 
     [Fact]
-    public void RecordDecoder_SnapshotWithJ1939Format_ReadsStatusAfterTheFourthByte()
+    public void RecordDecoder_StoredDataAndExtendedRecords_UseThreeByteDtcs()
     {
-        var response = Concat([0x59, 0x04], Dtc, [0x09], [0x01, 0x00]); // record 1, no identifiers
-        var request = new byte[] { 0x19, 0x04, 0x6E, 0x00, 0x03, 0xFF };
-        var record = Assert.Single(DtcRecordDecoder.Decode(response, request, [], null, DtcFormat.J1939));
-        Assert.Equal(0x6E0003, record.Code);
-        Assert.Equal((byte)0x09, record.Status);
-        Assert.Equal((byte)0x05, record.DtcExtraByte);
-        Assert.Equal(1, record.RecordNumber);
-        Assert.Equal("SPN 110 FMI 3 OC 5", record.DtcText);
-        // Default (no format) keeps the three-byte layout and a hexadecimal DTC text.
-        var plain = DtcRecordDecoder.Decode(Concat([0x59, 0x04, 0x6E, 0x00, 0x03, 0x09], [0x01, 0x00]), request, [], null);
-        Assert.Equal("0x6E0003", Assert.Single(plain).DtcText);
-        Assert.Null(plain[0].DtcExtraByte);
-    }
-
-    [Fact]
-    public void RecordDecoder_StoredDataAndExtendedRecords_FollowTheWiderDtc()
-    {
-        var stored = Concat([0x59, 0x05], [0x02], Dtc, [0x09], [0x00]); // record number, DTC4, status, 0 identifiers
+        var stored = Concat([0x59, 0x05], [0x02], Dtc, [0x09], [0x00]); // record number, DTC, status, 0 identifiers
         var s = Assert.Single(DtcRecordDecoder.Decode(stored, [0x19, 0x05, 0xFF], [], null, DtcFormat.J1939));
         Assert.Equal(2, s.RecordNumber);
-        Assert.Equal((byte)0x05, s.DtcExtraByte);
         Assert.Equal((byte)0x09, s.Status);
 
         var ext = Concat([0x59, 0x06], Dtc, [0x09], [0x03, 0xAA, 0xBB]);
@@ -136,23 +117,7 @@ public sealed class DtcFormat02Tests
         Assert.Equal(3, e.RecordNumber);
         Assert.Equal((byte)0x09, e.Status);
         Assert.Equal(DtcRecordKind.ExtendedData, e.Kind);
-        Assert.Equal("SPN 110 FMI 3 OC 5", e.DtcText);
-    }
-
-    [Fact]
-    public void RecordDecoder_TruncatedJ1939Responses_NeverThrow()
-    {
-        var full = Concat([0x59, 0x04], Dtc, [0x09], [0x01, 0x01, 0xF4, 0x0C, 0x0F, 0xA0]);
-        for (var cut = 0; cut <= full.Length; cut++)
-        {
-            var bytes = full.Take(cut).ToArray();
-            foreach (byte sub in new byte[] { 0x04, 0x05, 0x06, 0x10, 0x18, 0x19 })
-            {
-                var b = bytes.ToArray();
-                if (b.Length > 1) b[1] = sub;
-                Assert.Null(Record.Exception(() => DtcRecordDecoder.Decode(b, [0x19, sub, 0x6E, 0x00, 0x03, 0xFF], [], null, DtcFormat.J1939)));
-            }
-        }
+        Assert.Equal("SPN 110 FMI 3", e.DtcText);
     }
 
     [Fact]
@@ -182,18 +147,10 @@ public sealed class DtcFormat02Tests
     }
 
     [Fact]
-    public void FourthByte_AgreesWithTheJ1939DiagnosticDecoder_ForAllOccurrenceCounts()
+    public void SpnAndFmiAgreeWithTheJ1939DiagnosticDecoder()
     {
-        for (var oc = 0; oc < 128; oc++)
-        foreach (var cm in new[] { false, true })
-        {
-            var fourth = (byte)((cm ? 0x80 : 0) | oc);
-            Assert.True(J1939DiagnosticDecoder.TryDecode(J1939DiagnosticDecoder.Dm1Pgn, [0x00, 0xFF, 0x6E, 0x00, 0x23, fourth], out var dm1));
-            var d = Assert.Single(dm1!.Dtcs);
-            var (spn, fmi) = DtcFormats.J1939Parts(0x6E0023);
-            Assert.Equal(d.Spn, spn);
-            Assert.Equal(d.Fmi, fmi);
-            Assert.Equal(DtcFormats.J1939Extra(fourth), (d.ConversionMethod, d.OccurrenceCount));
-        }
+        Assert.True(J1939DiagnosticDecoder.TryDecode(J1939DiagnosticDecoder.Dm1Pgn, [0x00, 0xFF, 0x6E, 0x00, 0x23, 0x05], out var dm1));
+        var d = Assert.Single(dm1!.Dtcs);
+        Assert.Equal((d.Spn, d.Fmi), DtcFormats.J1939Parts(0x6E0023));
     }
 }

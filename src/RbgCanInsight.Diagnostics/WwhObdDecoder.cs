@@ -135,7 +135,7 @@ public static class WwhObdDecoder
     public static string DescribeEntry(DtcReport report, DtcReportEntry entry)
     {
         var format = report.Format;
-        var code = DtcFormats.Render(entry.Code, format is null or DtcFormat.Unknown ? DtcFormat.Unknown : format, entry.Extra);
+        var code = DtcFormats.Render(entry.Code, format is null or DtcFormat.Unknown ? DtcFormat.Unknown : format);
         var parts = new List<string> { code };
         if (entry.Severity is { } sev)
         {

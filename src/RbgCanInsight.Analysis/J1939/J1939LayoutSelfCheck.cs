@@ -41,11 +41,12 @@ public static class J1939LayoutSelfCheck
                 issues.Add(string.Create(CultureInfo.InvariantCulture, $"catalog PGN {e.Pgn} ({e.Acronym}) is not normalised"));
         }
 
-        // 3. The 4-byte DTC of format 0x02 gives the same SPN/FMI/OC as the DM1 decoder for the same bytes.
-        foreach (var (b0, b1, b2, b3) in new (byte, byte, byte, byte)[]
-                 { (0x6E, 0x00, 0x03, 0x05), (0xFF, 0xFF, 0xE1, 0x7F), (0x00, 0x01, 0x20, 0x81), (0x34, 0x12, 0x5F, 0x00) })
+        // 3. The 3-byte DTC of format 0x02 gives the same SPN/FMI as the first three bytes of a DM1 DTC.
+        //    (DM1 adds a fourth byte for occurrence count and conversion method; ReadDTCInformation does not.)
+        foreach (var (b0, b1, b2) in new (byte, byte, byte)[]
+                 { (0x6E, 0x00, 0x03), (0xFF, 0xFF, 0xE1), (0x00, 0x01, 0x20), (0x34, 0x12, 0x5F) })
         {
-            if (!J1939DiagnosticDecoder.TryDecode(J1939DiagnosticDecoder.Dm1Pgn, [0x00, 0xFF, b0, b1, b2, b3], out var dm1) || dm1 is null)
+            if (!J1939DiagnosticDecoder.TryDecode(J1939DiagnosticDecoder.Dm1Pgn, [0x00, 0xFF, b0, b1, b2, 0x01], out var dm1) || dm1 is null)
             {
                 issues.Add("DM1 decoder rejected a well-formed single-DTC payload");
                 continue;
@@ -53,14 +54,13 @@ public static class J1939LayoutSelfCheck
             var d = dm1.Dtcs.Count == 1 ? dm1.Dtcs[0] : null;
             var code24 = (b0 << 16) | (b1 << 8) | b2;
             var (spn, fmi) = DtcFormats.J1939Parts(code24);
-            var (cm, oc) = DtcFormats.J1939Extra(b3);
             if (d is null) { issues.Add("DM1 decoder dropped a DTC the format 0x02 parser keeps"); continue; }
-            if (d.Spn != spn || d.Fmi != fmi || d.OccurrenceCount != oc || d.ConversionMethod != cm)
+            if (d.Spn != spn || d.Fmi != fmi)
                 issues.Add(string.Create(CultureInfo.InvariantCulture,
-                    $"DM1 and format 0x02 disagree for bytes {b0:X2} {b1:X2} {b2:X2} {b3:X2}"));
-            var expected = string.Create(CultureInfo.InvariantCulture, $"SPN {d.Spn} FMI {d.Fmi} OC {d.OccurrenceCount}{(d.ConversionMethod ? " CM 1" : "")}");
-            if (DtcFormats.Render(code24, DtcFormat.J1939, b3) != expected)
-                issues.Add($"rendered format 0x02 text differs from the DM1 value for {b0:X2}{b1:X2}{b2:X2}{b3:X2}");
+                    $"DM1 and format 0x02 disagree for bytes {b0:X2} {b1:X2} {b2:X2}"));
+            var expected = string.Create(CultureInfo.InvariantCulture, $"SPN {d.Spn} FMI {d.Fmi}");
+            if (DtcFormats.Render(code24, DtcFormat.J1939) != expected)
+                issues.Add($"rendered format 0x02 text differs from the DM1 value for {b0:X2}{b1:X2}{b2:X2}");
         }
 
         // 4. Every severity byte and functional group yields text; known groups have names.

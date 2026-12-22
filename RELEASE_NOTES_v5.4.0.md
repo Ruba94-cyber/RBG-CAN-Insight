@@ -90,7 +90,7 @@ Retain the licensing terms of the previous releases: the GitHub build is free fo
 
 - **Title bar**: an asterisk after the title marks unsaved project changes.
 - **J1939**: DM12 and DM4 freeze-frame lifecycle events, DM14-DM16 and DM24-DM26 decoding (layouts marked unverified), recognition of UDS carried on J1939 transport sessions, a "J1939 UDS PGNs" list with detection and confirmation in the event settings, and conversations labelled "J1939 / UDS".
-- **DTC**: four-byte J1939 DTC format (0x02) and WWH-OBD reports use the format learned per ECU; several undeclared-number record layouts are no longer guessed.
+- **DTC**: J1939 format (0x02) DTCs in ReadDTCInformation are three bytes, shown as SPN / FMI (a response that fits only a four-byte layout is kept raw and flagged; not verified against the standard); WWH-OBD reports and later lists use the format learned per ECU; several undeclared-number record layouts are no longer guessed.
 - **ResponseOnEvent**: windows are judged against observed cycle boundaries (drive cycles, ECUReset) for the known eventWindowTime values; the setup list shows the note and late responses are labelled.
 - **Catalogs**: 0x2F IO control decoding from CDD/ODX, declared negative responses from CDD, packed BCD, a closed list of piecewise/interpolation dialects, IO Controls and DTC Record Layouts sheets in the definition export.
 - **Conformance**: XLSX workbook (Export XLSX... button, `rbgcan report conformance --xlsx`).

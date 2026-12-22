@@ -185,7 +185,7 @@ public static class UdsServiceDecoder
                 if ((responsePayload[1] & 0x7F) == 0x05)
                 {
                     foreach (var record in dtcRecords)
-                        dtcs.Add(new DecodedDtc(record.Code, $"0x{record.Code:X6}",
+                        dtcs.Add(new DecodedDtc(record.Code, CodeText(record.Code, dtcFormat),
                             FindUniqueDtc(record.Code, catalogs, ecu)?.DisplayName ?? string.Empty,
                             record.Status, record.Status is { } st ? DtcStatus(st) : string.Empty, record.SummaryText));
                     responseSummary = $"{subName}: {dtcRecords.Count} record(s) · {recordText}";
@@ -194,7 +194,7 @@ public static class UdsServiceDecoder
                 {
                     for (var i = 0; i < dtcs.Count; i++)
                         dtcs[i] = dtcs[i] with { ExtraData = recordText };
-                    responseSummary = $"{subName}: 0x{dtcRecords[0].Code:X6} · {recordText}";
+                    responseSummary = $"{subName}: {CodeText(dtcRecords[0].Code, dtcFormat)} · {recordText}";
                 }
             }
         }
@@ -897,6 +897,13 @@ public static class UdsServiceDecoder
                    (data.Length > 6 ? $" · {data.Length - 6} unexpected trailing byte(s)" : string.Empty);
         }
 
+        if (DtcFormats.IsNonStandardJ1939Layout(data, dtcFormat))
+            return $"{name}: {DtcFormats.NonStandardLayoutNote} · {FormatHex(data.AsSpan(2))}";
+
+        // WWH-OBD reports name their own format; other lists use the one the ECU announced earlier.
+        var wwhReport = sub is 0x42 or 0x55 or 0x56 ? DtcReportParser.Parse(data, dtcFormat) : null;
+        var format = wwhReport?.Format ?? dtcFormat;
+
         if (sub == 0x05)
         {
             // Records carry their own DTC numbers; Decode() fills the DTC list from them.
@@ -913,9 +920,9 @@ public static class UdsServiceDecoder
             var definition = FindUniqueDtc(code, catalogs, ecu);
             var recordType = sub is 0x04 or 0x18 ? "snapshot" : "extended data";
             var extra = $"{recordType}: {FormatHex(data.AsSpan(6 + shift))}";
-            dtcs.Add(new DecodedDtc(code, $"0x{code:X6}", definition?.DisplayName ?? string.Empty,
+            dtcs.Add(new DecodedDtc(code, CodeText(code, format), definition?.DisplayName ?? string.Empty,
                 status, DtcStatus(status), extra));
-            return $"{name}: 0x{code:X6} · {extra}";
+            return $"{name}: {CodeText(code, format)} · {extra}";
         }
 
         if (sub == 0x03)
@@ -926,9 +933,9 @@ public static class UdsServiceDecoder
                 var code = (data[index] << 16) | (data[index + 1] << 8) | data[index + 2];
                 var record = data[index + 3];
                 var definition = FindUniqueDtc(code, catalogs, ecu);
-                dtcs.Add(new DecodedDtc(code, $"0x{code:X6}", definition?.DisplayName ?? string.Empty,
+                dtcs.Add(new DecodedDtc(code, CodeText(code, format), definition?.DisplayName ?? string.Empty,
                     null, "snapshot identified", $"snapshot record 0x{record:X2}"));
-                snapshotRecords.Add($"0x{code:X6}/0x{record:X2}");
+                snapshotRecords.Add($"{CodeText(code, format)}/0x{record:X2}");
             }
             return $"{name}: {string.Join(", ", snapshotRecords)}";
         }
@@ -941,9 +948,9 @@ public static class UdsServiceDecoder
                 var code = (data[index] << 16) | (data[index + 1] << 8) | data[index + 2];
                 var counter = data[index + 3];
                 var definition = FindUniqueDtc(code, catalogs, ecu);
-                dtcs.Add(new DecodedDtc(code, $"0x{code:X6}", definition?.DisplayName ?? string.Empty,
+                dtcs.Add(new DecodedDtc(code, CodeText(code, format), definition?.DisplayName ?? string.Empty,
                     null, "fault detection counter", counter.ToString(CultureInfo.InvariantCulture)));
-                counters.Add($"0x{code:X6}={counter}");
+                counters.Add($"{CodeText(code, format)}={counter}");
             }
             return $"{name}: {string.Join(", ", counters)}";
         }
@@ -959,7 +966,6 @@ public static class UdsServiceDecoder
         var offset = 2 + prefix;
         var recordLength = leading + 4;
         // WWH-OBD reports (0x42 / 0x55 / 0x56) get severity, class, DTC format and status described per ISO 27145.
-        var wwhReport = sub is 0x42 or 0x55 or 0x56 ? DtcReportParser.Parse(data, dtcFormat) : null;
         var entryIndex = 0;
         while (offset + recordLength <= data.Length)
         {
@@ -978,7 +984,7 @@ public static class UdsServiceDecoder
             entryIndex++;
             dtcs.Add(new DecodedDtc(
                 code,
-                $"0x{code:X6}",
+                CodeText(code, format),
                 definition?.DisplayName ?? string.Empty,
                 status,
                 DtcStatus(status),
@@ -992,6 +998,10 @@ public static class UdsServiceDecoder
                 string.IsNullOrWhiteSpace(item.Name) ? item.CodeText : $"{item.CodeText} {item.Name}")) +
               (dtcs.Count > 4 ? " …" : string.Empty);
     }
+
+    /// <summary>SPN / FMI for the J1939 format; every other format keeps the 24-bit number here.</summary>
+    private static string CodeText(int code, DtcFormat? format) =>
+        format == DtcFormat.J1939 ? DtcFormats.Render(code, format) : $"0x{code:X6}";
 
     /// <summary>Only render catalog-declared, byte-aligned ASCII which is
     /// printable after optional trailing NUL padding. Keep embedded

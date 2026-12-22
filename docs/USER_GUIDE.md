@@ -533,7 +533,7 @@ The analysis export zip includes `diagnostic-report.pdf` and `diagnostic-report.
 
 #### DTC formats
 
-When an ECU announces a DTC format identifier in an earlier ReadDTCInformation count response, later list and record responses of that ECU use it: format 0x02 (J1939) makes each DTC four bytes wide and is shown as SPN / FMI / OC. Without a learned format the three-byte layout is used.
+When an ECU announces a DTC format identifier in an earlier ReadDTCInformation count response, later list and record responses of that ECU use it: format 0x02 (J1939) is shown as SPN / FMI. The DTC is three bytes in every format: occurrence count and conversion method belong to J1939 DM messages, not to ReadDTCInformation. A format 0x02 response whose length fits only a four-byte layout is kept raw and flagged as non-standard. This layout is not verified against the standard.
 
 #### ResponseOnEvent windows
 
@@ -1426,7 +1426,7 @@ An empty result is not proof that the traffic is absent. Each tool needs specifi
 
 ### Known limitations
 
-- The layouts of J1939 DM14-DM16 and DM24-DM26, the four-byte J1939 DTC byte order, WWH-OBD class and severity bits, ResponseOnEvent eventWindowTime values other than the three listed, and the PCAN TRC ER / EC row formats come from public descriptions and are checked only for internal consistency. Treat them as unverified until confirmed against a trace or the standard you license.
+- The layouts of J1939 DM14-DM16 and DM24-DM26, the SPN / FMI byte order of a format 0x02 DTC in ReadDTCInformation, WWH-OBD class and severity bits, ResponseOnEvent eventWindowTime values other than the three listed, and the PCAN TRC ER / EC row formats come from public descriptions and are checked only for internal consistency. Treat them as unverified until confirmed against a trace or the standard you license.
 - J1939 UDS recognition looks at payload shape only; a single 8-byte frame is never guessed to be UDS.
 - The CDD piecewise / interpolation dialects that are read are a closed list; anything else is kept raw with an issue naming the attribute.
 - The HTML report written into the analysis ZIP as `report.html` is still produced by the older summary writer; the structured `diagnostic-report.html` comes from the shared report model.

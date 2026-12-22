@@ -59,7 +59,7 @@ The goal is a straightforward first view, with more specialized analysis availab
 | **DBC & ARXML** | Decode messages and physical signals, inspect message/signal definitions, set bus assignments, handle J1939 PGN matching and review unmatched IDs. |
 | **Signals & Plot** | Search observed signals, launch Quick Plot, compare multiple curves, inspect values at X1/X2 cursors and navigate to actual changes and source frames. |
 | **Change & Byte Matrix** | Find changing or stable signals, inspect the exact transition time and watch payload bytes evolve during offline replay. |
-| **UDS / ISO-TP** | Reconstruct recorded requests and responses, including multi-frame transport, NRCs, DID reads, DTC memory (including four-byte J1939 DTCs and snapshot/extended records), IO control, routines, timing and transport findings. |
+| **UDS / ISO-TP** | Reconstruct recorded requests and responses, including multi-frame transport, NRCs, DID reads, DTC memory (including J1939 SPN / FMI rendering and snapshot/extended records), IO control, routines, timing and transport findings. |
 | **CDD / ODX / PDX** | Load diagnostic descriptions, inspect catalog parameters and engineering PARs/Sub-PARs, and export supported diagnostic definitions. |
 | **DID ↔ CAN correlation** | Compare recorded diagnostic values with decoded CAN timelines; review fit metrics, alternative candidates and the source observations supporting each result. |
 | **Comparison & quality checks** | Inspect DBC/catalog consistency, compare definition versions and investigate signal, byte and diagnostic differences. |

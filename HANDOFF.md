@@ -14,7 +14,7 @@ Measured on Linux with .NET SDK 10 and `-p:EnableWindowsTargeting=true`:
 ### Roadmap 3 wiring in the app
 
 - Title bar shows ` *` for unsaved project changes (`WindowTitleFormatter`, `ProjectSession.DirtyChanged`). There is deliberately no exit prompt for it.
-- Learned DTC format is tracked per ECU in `UdsTransactionAnalyzer` and passed to `UdsServiceDecoder.Decode(..., dtcFormat)`.
+- Learned DTC format is tracked per channel and response identifier in `UdsTransactionAnalyzer` and passed to `UdsServiceDecoder.Decode(..., dtcFormat)`. It only selects the text (J1939: SPN / FMI); the 0x19 DTC is three bytes in every format. Roadmap 3 had assumed a fourth OC/CM byte; a response that fits only that layout is kept raw and flagged (not verified against the standard). J1939 DM messages keep their 4-byte DTC.
 - `MainViewModel.SharedPrescan` gives one `DiagnosticPrescan` to the event services, the UDS refresh and the AI export seed.
 - J1939 UDS PGNs: stored in `AppSettingsStore` (application-wide, empty by default), edited in the event settings window, applied by `J1939UdsDiagnostics` which merges labelled conversations in both analysis paths.
 - Conformance XLSX button, ROE cycle boundaries (`RoeCycleBoundaries`), IO Controls and DTC Record Layouts sheets, `AnalysisInvalidation` map.

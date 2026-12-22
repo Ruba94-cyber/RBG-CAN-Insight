@@ -44,13 +44,12 @@ public sealed record DecodedDtcRecord(
     int? ResponseByteOffset = null,
     int? ResponseByteCount = null,
     IReadOnlyList<DiagnosticSourceByteSpan>? SourceSpans = null,
-    byte? DtcExtraByte = null,
     DtcFormat? Format = null)
 {
-    /// <summary>The DTC rendered per the format the caller stated ("SPN 110 FMI 3 OC 5" for J1939, else the 24-bit
+    /// <summary>The DTC rendered per the format the caller stated ("SPN 110 FMI 3" for J1939, else the 24-bit
     /// hexadecimal number when no format is known).</summary>
     public string DtcText => Format is { } format
-        ? DtcFormats.Render(Code, format, DtcExtraByte)
+        ? DtcFormats.Render(Code, format)
         : DtcFormats.Hex(Code);
     public bool HasVerifiedSource => ResponseByteOffset is >= 0 &&
         ResponseByteCount is > 0 && SourceSpans is { Count: > 0 };
@@ -93,8 +92,8 @@ public static class DtcRecordDecoder
     public static bool IsRecordSubFunction(byte subFunction) =>
         subFunction is 0x04 or 0x05 or 0x06 or 0x10 or 0x18 or 0x19;
 
-    /// <param name="format">DTCFormatIdentifier the tester learned earlier; <see cref="DtcFormat.J1939"/> makes every
-    /// DTC in the response four bytes wide (see <see cref="DtcFormats.ExtraBytes"/>). Null keeps the 3-byte layout.</param>
+    /// <param name="format">DTCFormatIdentifier the tester learned earlier; it selects the text of each DTC, which is
+    /// three bytes in every format. A J1939 response that fits only a four-byte DTC is not decoded.</param>
     public static IReadOnlyList<DecodedDtcRecord> Decode(
         byte[] response, byte[] request, IReadOnlyList<DidCatalog> catalogs, string? ecu, DtcFormat? format = null)
     {
@@ -104,53 +103,51 @@ public static class DtcRecordDecoder
             ? (int?)request[5]
             : sub == 0x05 && request.Length >= 3 && request[0] == 0x19 ? request[2] : null;
         var allRecords = requestedRecord is null or 0xFF or 0xFE;
-        var x = DtcFormats.ExtraBytes(format);
+        if (DtcFormats.IsNonStandardJ1939Layout(response, format)) return [];
         return sub switch
         {
-            0x04 => DecodeSnapshotByDtc(response, allRecords, catalogs, ecu, 0, x, format),
+            0x04 => DecodeSnapshotByDtc(response, allRecords, catalogs, ecu, 0, format),
             // User-defined memory variants carry one extra MemorySelection byte before the DTC.
-            0x18 => DecodeSnapshotByDtc(response, allRecords, catalogs, ecu, 1, x, format),
-            0x19 => DecodeExtended(response, requestedRecord, catalogs, ecu, 1, x, format),
-            0x05 => DecodeStoredDataByRecord(response, catalogs, ecu, x, format),
-            0x06 or 0x10 => DecodeExtended(response, requestedRecord, catalogs, ecu, 0, x, format),
+            0x18 => DecodeSnapshotByDtc(response, allRecords, catalogs, ecu, 1, format),
+            0x19 => DecodeExtended(response, requestedRecord, catalogs, ecu, 1, format),
+            0x05 => DecodeStoredDataByRecord(response, catalogs, ecu, format),
+            0x06 or 0x10 => DecodeExtended(response, requestedRecord, catalogs, ecu, 0, format),
             _ => []
         };
     }
 
     private static IReadOnlyList<DecodedDtcRecord> DecodeSnapshotByDtc(
-        byte[] data, bool allRecords, IReadOnlyList<DidCatalog> catalogs, string? ecu, int shift, int x, DtcFormat? format)
+        byte[] data, bool allRecords, IReadOnlyList<DidCatalog> catalogs, string? ecu, int shift, DtcFormat? format)
     {
-        if (data.Length < 6 + shift + x) return [];
+        if (data.Length < 6 + shift) return [];
         var code = (data[2 + shift] << 16) | (data[3 + shift] << 8) | data[4 + shift];
-        byte? extra = x == 1 ? data[5 + shift] : null;
-        var status = data[5 + shift + x];
+        var status = data[5 + shift];
         var records = new List<DecodedDtcRecord>();
-        var position = 6 + shift + x;
+        var position = 6 + shift;
         while (position < data.Length)
         {
             var start = position;
             var recordNumber = data[position++];
             records.Add(ParseSnapshotBody(data, start, recordNumber, ref position, code, status, allRecords, catalogs, ecu)
-                with { DtcExtraByte = extra, Format = format });
+                with { Format = format });
         }
         return records;
     }
 
     private static IReadOnlyList<DecodedDtcRecord> DecodeStoredDataByRecord(
-        byte[] data, IReadOnlyList<DidCatalog> catalogs, string? ecu, int x, DtcFormat? format)
+        byte[] data, IReadOnlyList<DidCatalog> catalogs, string? ecu, DtcFormat? format)
     {
         var records = new List<DecodedDtcRecord>();
         var position = 2;
-        while (position + 5 + x <= data.Length)
+        while (position + 5 <= data.Length)
         {
             var start = position;
             var recordNumber = data[position];
             var code = (data[position + 1] << 16) | (data[position + 2] << 8) | data[position + 3];
-            byte? extra = x == 1 ? data[position + 4] : null;
-            var status = data[position + 4 + x];
-            position += 5 + x;
+            var status = data[position + 4];
+            position += 5;
             records.Add(ParseSnapshotBody(data, start, recordNumber, ref position, code, status, true, catalogs, ecu)
-                with { DtcExtraByte = extra, Format = format });
+                with { Format = format });
         }
         return records;
     }
@@ -232,13 +229,10 @@ public static class DtcRecordDecoder
     }
 
     private static IReadOnlyList<DecodedDtcRecord> DecodeExtended(
-        byte[] data, int? requestedRecord, IReadOnlyList<DidCatalog> catalogs, string? ecu, int shift0, int x, DtcFormat? format)
+        byte[] data, int? requestedRecord, IReadOnlyList<DidCatalog> catalogs, string? ecu, int shift, DtcFormat? format)
     {
-        var shift = shift0;
-        if (data.Length < 7 + shift + x) return [];
+        if (data.Length < 7 + shift) return [];
         var code = (data[2 + shift] << 16) | (data[3 + shift] << 8) | data[4 + shift];
-        byte? extra = x == 1 ? data[5 + shift] : null;
-        shift += x; // every index below follows the (possibly four-byte) DTC
         var status = data[5 + shift];
         var dtc = UdsServiceDecoder.FindUniqueDtc(code, catalogs, ecu);
         var number = data[6 + shift];
@@ -256,7 +250,7 @@ public static class DtcRecordDecoder
             return [Make(code, status, number, values, string.Join("; ", notes),
                 UdsServiceDecoder.FormatHex(data.AsSpan(6 + shift)), DtcRecordKind.ExtendedData,
                 responseByteOffset: 6 + shift, responseByteCount: data.Length - 6 - shift)
-                with { DtcExtraByte = extra, Format = format }];
+                with { Format = format }];
         }
 
         if (extendedFields.Count > 0)
@@ -267,7 +261,7 @@ public static class DtcRecordDecoder
         return [Make(code, status, number, values, string.Join("; ", notes),
             UdsServiceDecoder.FormatHex(data.AsSpan(6 + shift)), DtcRecordKind.ExtendedData,
             responseByteOffset: 6 + shift, responseByteCount: data.Length - 6 - shift)
-            with { DtcExtraByte = extra, Format = format }];
+            with { Format = format }];
     }
 
     /// <summary>The fields the catalog declares for one record number of a DTC (<see cref="DiagnosticTroubleCode.FindRecord"/>).
