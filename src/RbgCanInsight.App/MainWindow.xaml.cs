@@ -1,3 +1,4 @@
+using RbgCanInsight.App.Localization;
 using System.ComponentModel;
 using System.IO;
 using System.Text;
@@ -271,12 +272,12 @@ public partial class MainWindow : Window
     private void ShowSourceMenu(FrameworkElement target, string? path)
     {
         if (path is null) return;
-        var remove = new MenuItem { Header = "Remove this file" };
+        var remove = new MenuItem { Header = UiText.Message("Remove this file") };
         System.Windows.Automation.AutomationProperties.SetAutomationId(remove, "source.menuRemove");
         remove.Click += (_, _) => _viewModel.RemoveTraceSourcePathCommand.Execute(path);
         var showOnly = new MenuItem
         {
-            Header = "Show only this file",
+            Header = UiText.Message("Show only this file"),
             IsEnabled = TraceSourceListing.CanShowOnly(_viewModel.TraceWorkspacePaths, path)
         };
         System.Windows.Automation.AutomationProperties.SetAutomationId(showOnly, "source.menuShowOnly");
@@ -486,7 +487,9 @@ public partial class MainWindow : Window
         // The overview row contains its own panel header (PanelHeaderAllowance).
         TraceOverviewRow.MaxHeight = (compact ? 36 : 520) + PanelHeaderAllowance;
         var overview = compact ? 36 + PanelHeaderAllowance : Math.Max(TraceOverviewRow.MinHeight, TraceOverviewRow.ActualHeight);
-        const double minTableHeight = 150 + PanelHeaderAllowance, splitter = 6, gaps = 16 + 20 /* tools header */, floor = 90;
+        // The frames are what the page is for: the tools above them never take more than about half of the page.
+        var minTableHeight = Math.Max(150, TraceRootGrid.ActualHeight * 0.42) + PanelHeaderAllowance;
+        const double splitter = 6, gaps = 16 + 20 /* tools header */, floor = 90;
         var available = TraceRootGrid.ActualHeight - overview - splitter - minTableHeight - gaps;
         TraceTopScroll.MaxHeight = Math.Max(floor, available);
     }
@@ -654,7 +657,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        _viewModel.SelectedNavIndex = sender switch
+        var chosen = sender switch
         {
             _ when ReferenceEquals(sender, NavTrace) => 1,
             _ when ReferenceEquals(sender, NavDbcManager) => 2,
@@ -669,6 +672,9 @@ public partial class MainWindow : Window
             _ when ReferenceEquals(sender, NavEvents) => NavigationProfile.EventsNavIndex,
             _ => 0
         };
+        // The menu also follows pages opened by the program (index already set): only a choice of the user folds the card.
+        if (chosen != _viewModel.SelectedNavIndex) _viewModel.NextSteps.IsCollapsed = true;
+        _viewModel.SelectedNavIndex = chosen;
     }
 
     /// <summary>
@@ -1053,7 +1059,7 @@ public partial class MainWindow : Window
 
         var dialog = new RbgCanInsight.App.Common.SeamSaveFileDialog
         {
-            Title = "Export recorded UDS / CAN correlation evidence",
+            Title = UiText.Message("Export recorded UDS / CAN correlation evidence"),
             FileName = $"UDS_CAN_DID_{selected.Candidate.Did.Did:X4}_{DateTime.Now:yyyyMMdd_HHmmss}.csv",
             Filter = "CSV (source evidence)|*.csv",
             DefaultExt = ".csv",
@@ -1282,7 +1288,7 @@ public partial class MainWindow : Window
         var menu = new ContextMenu { PlacementTarget = anchor, IsOpen = false };
         foreach (var s in signals)
         {
-            var item = new MenuItem { Header = $"{s.Message} · {s.Signal}" };
+            var item = new MenuItem { Header = UiText.Message($"{s.Message} · {s.Signal}") };
             var captured = s;
             item.Click += (_, _) => Open(captured);
             menu.Items.Add(item);
@@ -1411,7 +1417,7 @@ public partial class MainWindow : Window
         {
             var box = new CheckBox
             {
-                Content = $"{RbgCanInsight.Correlation.PlotEventStyle.Glyph(kind)}  {RbgCanInsight.Correlation.PlotEventStyle.Name(kind)}",
+                Content = UiText.Message($"{RbgCanInsight.Correlation.PlotEventStyle.Glyph(kind)}  {RbgCanInsight.Correlation.PlotEventStyle.Name(kind)}"),
                 IsChecked = true,
                 Margin = new Thickness(0, 2, 0, 2)
             };
@@ -1664,7 +1670,7 @@ public partial class MainWindow : Window
 
         var popup = new Window
         {
-            Title = "Nearby CAN signal changes — temporal evidence",
+            Title = UiText.Message("Nearby CAN signal changes — temporal evidence"),
             Width = Math.Min(1010, Math.Max(600, SystemParameters.WorkArea.Width - 45)),
             Height = Math.Min(680, Math.Max(390, SystemParameters.WorkArea.Height - 60)),
             MinWidth = 560,
@@ -1685,7 +1691,7 @@ public partial class MainWindow : Window
 
         var heading = new TextBlock
         {
-            Text = $"Changes near t={timeAtSelection / 1e9:F6}s · {focus.MessageName}.{focus.SignalName}",
+            Text = UiText.Message($"Changes near t={timeAtSelection / 1e9:F6}s · {focus.MessageName}.{focus.SignalName}"),
             FontSize = 15,
             FontWeight = FontWeights.SemiBold,
             TextWrapping = TextWrapping.Wrap,
@@ -1695,8 +1701,8 @@ public partial class MainWindow : Window
         surface.Children.Add(heading);
         var explanation = new TextBlock
         {
-            Text = "Searching ±5 s, matching the original physical logger. " +
-                "Ranked by distance from the cursor; timing alone does NOT prove causality, ECU failure or DID/DTC identity.",
+            Text = UiText.Message("Searching ±5 s, matching the original physical logger. " +
+                "Ranked by distance from the cursor; timing alone does NOT prove causality, ECU failure or DID/DTC identity."),
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 0, 0, 10)
         };
@@ -1727,12 +1733,12 @@ public partial class MainWindow : Window
         surface.Children.Add(resultsGrid);
 
         var actions = new DockPanel { Margin = new Thickness(0, 10, 0, 0) };
-        var closeButton = new Button { Content = "Close", Padding = new Thickness(12, 5, 12, 5) };
+        var closeButton = new Button { Content = UiText.Message("Close"), Padding = new Thickness(12, 5, 12, 5) };
         DockPanel.SetDock(closeButton, Dock.Right);
         closeButton.Click += (_, _) => popup.Close();
         actions.Children.Add(closeButton);
 
-        var addSelected = new Button { Content = "Add selected to main plot", Padding = new Thickness(12, 5, 12, 5),
+        var addSelected = new Button { Content = UiText.Message("Add selected to main plot"), Padding = new Thickness(12, 5, 12, 5),
             Margin = new Thickness(0, 0, 8, 0), IsEnabled = false };
         DockPanel.SetDock(addSelected, Dock.Left);
         addSelected.Click += (_, _) =>
@@ -1743,7 +1749,7 @@ public partial class MainWindow : Window
         };
         actions.Children.Add(addSelected);
 
-        var addTopFive = new Button { Content = "Add first 5 to main plot", Padding = new Thickness(12, 5, 12, 5),
+        var addTopFive = new Button { Content = UiText.Message("Add first 5 to main plot"), Padding = new Thickness(12, 5, 12, 5),
             IsEnabled = false };
         addTopFive.Click += (_, _) =>
         {
@@ -1777,7 +1783,7 @@ public partial class MainWindow : Window
             // series that merely reuse the same name/source identifier.
             if (!_viewModel.Signals.AllSeries.Any(item => ReferenceEquals(item, focus)))
             {
-                explanation.Text = "The decoded trace changed while searching. Reopen this analysis on the current source.";
+                explanation.Text = UiText.Message("The decoded trace changed while searching. Reopen this analysis on the current source.");
                 return;
             }
             var rows = findings.Where(hit => lookup.ContainsKey(hit.Timeline.Key))
@@ -1785,15 +1791,15 @@ public partial class MainWindow : Window
                 .ToArray();
             resultsGrid.ItemsSource = rows;
             addTopFive.IsEnabled = rows.Length > 0;
-            explanation.Text = rows.Length == 0
+            explanation.Text = UiText.Message(rows.Length == 0
                 ? "No other decoded signal made a recorded value transition within ±5 s on this logger. This does not rule out an intermittent fault or missing DBC evidence."
                 : $"{rows.Length} source-backed nearby signal transitions (best match per signal). " +
-                  "Click a row to add that exact signal, or add the first five. Temporal proximity is NOT proof of fault causality.";
+                  "Click a row to add that exact signal, or add the first five. Temporal proximity is NOT proof of fault causality.");
         }
         catch (OperationCanceledException) when (closed) { }
         catch (Exception ex)
         {
-            if (!closed) explanation.Text = "Nearby-change analysis failed: " + ex.Message;
+            if (!closed) explanation.Text = UiText.Message("Nearby-change analysis failed: " + ex.Message);
         }
         finally
         {
@@ -1822,7 +1828,7 @@ public partial class MainWindow : Window
 
     private void OnPopOutStatisticsClick(object sender, RoutedEventArgs e)
     {
-        var window = Common.PopOutHost.Toggle(StatisticsReportsPanel, this, "Statistics reports", 1200, 760);
+        var window = Common.PopOutHost.Toggle(StatisticsReportsPanel, this, UiText.Message("Statistics reports"), 1200, 760);
         if (window is null)
             return;
         // The button only makes sense on the page; inside the window it would do nothing useful.
@@ -1849,7 +1855,7 @@ public partial class MainWindow : Window
 
     private (string, string, System.Data.DataTable) PickA2lXcpReport(IReadOnlyList<RbgCanInsight.Domain.CanFrame> frames)
     {
-        var open = new RbgCanInsight.App.Common.SeamOpenFileDialog { Title = "Select an A2L (ASAP2) file", Filter = "A2L (*.a2l)|*.a2l|All files (*.*)|*.*" };
+        var open = new RbgCanInsight.App.Common.SeamOpenFileDialog { Title = UiText.Message("Select an A2L (ASAP2) file"), Filter = "A2L (*.a2l)|*.a2l|All files (*.*)|*.*" };
         if (open.ShowDialog(this) != true) throw new OperationCanceledException();
         var a2l = RbgCanInsight.Analysis.Xcp.A2l.A2lReader.ReadFile(open.FileName);
         return ("XCP / CCP + A2L", $"{System.IO.Path.GetFileName(open.FileName)}: {a2l.MeasurementCount:N0} measurements, {a2l.CharacteristicCount:N0} characteristics; read-only, addresses are matched exactly",
@@ -1934,7 +1940,7 @@ public partial class MainWindow : Window
         {
             if (kind == "linsignals")
             {
-                var open = new RbgCanInsight.App.Common.SeamOpenFileDialog { Title = "Select a LIN Description File", Filter = "LIN description (*.ldf)|*.ldf|All files (*.*)|*.*" };
+                var open = new RbgCanInsight.App.Common.SeamOpenFileDialog { Title = UiText.Message("Select a LIN Description File"), Filter = "LIN description (*.ldf)|*.ldf|All files (*.*)|*.*" };
                 if (open.ShowDialog(this) != true)
                     return;
                 _linLdf = Analysis.Buses.LdfParser.Parse(System.IO.File.ReadAllText(open.FileName));
@@ -1995,7 +2001,7 @@ public partial class MainWindow : Window
     {
         var open = new RbgCanInsight.App.Common.SeamOpenFileDialog
         {
-            Title = "Select two or more traces to merge",
+            Title = UiText.Message("Select two or more traces to merge"),
             Filter = TraceIO.TraceImporter.FileDialogFilter,
             Multiselect = true
         };
@@ -2013,7 +2019,7 @@ public partial class MainWindow : Window
 
         var save = new RbgCanInsight.App.Common.SeamSaveFileDialog
         {
-            Title = "Save merged trace",
+            Title = UiText.Message("Save merged trace"),
             Filter = "Vector ASCII (*.asc)|*.asc|CSV (*.csv)|*.csv|PCAN trace (*.trc)|*.trc|Vector binary log (*.blf)|*.blf",
             DefaultExt = ".asc",
             FileName = "merged.asc"
@@ -2232,7 +2238,7 @@ public partial class MainWindow : Window
         var panel = new StackPanel { Margin = new Thickness(14) };
         panel.Children.Add(new TextBlock
         {
-            Text = $"{ViewName(_viewModel.SelectedNavIndex)} columns",
+            Text = UiText.Message($"{ViewName(_viewModel.SelectedNavIndex)} columns"),
             FontWeight = FontWeights.SemiBold,
             Margin = new Thickness(0, 0, 0, 8)
         });
@@ -2265,15 +2271,15 @@ public partial class MainWindow : Window
             HorizontalAlignment = HorizontalAlignment.Right,
             Margin = new Thickness(0, 12, 0, 0)
         };
-        var showAll = new Button { Content = "Show all", MinWidth = 82, Margin = new Thickness(0, 0, 6, 0) };
-        var close = new Button { Content = "Close", MinWidth = 82, IsDefault = true };
+        var showAll = new Button { Content = UiText.Message("Show all"), MinWidth = 82, Margin = new Thickness(0, 0, 6, 0) };
+        var close = new Button { Content = UiText.Message("Close"), MinWidth = 82, IsDefault = true };
         buttonRow.Children.Add(showAll);
         buttonRow.Children.Add(close);
         panel.Children.Add(buttonRow);
 
         var dialog = new Window
         {
-            Title = "Columns",
+            Title = UiText.Message("Columns"),
             Owner = this,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
             SizeToContent = SizeToContent.WidthAndHeight,
@@ -2309,7 +2315,7 @@ public partial class MainWindow : Window
             Filter = "RBG CAN Insight layout (*.rbglayout)|*.rbglayout|JSON (*.json)|*.json",
             DefaultExt = ".rbglayout",
             FileName = $"rbg-layout-{DateTime.Now:yyyyMMdd-HHmmss}.rbglayout",
-            Title = "Export UI layout"
+            Title = UiText.Message("Export UI layout")
         };
         if (dialog.ShowDialog() != true)
         {
@@ -2333,7 +2339,7 @@ public partial class MainWindow : Window
         var dialog = new RbgCanInsight.App.Common.SeamOpenFileDialog
         {
             Filter = "RBG CAN Insight layout (*.rbglayout)|*.rbglayout|JSON (*.json)|*.json|All files (*.*)|*.*",
-            Title = "Import UI layout"
+            Title = UiText.Message("Import UI layout")
         };
         if (dialog.ShowDialog() != true)
         {

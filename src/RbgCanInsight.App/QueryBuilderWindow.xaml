@@ -47,8 +47,8 @@
             <TextBlock Text="{l:T 'FILTER TEXT'}" Style="{StaticResource MutedText}" FontWeight="Bold" />
             <TextBox x:Name="QueryPreviewBox" AutomationProperties.AutomationId="query.preview" Text="{Binding QueryText, Mode=OneWay}" IsReadOnly="True"
                      FontFamily="Consolas" Margin="0,4,0,6" AutomationProperties.Name="Resulting filter text" />
-            <TextBlock Text="{Binding Description}" TextWrapping="Wrap" />
-            <TextBlock x:Name="MessagesText" Text="{Binding Messages}" TextWrapping="Wrap" Margin="0,6,0,0"
+            <TextBlock Text="{Binding Description, Converter={StaticResource SummaryText}}" TextWrapping="Wrap" />
+            <TextBlock x:Name="MessagesText" Text="{Binding Messages, Converter={StaticResource SummaryText}}" TextWrapping="Wrap" Margin="0,6,0,0"
                        Foreground="{DynamicResource WarningBrush}" />
           </StackPanel>
         </Border>

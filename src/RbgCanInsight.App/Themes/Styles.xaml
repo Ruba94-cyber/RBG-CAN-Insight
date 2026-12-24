@@ -101,6 +101,25 @@
     <Setter Property="MinWidth" Value="34" />
   </Style>
 
+  <!-- A button that opens one view of a page: the open view is highlighted. The panel around the buttons sets
+       ViewButtons.Selected; the button's own index is its Tag. -->
+  <common:SameIndexConverter x:Key="SameIndex" />
+  <Style x:Key="ViewButton" TargetType="Button" BasedOn="{StaticResource ToolButton}">
+    <Style.Triggers>
+      <DataTrigger Value="True">
+        <DataTrigger.Binding>
+          <MultiBinding Converter="{StaticResource SameIndex}">
+            <Binding Path="(common:ViewButtons.Selected)" RelativeSource="{RelativeSource Self}" />
+            <Binding Path="Tag" RelativeSource="{RelativeSource Self}" />
+          </MultiBinding>
+        </DataTrigger.Binding>
+        <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+      </DataTrigger>
+    </Style.Triggers>
+  </Style>
+
   <!-- Visual container that groups related toolbar controls. -->
   <Style x:Key="ToolGroup" TargetType="Border">
     <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />

@@ -1,3 +1,4 @@
+using RbgCanInsight.App.Localization;
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Automation;
@@ -65,7 +66,7 @@ public static class VectorImportSummaryDialog
         var action = VectorImportDialogAction.Close;
         var window = new Window
         {
-            Title = $"Vector Configuration Import — {report.ConfigurationName}",
+            Title = UiText.Message($"Vector Configuration Import — {report.ConfigurationName}"),
             Owner = owner,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Width = 960,
@@ -101,7 +102,7 @@ public static class VectorImportSummaryDialog
             Orientation = Orientation.Horizontal,
             Margin = new Thickness(0, 0, 0, 8)
         };
-        filterBar.Children.Add(new TextBlock { Text = "Status:", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) });
+        filterBar.Children.Add(new TextBlock { Text = UiText.Message("Status:"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) });
         var statusFilter = new ComboBox
         {
             Width = 140,
@@ -111,7 +112,7 @@ public static class VectorImportSummaryDialog
         };
         AutomationProperties.SetAutomationId(statusFilter, "vectorImport.statusFilter");
         filterBar.Children.Add(statusFilter);
-        filterBar.Children.Add(new TextBlock { Text = "Search:", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) });
+        filterBar.Children.Add(new TextBlock { Text = UiText.Message("Search:"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) });
         var searchBox = new TextBox { Width = 260 };
         AutomationProperties.SetAutomationId(searchBox, "vectorImport.search");
         filterBar.Children.Add(searchBox);
@@ -196,17 +197,17 @@ public static class VectorImportSummaryDialog
         checkFactory.SetBinding(System.Windows.Controls.Primitives.ToggleButton.IsCheckedProperty,
             new Binding(nameof(SelectableImportRow.Included)) { Mode = BindingMode.TwoWay, UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged });
         checkFactory.SetBinding(UIElement.IsEnabledProperty, new Binding(nameof(SelectableImportRow.CanSelect)));
-        grid.Columns.Add(new DataGridTemplateColumn { Header = "Use", CellTemplate = new DataTemplate { VisualTree = checkFactory }, Width = 46 });
-        grid.Columns.Add(new DataGridTextColumn { Header = "Status", Binding = new Binding(nameof(SelectableImportRow.Status)), IsReadOnly = true, Width = 96 });
-        grid.Columns.Add(new DataGridTextColumn { Header = "Category", Binding = new Binding(nameof(SelectableImportRow.Category)), IsReadOnly = true, Width = 155 });
-        grid.Columns.Add(new DataGridTextColumn { Header = "Item", Binding = new Binding(nameof(SelectableImportRow.Name)), IsReadOnly = true, Width = 200 });
-        grid.Columns.Add(new DataGridTextColumn { Header = "Detail", Binding = new Binding(nameof(SelectableImportRow.Detail)), IsReadOnly = true, Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
+        grid.Columns.Add(new DataGridTemplateColumn { Header = UiText.Message("Use"), CellTemplate = new DataTemplate { VisualTree = checkFactory }, Width = 46 });
+        grid.Columns.Add(new DataGridTextColumn { Header = UiText.Message("Status"), Binding = new Binding(nameof(SelectableImportRow.Status)), IsReadOnly = true, Width = 96 });
+        grid.Columns.Add(new DataGridTextColumn { Header = UiText.Message("Category"), Binding = new Binding(nameof(SelectableImportRow.Category)), IsReadOnly = true, Width = 155 });
+        grid.Columns.Add(new DataGridTextColumn { Header = UiText.Message("Item"), Binding = new Binding(nameof(SelectableImportRow.Name)), IsReadOnly = true, Width = 200 });
+        grid.Columns.Add(new DataGridTextColumn { Header = UiText.Message("Detail"), Binding = new Binding(nameof(SelectableImportRow.Detail)), IsReadOnly = true, Width = new DataGridLength(1, DataGridLengthUnitType.Star) });
 
         if (onReadCom is not null)
         {
             var comBtn = new Button
             {
-                Content = "Read Vector COM (read-only)",
+                Content = UiText.Message("Read Vector COM (read-only)"),
                 MinWidth = 170,
                 Margin = new Thickness(0, 0, 8, 0),
                 Padding = new Thickness(12, 5, 12, 5)

@@ -40,6 +40,17 @@ public sealed class NextStepsViewModel : ObservableObject
     }
 
     public bool IsVisible => _state.IsVisible;
+
+    private bool _isCollapsed;
+    /// <summary>Only the title is shown: the card gets out of the way as soon as the user moves to another page.</summary>
+    public bool IsCollapsed
+    {
+        get => _isCollapsed;
+        set => SetProperty(ref _isCollapsed, value);
+    }
+
+    private RelayCommand? _toggleCommand;
+    public RelayCommand ToggleCommand => _toggleCommand ??= new RelayCommand(() => IsCollapsed = !IsCollapsed);
     public IReadOnlyList<NextStepItem> Steps => _steps;
 
     public RelayCommand HideCommand => _hideCommand ??= new RelayCommand(() =>
@@ -60,6 +71,7 @@ public sealed class NextStepsViewModel : ObservableObject
     public void OnTraceOpened()
     {
         _state.OnTraceOpened(_context());
+        IsCollapsed = false;
         Refresh();
     }
 
@@ -79,6 +91,7 @@ public sealed class NextStepsViewModel : ObservableObject
     public void ShowOnRequest()
     {
         _state.ShowOnRequest(_context());
+        IsCollapsed = false;
         Refresh();
     }
 

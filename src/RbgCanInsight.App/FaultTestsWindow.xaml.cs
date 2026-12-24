@@ -1,3 +1,4 @@
+using RbgCanInsight.App.Localization;
 using System.Windows;
 using System.Windows.Input;
 using RbgCanInsight.App.Common;
@@ -23,7 +24,7 @@ public partial class FaultTestsWindow : Window
 
     private async void OnOpenReportClick(object sender, RoutedEventArgs e)
     {
-        var dialog = new SeamOpenFileDialog { Title = "Open fault test report", Filter = "Fault test report (RBG_Report_*.csv)|*.csv" };
+        var dialog = new SeamOpenFileDialog { Title = UiText.Message("Open fault test report"), Filter = "Fault test report (RBG_Report_*.csv)|*.csv" };
         if (dialog.ShowDialog(this) == true) await _viewModel.LoadAsync(dialog.FileName);
     }
 
@@ -32,7 +33,7 @@ public partial class FaultTestsWindow : Window
         if (_viewModel.Rows.Count == 0) return;
         var dialog = new SeamSaveFileDialog
         {
-            Title = "Export fault reaction check", Filter = "Excel workbook (*.xlsx)|*.xlsx|CSV (*.csv)|*.csv", FileName = "fault-reaction-check.xlsx"
+            Title = UiText.Message("Export fault reaction check"), Filter = "Excel workbook (*.xlsx)|*.xlsx|CSV (*.csv)|*.csv", FileName = "fault-reaction-check.xlsx"
         };
         if (dialog.ShowDialog(this) != true) return;
         ExportColumn Column(string header, Func<FaultTestRowViewModel, string> value) => new(header, _viewModel.Rows.Select(value).ToArray());

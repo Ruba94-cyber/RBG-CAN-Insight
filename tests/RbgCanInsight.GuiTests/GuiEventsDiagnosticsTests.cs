@@ -180,5 +180,7 @@ public sealed class GuiEventsDiagnosticsTests
         ui.Until(() => ui.Find("nextSteps.step.open-conformance") is { IsOffscreen: false } e ? e : null, "conformance step");
         ui.Click("nextSteps.step.open-conformance");
         Assert.NotNull(ui.Until(() => ui.Find("conformance.grid") is { IsOffscreen: false } e ? e : null, "conformance grid"));
+        // The list changed when the file was loaded: the choice must still be shown, not a blank box.
+        Assert.Equal("No catalog loaded", ui.Until(() => ui.Visible("conformance.catalog").AsComboBox().SelectedItem?.Text, "catalog choice"));
     }
 }

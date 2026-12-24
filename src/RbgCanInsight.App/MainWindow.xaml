@@ -19,6 +19,7 @@
         PreviewKeyDown="OnWindowPreviewKeyDown">
   <Window.Resources>
     <common:IntEqualsToVisibilityConverter x:Key="NavVisibility" />
+    <common:SecondsConverter x:Key="Seconds" />
     <common:BoolToVisibilityConverter x:Key="VisibleWhenTrue" />
     <common:IsNullConverter x:Key="IsNull" />
     <common:MiddleEllipsisConverter x:Key="MiddleEllipsis" />
@@ -244,7 +245,7 @@
                   Command="{Binding AboutCommand}" ToolTip="{l:T 'Version and credits'}" />
           <Button Content="{l:T 'License and commercial use'}" AutomationProperties.AutomationId="utilities.license" Style="{StaticResource SubtleButton}" HorizontalAlignment="Left"
                   Click="OnLicenseClick" ToolTip="{l:T 'Read the application terms included with this version'}" />
-          <TextBlock Text="{Binding DesignerCredit}" Style="{StaticResource MutedText}" FontSize="11" Margin="0,4,0,0" />
+          <TextBlock Text="{Binding DesignerCredit, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}" FontSize="11" Margin="0,4,0,0" />
         </StackPanel>
         </ScrollViewer>
         </Expander>
@@ -297,15 +298,15 @@
                 <TextBlock Text="{l:T '2 · DBC DATABASES'}" Style="{StaticResource MutedText}" FontSize="11" FontWeight="Bold" />
                 <TextBlock Text="{Binding DbcSummary, Converter={StaticResource SummaryText}}" FontSize="15" FontWeight="SemiBold" Margin="0,6,0,2" TextWrapping="Wrap" />
                 <TextBlock Text="{Binding DecodeCoverageSummary, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,0,0,10" />
-                <StackPanel Orientation="Horizontal">
-                  <Button Content="{l:T 'Load DBC…'}" Style="{StaticResource AccentButton}" HorizontalAlignment="Left" Command="{Binding LoadDbcCommand}" Margin="0,0,8,0" />
+                <WrapPanel>
+                  <Button Content="{l:T 'Load DBC…'}" Style="{StaticResource AccentButton}" HorizontalAlignment="Left" Command="{Binding LoadDbcCommand}" Margin="0,0,8,6" />
                   <Button Content="{l:T 'Manage →'}" HorizontalAlignment="Left"
-                          Command="{Binding NavigateCommand}" CommandParameter="2" Margin="0,0,8,0" />
+                          Command="{Binding NavigateCommand}" CommandParameter="2" Margin="0,0,8,6" />
                   <Button Content="{l:T 'Import Vector…'}" AutomationProperties.AutomationId="dashboard.importVector"
                           Style="{StaticResource SubtleButton}" HorizontalAlignment="Left"
                           Click="OnImportVectorConfigurationClick"
                           ToolTip="{l:T 'Non-destructively import Vector .cfg folder, .vector-snapshot.json, .xvp or .vsysvar'}" />
-                </StackPanel>
+                </WrapPanel>
                 <TextBlock Text="{l:T 'Counts, coverage, unmatched IDs and per-DBC options live in the DBC Manager.'}"
                            Style="{StaticResource MutedText}" FontSize="10" Margin="0,8,0,0" TextWrapping="Wrap" />
               </StackPanel>
@@ -380,7 +381,7 @@
                                     CommandParameter="{Binding Path}"
                                     AutomationProperties.AutomationId="dashboard.removeSource"
                                     AutomationProperties.Name="{Binding FileName, StringFormat='Remove {0}'}" />
-                            <TextBlock Text="{Binding Description}" ToolTip="{Binding Location}" VerticalAlignment="Center"
+                            <TextBlock Text="{Binding Description, Converter={StaticResource SummaryText}}" ToolTip="{Binding Location}" VerticalAlignment="Center"
                                        TextTrimming="CharacterEllipsis" />
                           </DockPanel>
                         </Border>
@@ -473,8 +474,7 @@
                           <Run Text="{Binding SignalName, Mode=OneWay}" />
                           <Run Text="{Binding MessageName, Mode=OneWay, StringFormat=' · {0}'}" Foreground="{DynamicResource TextSecondaryBrush}" />
                         </TextBlock>
-                        <TextBlock Grid.Column="1" Text="{Binding ChangeCount, Mode=OneWay, StringFormat='{}{0:N0} changes'}"
-                                   Style="{StaticResource MutedText}" FontSize="11" />
+                        <TextBlock Grid.Column="1" Style="{StaticResource MutedText}" FontSize="11"><Run Text="{Binding ChangeCount, Mode=OneWay, StringFormat='{}{0:N0}'}" /><Run Text=" " /><Run Text="{l:T 'changes'}" /></TextBlock>
                       </Grid>
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
@@ -702,7 +702,7 @@
           </Border>
           <WrapPanel Margin="0,0,0,6"
                      Visibility="{Binding Trace.HasSourceScope, Converter={StaticResource VisibleWhenTrue}}">
-            <TextBlock Text="{Binding Trace.SourceScopeLabel}" Style="{StaticResource MutedText}"
+            <TextBlock Text="{Binding Trace.SourceScopeLabel, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}"
                        MaxWidth="620" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,8,0"
                        AutomationProperties.AutomationId="trace.sourceFocusStatus"/>
             <Button Content="{l:T 'Clear focus'}" Command="{Binding ClearTraceSourceFocusCommand}"
@@ -752,7 +752,7 @@
                                     Command="{Binding DataContext.FocusTraceSourceCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                     CommandParameter="{Binding}" MinWidth="65" Margin="6,0,0,0" Padding="8,3"
                                     ToolTip="{l:T 'Filter only the Trace grid by physical source; no reload, other analysis stays combined'}"/>
-                            <Button Content="{Binding ActionLabel}" IsEnabled="{Binding CanView}"
+                            <Button Content="{Binding ActionLabel, Converter={StaticResource SummaryText}}" IsEnabled="{Binding CanView}"
                                     AutomationProperties.AutomationId="trace.workspaceView"
                                     Command="{Binding DataContext.ViewTraceSourceCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                     CommandParameter="{Binding}" MinWidth="70" Margin="6,0,0,0" Padding="8,3" />
@@ -848,19 +848,19 @@
           </Grid>
           <TextBlock DockPanel.Dock="Right" Text="{Binding Trace.RowCountText, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}"
                      VerticalAlignment="Center" Margin="10,0,0,0" />
-          <TextBlock Text="{Binding Trace.NavigationText}" Style="{StaticResource MutedText}"
+          <TextBlock Text="{Binding Trace.NavigationText, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}"
                      VerticalAlignment="Center" Margin="10,0,0,0" MaxWidth="220"
                      TextTrimming="CharacterEllipsis" AutomationProperties.AutomationId="trace.navigationStatus"
                      AutomationProperties.Name="{Binding Trace.NavigationText}" />
           <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0"
                       Visibility="{Binding Trace.IsFiltering, Converter={StaticResource VisibleWhenTrue}}">
-            <TextBlock Text="{Binding Trace.FilterProgressText}" Style="{StaticResource MutedText}"
+            <TextBlock Text="{Binding Trace.FilterProgressText, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}"
                        VerticalAlignment="Center" />
             <Button Content="{l:T 'Cancel'}" Command="{Binding Trace.CancelFilterCommand}" Margin="8,0,0,0" Padding="8,2"
                     ToolTip="{l:T 'Stop building this filter and keep the current view'}"
                     AutomationProperties.Name="Cancel filter" />
           </StackPanel>
-          <TextBlock DockPanel.Dock="Right" Text="{Binding Trace.FindStatus}" Style="{StaticResource MutedText}"
+          <TextBlock DockPanel.Dock="Right" Text="{Binding Trace.FindStatus, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}"
                      VerticalAlignment="Center" Margin="10,0,0,0" />
 
           </WrapPanel>
@@ -868,6 +868,9 @@
 
         <!-- Keep secondary replay and marker controls available in one group without consuming the default table height. -->
         <WrapPanel Margin="0,0,0,8">
+          <WrapPanel.Resources>
+            <Style TargetType="Button" BasedOn="{StaticResource ToolButton}"><Setter Property="VerticalAlignment" Value="Center" /></Style>
+          </WrapPanel.Resources>
           <Expander Header="{l:T 'Replay &amp; markers'}" IsExpanded="False" Margin="0,0,8,4"
                     AutomationProperties.AutomationId="trace.replayTools"
                     ToolTip="{l:T 'Playback, replay speed, frame markers and timeline navigation'}">
@@ -928,7 +931,7 @@
                   AutomationProperties.Name="Open query builder" />
           <Button DockPanel.Dock="Right" Content="{l:T 'Health…'}" AutomationProperties.AutomationId="trace.health" Click="OnTraceHealthClick" Margin="10,0,0,0" IsEnabled="{Binding IsTraceLoaded}"
                   ToolTip="{l:T 'Open aggregate timing and missing-frame warnings for this trace'}" />
-          <TextBlock DockPanel.Dock="Right" Text="{Binding Trace.SelectedSourceByteEvidenceText}"
+          <TextBlock DockPanel.Dock="Right" Text="{Binding Trace.SelectedSourceByteEvidenceText, Converter={StaticResource SummaryText}}"
                      AutomationProperties.AutomationId="trace.sourceByteEvidence"
                      AutomationProperties.Name="{Binding Trace.SelectedSourceByteEvidenceText}"
                      Style="{StaticResource MutedText}" FontWeight="SemiBold"
@@ -1086,7 +1089,7 @@
                     <TextBlock Text="{l:T 'IMPORT HEALTH'}" Style="{StaticResource SectionTitle}" FontSize="11"/>
                   </StackPanel>
                 </ToggleButton>
-                <TextBlock Text="{Binding ImportHealthSummary}"
+                <TextBlock Text="{Binding ImportHealthSummary, Converter={StaticResource SummaryText}}"
                            Style="{StaticResource MutedText}" FontSize="10.5"
                            TextTrimming="CharacterEllipsis" Margin="12,0,0,0"
                            ToolTip="{Binding ImportHealthSummary}"
@@ -1126,11 +1129,11 @@
                             EnableRowVirtualization="True" FontSize="11"
                             AutomationProperties.Name="CAN trace import diagnostic examples">
                     <DataGrid.Columns>
-                      <DataGridTextColumn Header="{l:T 'Severity'}" Binding="{Binding Severity}" Width="87"/>
+                      <DataGridTextColumn Header="{l:T 'Severity'}" Binding="{Binding Severity, Converter={StaticResource SummaryText}}" Width="87"/>
                       <DataGridTextColumn Header="{l:T 'Reason'}" Binding="{Binding Code}" Width="155"/>
                       <DataGridTextColumn Header="{l:T 'Line'}" Binding="{Binding LineNumber}" Width="65"/>
                       <DataGridTextColumn Header="{l:T 'Byte offset'}" Binding="{Binding ByteOffset}" Width="90"/>
-                      <DataGridTextColumn Header="{l:T 'Explanation'}" Binding="{Binding Explanation}" Width="*"/>
+                      <DataGridTextColumn Header="{l:T 'Explanation'}" Binding="{Binding Explanation, Converter={StaticResource SummaryText}}" Width="*"/>
                     </DataGrid.Columns>
                   </DataGrid>
                   <TextBlock Text="{l:T 'Only bounded diagnostic examples are shown. All aggregate counts remain available in the report; raw bytes and source lines are not copied into this panel.'}"
@@ -1161,7 +1164,7 @@
                         ToolTip="{l:T 'Reset the two measurement points without deleting trace bookmarks'}"
                         AutomationProperties.Name="Clear measurement markers"/>
               </StackPanel>
-              <TextBlock Text="{Binding Trace.MeasurementSummaryText}" Style="{StaticResource MutedText}"
+              <TextBlock Text="{Binding Trace.MeasurementSummaryText, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}"
                          FontSize="11" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                          ToolTip="{Binding Trace.MeasurementSummaryText}"/>
             </DockPanel>
@@ -1377,7 +1380,7 @@
                                   HorizontalScrollBarVisibility="Disabled" Padding="0,0,4,0">
                     <StackPanel VerticalAlignment="Top">
                       <TextBlock Text="{l:T 'Frame detail'}" Style="{StaticResource MutedText}" FontSize="11" FontWeight="Bold" Margin="0,0,0,6" />
-                      <TextBlock Text="{Binding SourceEvidenceInfo}" Style="{StaticResource MutedText}"
+                      <TextBlock Text="{Binding SourceEvidenceInfo, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}"
                                  FontFamily="Consolas" FontSize="10.5" TextWrapping="Wrap" Margin="0,0,0,8"
                                  AutomationProperties.AutomationId="trace.rowSourceEvidence" />
                       <Grid>
@@ -1396,12 +1399,12 @@
                         <TextBlock Grid.Row="1" Text="{l:T 'Previous'}" Style="{StaticResource MutedText}" Margin="0,5,0,0" />
                         <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding PreviousPayloadHex}" FontFamily="Consolas" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,5,0,0" />
                         <TextBlock Grid.Row="2" Text="{l:T 'Changed'}" Style="{StaticResource MutedText}" Margin="0,5,0,0" />
-                        <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding ChangedBytesText}" FontFamily="Consolas" Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" Margin="0,5,0,0" />
+                        <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding ChangedBytesText, Converter={StaticResource SummaryText}}" FontFamily="Consolas" Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" Margin="0,5,0,0" />
                         <TextBlock Grid.Row="3" Text="Delta" Style="{StaticResource MutedText}" Margin="0,5,0,0" />
-                        <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding PayloadDeltaText}" FontFamily="Consolas" Foreground="{DynamicResource TealBrush}" TextWrapping="Wrap" Margin="0,5,0,0" />
+                        <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding PayloadDeltaText, Converter={StaticResource SummaryText}}" FontFamily="Consolas" Foreground="{DynamicResource TealBrush}" TextWrapping="Wrap" Margin="0,5,0,0" />
                       </Grid>
                       <TextBlock Text="{Binding MessageComment}" Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,8,0,0" />
-                      <TextBlock Text="{Binding IdentifierDetailTooltip}" Style="{StaticResource MutedText}"
+                      <TextBlock Text="{Binding IdentifierDetailTooltip, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}"
                                  FontFamily="Consolas" FontSize="10.5" TextWrapping="Wrap" Margin="0,6,0,0"
                                  Visibility="{Binding Frame.IsExtended, Converter={StaticResource VisibleWhenTrue}}"
                                  ToolTip="{l:T 'J1939 fields are a possible 29-bit interpretation, not proof of the network protocol.'}" />
@@ -1437,7 +1440,7 @@
                                            ToolTip="{Binding EvidenceByteLabel}" />
                                 <TextBlock Grid.Column="1" Text="{Binding Previous}" FontFamily="Consolas" Foreground="{DynamicResource TextSecondaryBrush}" />
                                 <TextBlock Grid.Column="2" Text="{Binding Current}" FontFamily="Consolas" FontWeight="SemiBold" />
-                                <TextBlock Grid.Column="3" Text="{Binding State}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <TextBlock Grid.Column="3" Text="{Binding State, Converter={StaticResource SummaryText}}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
                               </Grid>
                             </Border>
                           </DataTemplate>
@@ -1489,7 +1492,7 @@
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
             <DataGridTextColumn Header="{l:T 'Mark'}" Binding="{Binding MarkerText}" Width="44" MinWidth="44" />
-            <DataGridTextColumn Header="#" Binding="{Binding FrameIndex}" Width="46" MinWidth="46" />
+            <DataGridTextColumn Header="#" Binding="{Binding FrameIndex}" Width="72" MinWidth="66" />
             <DataGridTextColumn Header="{l:T 'Time [s]'}" Binding="{Binding TimeText}" Width="78" MinWidth="78" />
             <DataGridTextColumn Header="{l:T 'Source'}" Binding="{Binding SourceFile}" Width="64" MinWidth="60">
               <DataGridTextColumn.ElementStyle>
@@ -1500,8 +1503,8 @@
               </DataGridTextColumn.ElementStyle>
             </DataGridTextColumn>
             <DataGridTextColumn Header="Ch" Binding="{Binding Channel}" Width="34" MinWidth="34" />
-            <DataGridTextColumn Header="Dir" Binding="{Binding DirectionText, Mode=OneWay}" Width="36" MinWidth="36" />
-            <DataGridTextColumn Header="ID" Binding="{Binding IdentifierHex, Mode=OneWay}" Width="70" MinWidth="70">
+            <DataGridTextColumn Header="Dir" Binding="{Binding DirectionText, Converter={StaticResource SummaryText}, Mode=OneWay}" Width="36" MinWidth="36" />
+            <DataGridTextColumn Header="ID" Binding="{Binding IdentifierHex, Mode=OneWay}" Width="92" MinWidth="92">
               <DataGridTextColumn.ElementStyle>
                 <Style TargetType="TextBlock">
                   <Setter Property="ToolTip" Value="{Binding IdentifierDetailTooltip}"/>
@@ -1519,7 +1522,7 @@
             </DataGridTextColumn>
             <DataGridTextColumn Header="{l:T 'Flags'}" Binding="{Binding FlagsText}" Width="40" MinWidth="40" />
             <!-- Prioritize the decoded interpretation over auxiliary raw payload on 13-inch screens. -->
-            <DataGridTextColumn Header="{l:T 'Interpretation'}" Binding="{Binding InterpretationText}" Width="2*" MinWidth="235">
+            <DataGridTextColumn Header="{l:T 'Interpretation'}" Binding="{Binding InterpretationText, Converter={StaticResource SummaryText}}" Width="2*" MinWidth="235">
               <DataGridTextColumn.ElementStyle>
                 <Style TargetType="TextBlock">
                   <Setter Property="TextTrimming" Value="CharacterEllipsis" />
@@ -1617,7 +1620,7 @@
                       IsEnabled="{Binding HasSelectedDbcComparisonDiff}" Margin="0,0,10,5"
                       ToolTip="{l:T 'Open the exact current CAN frame and signal if the loaded database matches the compared snapshot; ambiguous definitions are refused.'}"
                       AutomationProperties.Name="Inspect selected difference in loaded current DBC"/>
-              <TextBlock Text="{Binding DbcComparisonSummary}"
+              <TextBlock Text="{Binding DbcComparisonSummary, Converter={StaticResource SummaryText}}"
                          Style="{StaticResource MutedText}" TextTrimming="CharacterEllipsis"
                          VerticalAlignment="Center" />
             </WrapPanel>
@@ -1628,12 +1631,12 @@
                       CanUserSortColumns="True" EnableRowVirtualization="True"
                       SelectionMode="Single" FontSize="11">
               <DataGrid.Columns>
-                <DataGridTextColumn Header="{l:T 'CAN ID'}" Binding="{Binding IdentifierText}" Width="78" />
+                <DataGridTextColumn Header="{l:T 'CAN ID'}" Binding="{Binding IdentifierText}" Width="140" />
                 <DataGridTextColumn Header="{l:T 'Format'}" Binding="{Binding FrameFormat}" Width="68" />
-                <DataGridTextColumn Header="{l:T 'Type'}" Binding="{Binding Scope}" Width="68" />
+                <DataGridTextColumn Header="{l:T 'Type'}" Binding="{Binding Scope, Converter={StaticResource SummaryText}}" Width="68" />
                 <DataGridTextColumn Header="{l:T 'Signal'}" Binding="{Binding Signal}" Width="130" />
-                <DataGridTextColumn Header="{l:T 'Change'}" Binding="{Binding Change}" Width="90" />
-                <DataGridTextColumn Header="{l:T 'Impact'}" Binding="{Binding Impact}" Width="90" />
+                <DataGridTextColumn Header="{l:T 'Change'}" Binding="{Binding Change, Converter={StaticResource SummaryText}}" Width="90" />
+                <DataGridTextColumn Header="{l:T 'Impact'}" Binding="{Binding Impact, Converter={StaticResource SummaryText}}" Width="90" />
                 <DataGridCheckBoxColumn Header="{l:T 'Review'}" Binding="{Binding RequiresReview}" Width="65" />
                 <DataGridTextColumn Header="{l:T 'Changed fields'}" Binding="{Binding Differences}" Width="200" />
                 <DataGridTextColumn Header="{l:T 'Before'}" Binding="{Binding BaselineDefinition}" Width="240" />
@@ -1671,7 +1674,7 @@
                 <DataGridTemplateColumn Header="" Width="46" MinWidth="46">
                   <DataGridTemplateColumn.CellTemplate>
                     <DataTemplate>
-                      <TextBlock Text="{Binding WarningBadge}" Foreground="{DynamicResource WarningBrush}"
+                      <TextBlock Text="{Binding WarningBadge, Converter={StaticResource SummaryText}}" Foreground="{DynamicResource WarningBrush}"
                                  ToolTip="{Binding WarningsText}" VerticalAlignment="Center" />
                     </DataTemplate>
                   </DataGridTemplateColumn.CellTemplate>
@@ -1685,7 +1688,7 @@
               <StackPanel>
                 <TextBlock Text="{Binding SelectedDbcDatabase.FileName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                 <TextBlock Text="{Binding SelectedDbcDatabase.Path, Converter={StaticResource MiddleEllipsis}, ConverterParameter=52}" Style="{StaticResource MutedText}" FontSize="11" TextTrimming="CharacterEllipsis" ToolTip="{Binding SelectedDbcDatabase.Path}" />
-                <TextBlock Text="{Binding SelectedDbcDatabase.CoverageText}" Style="{StaticResource MutedText}" FontSize="11" Margin="0,2,0,8" />
+                <TextBlock Text="{Binding SelectedDbcDatabase.CoverageText, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}" FontSize="11" Margin="0,2,0,8" />
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                   <CheckBox Content="{l:T 'Match by J1939 PGN'}" IsChecked="{Binding SelectedDbcDatabase.MatchByPgn}"
                             ToolTip="{l:T 'Match trace frames to this DBC by Parameter Group Number, ignoring the source address. Enable for J1939 databases.'}" />
@@ -1697,7 +1700,7 @@
                             ToolTip="{l:T 'Restrict this DBC to one bus so multi-bus traces are not mis-decoded'}"
                             AutomationProperties.Name="Bus channel" />
                 </StackPanel>
-                <TextBlock Text="{Binding SelectedDbcDatabase.WarningsText}" Style="{StaticResource MutedText}" FontSize="11"
+                <TextBlock Text="{Binding SelectedDbcDatabase.WarningsText, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}" FontSize="11"
                            TextWrapping="Wrap" MaxHeight="70"
                            Visibility="{Binding SelectedDbcDatabase.HasWarnings, Converter={StaticResource VisibleWhenTrue}, FallbackValue=Collapsed}" />
                 <Button Content="{l:T 'Remove this DBC'}" HorizontalAlignment="Left" Margin="0,4,0,0"
@@ -1715,9 +1718,9 @@
                         AutoGenerateColumns="False" CanUserSortColumns="True" FontSize="11.5" MinRowHeight="26">
                 <DataGrid.Columns>
                   <DataGridTextColumn Header="Ch" Binding="{Binding Channel}" Width="36" MinWidth="36" />
-                  <DataGridTextColumn Header="ID" Binding="{Binding IdentifierText}" SortMemberPath="Identifier" Width="100" MinWidth="100" />
+                  <DataGridTextColumn Header="ID" Binding="{Binding IdentifierText}" SortMemberPath="Identifier" Width="150" MinWidth="145" />
                   <DataGridTextColumn Header="{l:T 'Frames'}" Binding="{Binding FrameCount}" Width="64" MinWidth="64" />
-                  <DataGridTextColumn Header="{l:T 'Hint'}" Binding="{Binding Hint}" Width="*" MinWidth="180">
+                  <DataGridTextColumn Header="{l:T 'Hint'}" Binding="{Binding Hint, Converter={StaticResource SummaryText}}" Width="*" MinWidth="180">
                     <DataGridTextColumn.ElementStyle>
                       <Style TargetType="TextBlock">
                         <Setter Property="TextWrapping" Value="Wrap" />
@@ -1775,7 +1778,7 @@
                 <DataGridTextColumn Header="DLC" Binding="{Binding Length}" Width="55" MinWidth="55" />
                 <DataGridTextColumn Header="{l:T 'Cycle ms'}" Binding="{Binding NominalCycleText}" Width="75" MinWidth="68" />
                 <DataGridTextColumn Header="{l:T 'Signals'}" Binding="{Binding SignalCount}" Width="70" MinWidth="70" />
-                <DataGridTextColumn Header="{l:T 'Trace coverage'}" Binding="{Binding CoverageText}" Width="120" MinWidth="120" />
+                <DataGridTextColumn Header="{l:T 'Trace coverage'}" Binding="{Binding CoverageText, Converter={StaticResource SummaryText}}" Width="120" MinWidth="120" />
                 <DataGridTextColumn Header="{l:T 'Comment'}" Binding="{Binding Comment}" Width="*">
                   <DataGridTextColumn.ElementStyle>
                     <Style TargetType="TextBlock">
@@ -1790,7 +1793,7 @@
             <GridSplitter Grid.Row="1" Height="8" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
 
             <DockPanel Grid.Row="2">
-              <TextBlock DockPanel.Dock="Top" Text="{Binding DbcDetailScopeText}"
+              <TextBlock DockPanel.Dock="Top" Text="{Binding DbcDetailScopeText, Converter={StaticResource SummaryText}}"
                          Style="{StaticResource MutedText}" FontSize="11" FontWeight="Bold" Margin="0,0,0,4" />
               <DataGrid common:GridEmptyState.Text="{l:T 'No DBC signals - select a message'}" x:Name="DbcSignalsGrid" AutomationProperties.AutomationId="dbc.signalsGrid"
                         AutomationProperties.Name="DBC signal definitions, bit layout and recorded source"
@@ -1803,7 +1806,7 @@
                         ScrollViewer.CanContentScroll="True">
                 <DataGrid.Columns>
                   <DataGridTextColumn Header="{l:T 'Signal'}" Binding="{Binding Signal}" Width="190" MinWidth="190" />
-                  <DataGridTextColumn Header="{l:T 'Trace evidence'}" Binding="{Binding ObservedText}" Width="156" MinWidth="140" />
+                  <DataGridTextColumn Header="{l:T 'Trace evidence'}" Binding="{Binding ObservedText, Converter={StaticResource SummaryText}}" Width="156" MinWidth="140" />
                   <DataGridTextColumn Header="ECU/TX" Binding="{Binding Ecu}" Width="100" MinWidth="100" />
                   <DataGridTextColumn Header="{l:T 'Message'}" Binding="{Binding Message}" Width="150" MinWidth="150" />
                   <DataGridTextColumn Header="ID" Binding="{Binding Identifier}" Width="85" MinWidth="85" />
@@ -1833,7 +1836,7 @@
                 <Button DockPanel.Dock="Right" Content="{l:T 'Signal inspector ↗'}" Style="{StaticResource AccentButton}"
                         Click="OnOpenDbcInspectorClick" AutomationProperties.AutomationId="dbc.openInspector"
                         ToolTip="{l:T 'Open bit layout, encoding, value meanings, recorded evidence and DBC editing in a large separate window'}" />
-                <TextBlock Text="{Binding DbcInspector.Header}" Style="{StaticResource SectionTitle}" FontSize="13"
+                <TextBlock Text="{Binding DbcInspector.Header, Converter={StaticResource SummaryText}}" Style="{StaticResource SectionTitle}" FontSize="13"
                            FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
               </DockPanel>
             </Border>
@@ -2049,7 +2052,7 @@
             <RowDefinition Height="*" />
           </Grid.RowDefinitions>
           <DockPanel Grid.Row="0" Margin="0,0,0,6">
-            <TextBlock Text="{Binding Signals.OfflinePlotNavigationText}" Style="{StaticResource MutedText}" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding Signals.OfflinePlotNavigationText, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}" VerticalAlignment="Center" />
             <Slider DockPanel.Dock="Right" Width="320" Minimum="0" Maximum="100"
                     AutomationProperties.AutomationId="signals.timeline"
                     Value="{Binding Signals.TimelinePercent, UpdateSourceTrigger=PropertyChanged}"
@@ -2120,11 +2123,11 @@
               <TextBlock Text="{Binding Signals.VisibleSeriesSummary, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}"
                          AutomationProperties.AutomationId="signals.visibleCount"
                          Margin="0,0,12,0" VerticalAlignment="Center" />
-              <TextBlock Text="{Binding Signals.SelectedSeriesText}" Style="{StaticResource MutedText}"
+              <TextBlock Text="{Binding Signals.SelectedSeriesText, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}"
                          AutomationProperties.AutomationId="signals.selectedSource"
                          MaxWidth="220" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
                          ToolTip="{l:T 'Selected recorded signal for change navigation and exact source-frame lookup'}" />
-              <TextBlock Text="{Binding Signals.SelectedSignalCursorReadout}" Style="{StaticResource MutedText}"
+              <TextBlock Text="{Binding Signals.SelectedSignalCursorReadout, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}"
                          AutomationProperties.AutomationId="signals.cursorReadout"
                          MaxWidth="470" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
                          ToolTip="{Binding Signals.SelectedSignalCursorReadout}" />
@@ -2274,7 +2277,7 @@
               </DataGridTextColumn>
               <DataGridTextColumn Header="CAN" Binding="{Binding ChannelText, Mode=OneWay}" Width="70" MinWidth="65" IsReadOnly="True" />
               <DataGridTextColumn Header="{l:T 'Message'}" Binding="{Binding MessageName, Mode=OneWay}" Width="170" MinWidth="170" IsReadOnly="True" />
-              <DataGridTextColumn Header="{l:T 'Activity'}" Binding="{Binding ActivityText, Mode=OneWay}" Width="112" MinWidth="100" IsReadOnly="True" />
+              <DataGridTextColumn Header="{l:T 'Activity'}" Binding="{Binding ActivityText, Converter={StaticResource SummaryText}, Mode=OneWay}" Width="112" MinWidth="100" IsReadOnly="True" />
               <DataGridTextColumn Header="DBC" Binding="{Binding DatabaseName, Mode=OneWay}" Width="110" MinWidth="95" IsReadOnly="True" />
               <DataGridTextColumn Header="ECU/TX" Binding="{Binding Transmitter, Mode=OneWay}" Width="110" MinWidth="110" IsReadOnly="True" />
               <DataGridTextColumn Header="{l:T 'Source ID'}" Binding="{Binding IdentifierHex, Mode=OneWay}" Width="105" MinWidth="98" IsReadOnly="True">
@@ -2290,7 +2293,7 @@
               <DataGridTextColumn Header="{l:T 'Comment / info'}" Binding="{Binding ToolTipText, Mode=OneWay}" Width="*" IsReadOnly="True" />
             </DataGrid.Columns>
           </DataGrid>
-          <TextBlock Text="{Binding Signals.EmptySignalsText}" Style="{StaticResource MutedText}"
+          <TextBlock Text="{Binding Signals.EmptySignalsText, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}"
                      AutomationProperties.AutomationId="signals.empty"
                      Visibility="{Binding Signals.FilteredSeries.Count, Converter={StaticResource NavVisibility}, ConverterParameter=0}"
                      IsHitTestVisible="False" TextAlignment="Center" TextWrapping="Wrap"
@@ -2359,7 +2362,7 @@
                     ToolTip="{l:T 'Filter signal activity, missing findings, change details and exports to this original recording. No cross-logger clock alignment is assumed.'}" />
           <Button DockPanel.Dock="Left" Content="{l:T 'Export…'}" Command="{Binding Matrix.ExportCommand}" Margin="10,0,0,0"
                   ToolTip="{l:T 'Export the current Change Matrix rows'}" />
-          <TextBlock Text="{Binding Matrix.SummaryText}" Style="{StaticResource MutedText}"
+          <TextBlock Text="{Binding Matrix.SummaryText, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}"
                      TextWrapping="Wrap" TextAlignment="Right" VerticalAlignment="Center" Margin="12,0,0,0" />
         </DockPanel>
 
@@ -2388,7 +2391,7 @@
                 <DataTemplate>
                   <StackPanel Orientation="Horizontal">
                     <Ellipse Width="8" Height="8" Fill="{Binding Activity, Converter={StaticResource ActivityBrush}}" Margin="0,0,6,0" VerticalAlignment="Center" />
-                    <TextBlock Text="{Binding ActivityText}" FontSize="12" />
+                    <TextBlock Text="{Binding ActivityText, Converter={StaticResource SummaryText}}" FontSize="12" />
                   </StackPanel>
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
@@ -2413,15 +2416,15 @@
             <DataGridTextColumn Header="{l:T 'Largest step'}" Binding="{Binding LargestDeltaText}" Width="0.9*" MinWidth="100" />
             <DataGridTextColumn Header="Min … Max" Binding="{Binding MinMaxText}" Width="1.1*" MinWidth="140" />
             <DataGridTextColumn Header="ECU/TX" Binding="{Binding Ecu, Mode=OneWay}" Width="105" MinWidth="105" />
-            <DataGridTextColumn Header="ID" Binding="{Binding IdentifierHex, Mode=OneWay}" Width="80" MinWidth="80" />
+            <DataGridTextColumn Header="ID" Binding="{Binding IdentifierHex, Mode=OneWay}" Width="92" MinWidth="80" />
             <DataGridTextColumn Header="{l:T 'Unit'}" Binding="{Binding Unit}" Width="60" MinWidth="60" />
             <DataGridTextColumn Header="{l:T 'Samples'}" Binding="{Binding SampleCount, Mode=OneWay}" Width="80" MinWidth="80" />
-            <DataGridTextColumn Header="{l:T 'First change'}" Binding="{Binding FirstChangeText}" Width="0.9*" MinWidth="100" />
-            <DataGridTextColumn Header="{l:T 'Last change'}" Binding="{Binding LastChangeText}" Width="1*" MinWidth="100" />
+            <DataGridTextColumn Header="{l:T 'First change'}" Binding="{Binding FirstChangeText, Converter={StaticResource SummaryText}}" Width="0.9*" MinWidth="100" />
+            <DataGridTextColumn Header="{l:T 'Last change'}" Binding="{Binding LastChangeText, Converter={StaticResource SummaryText}}" Width="1*" MinWidth="100" />
           </DataGrid.Columns>
         </DataGrid>
 
-        <TextBlock Grid.Row="2" Text="{Binding Matrix.EmptyMatrixText}" TextWrapping="Wrap"
+        <TextBlock Grid.Row="2" Text="{Binding Matrix.EmptyMatrixText, Converter={StaticResource SummaryText}}" TextWrapping="Wrap"
                    Style="{StaticResource MutedText}" IsHitTestVisible="False"
                    HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="550"
                    AutomationProperties.AutomationId="matrix.empty"
@@ -2464,7 +2467,7 @@
           <RowDefinition x:Name="ByteMatrixDecodedRow" Height="{Binding ByteMatrix.SelectedRow, Converter={StaticResource ByteMatrixDecodedHeight}, ConverterParameter=220}" MinHeight="0" />
         </Grid.RowDefinitions>
         <DockPanel Grid.Row="0" Margin="0,0,0,8">
-          <TextBlock DockPanel.Dock="Right" Text="{Binding ByteMatrix.SummaryText}" Style="{StaticResource MutedText}" VerticalAlignment="Center" />
+          <TextBlock DockPanel.Dock="Right" Text="{Binding ByteMatrix.SummaryText, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}" VerticalAlignment="Center" />
           <TextBox x:Name="ByteMatrixFilterBox" AutomationProperties.AutomationId="byteMatrix.search" Width="320" Text="{Binding ByteMatrix.FilterText, UpdateSourceTrigger=PropertyChanged}"
                    common:PlaceholderService.Text="{l:T '🔍 Filter by ID, message or channel…'}"
                    ToolTip="{l:T 'Filter by ID, message name or channel'}"
@@ -2530,7 +2533,7 @@
                     </Style.Triggers>
                   </Style>
                 </Border.Style>
-                <TextBlock Text="{Binding Text}" HorizontalAlignment="Center" />
+                <TextBlock Text="{Binding Text, Converter={StaticResource SummaryText}}" HorizontalAlignment="Center" />
               </Border>
             </DataTemplate>
           </DataGrid.Resources>
@@ -2668,16 +2671,16 @@
             <ItemsControl.ItemTemplate>
               <DataTemplate>
                 <StackPanel Orientation="Horizontal" Margin="0,2,18,2">
-                  <TextBlock Text="{Binding ChannelText}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0" />
+                  <TextBlock Text="{Binding ChannelText, Converter={StaticResource SummaryText}}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,6,0" />
                   <TextBlock Text="{l:T 'bus load @'}" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="0,0,4,0" />
                   <TextBox Width="56" Text="{Binding BitrateKbps, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center"
                            ToolTip="{l:T 'Assumed bitrate for this channel — never auto-detected from the file, always an explicit input'}"
                            AutomationProperties.Name="{Binding ChannelText, StringFormat='Assumed bitrate for {0}'}" />
                   <TextBlock Text="kbit/s =" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="4,0,4,0" />
-                  <TextBlock Text="{Binding LoadPercentText}" FontWeight="SemiBold" VerticalAlignment="Center"
+                  <TextBlock Text="{Binding LoadPercentText, Converter={StaticResource SummaryText}}" FontWeight="SemiBold" VerticalAlignment="Center"
                              ToolTip="{l:T 'Estimated from nominal (unstuffed) frame bit counts — an approximation, not a cycle-accurate measurement'}" />
                   <TextBlock Text="{l:T '(estimated, whole-trace average)'}" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="4,0,0,0" />
-                  <TextBlock Text="{Binding LoggedLoadText}" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="6,0,0,0"
+                  <TextBlock Text="{Binding LoggedLoadText, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="6,0,0,0"
                              ToolTip="{l:T 'Bus load measured and written by the logger itself (ASC Statistic: lines); not derived from the frames'}" />
                 </StackPanel>
               </DataTemplate>
@@ -2710,7 +2713,7 @@
                    common:PlaceholderService.Text="{l:T '🔍 Filter by ECU, ID, message or channel…'}"
                    ToolTip="{l:T 'Filter by ECU, ID, message name or channel'}"
                    AutomationProperties.Name="Filter by ECU, ID, message or channel" />
-                  <TextBlock Margin="12,0,0,0" Text="{Binding StatisticsSummary}" Style="{StaticResource MutedText}" VerticalAlignment="Center" />
+                  <TextBlock Margin="12,0,0,0" Text="{Binding StatisticsSummary, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}" VerticalAlignment="Center" />
         </WrapPanel>
         <DataGrid common:GridEmptyState.Text="{l:T 'No statistics - load a trace'}" AutomationProperties.Name="Statistics table" Grid.Row="2" x:Name="StatisticsGrid" PreviewMouseRightButtonDown="OnContextGridPreviewRightMouseDown" AutomationProperties.AutomationId="statistics.grid" ItemsSource="{Binding StatisticsRows}" SelectedItem="{Binding SelectedStatisticsRow}" IsReadOnly="True"
                   AutoGenerateColumns="False" CanUserSortColumns="True"
@@ -2724,7 +2727,7 @@
             </ContextMenu>
           </DataGrid.ContextMenu>
           <DataGrid.Columns>
-            <DataGridTextColumn Header="{l:T 'Logger / scope'}" Binding="{Binding SourceName}" Width="170" MinWidth="120" />
+            <DataGridTextColumn Header="{l:T 'Logger / scope'}" Binding="{Binding SourceName, Converter={StaticResource ChoiceText}}" Width="170" MinWidth="120" />
             <DataGridTextColumn Header="Ch" Binding="{Binding Channel}" Width="45" MinWidth="45" />
             <DataGridTextColumn Header="ID" Binding="{Binding Identifier}" Width="95" MinWidth="95" />
             <DataGridTextColumn Header="ECU/TX" Binding="{Binding Ecu}" Width="105" MinWidth="105" />
@@ -2774,9 +2777,9 @@
                   <RowDefinition Height="6"/>
                   <RowDefinition Height="1*" MinHeight="80"/>
                 </Grid.RowDefinitions>
-                <TextBlock Grid.Row="0" Text="{Binding CycleTiming.Summary}"
+                <TextBlock Grid.Row="0" Text="{Binding CycleTiming.Summary, Converter={StaticResource SummaryText}}"
                            FontWeight="SemiBold" Margin="8,6,8,4" TextWrapping="Wrap"/>
-                <TextBlock Grid.Row="1" Text="{Binding CycleTiming.Interpretation}"
+                <TextBlock Grid.Row="1" Text="{Binding CycleTiming.Interpretation, Converter={StaticResource SummaryText}}"
                            Style="{StaticResource MutedText}" FontSize="10.5"
                            Margin="8,0,8,6" TextWrapping="Wrap"/>
                 <DataGrid common:GridEmptyState.Text="{l:T 'No cycle timing - load a trace and a DBC with cycle times'}" Grid.Row="2" x:Name="DbcCycleTimingGrid"
@@ -2796,7 +2799,7 @@
                     <DataGridTextColumn Header="{l:T 'Std dev [ms]'}" Binding="{Binding StdDevMs}" Width="95"/>
                     <DataGridTextColumn Header="{l:T 'Late'}" Binding="{Binding LateGaps}" Width="55"/>
                     <DataGridTextColumn Header="{l:T 'Early'}" Binding="{Binding EarlyGaps}" Width="55"/>
-                    <DataGridTextColumn Header="{l:T 'Status'}" Binding="{Binding Status}" Width="*">
+                    <DataGridTextColumn Header="{l:T 'Status'}" Binding="{Binding Status, Converter={StaticResource SummaryText}}" Width="*">
                       <DataGridTextColumn.ElementStyle>
                         <Style TargetType="TextBlock">
                           <Setter Property="ToolTip" Value="{Binding Detail}"/>
@@ -2835,7 +2838,7 @@
                       <DataGridTextColumn Header="{l:T 'Nominal [ms]'}" Binding="{Binding NominalMs}" Width="90"/>
                       <DataGridTextColumn Header="{l:T 'Factor'}" Binding="{Binding Ratio}" Width="65"/>
                       <DataGridTextColumn Header="Frame #" Binding="{Binding FrameNumber}" Width="75"/>
-                      <DataGridTextColumn Header="{l:T 'Evidence / uncertainty'}" Binding="{Binding Note}" Width="*"/>
+                      <DataGridTextColumn Header="{l:T 'Evidence / uncertainty'}" Binding="{Binding Note, Converter={StaticResource SummaryText}}" Width="*"/>
                     </DataGrid.Columns>
                   </DataGrid>
                 </DockPanel>
@@ -2845,9 +2848,9 @@
                      AutomationProperties.AutomationId="statistics.stateTransitionsTab">
               <DockPanel>
                 <StackPanel DockPanel.Dock="Top" Margin="8,4,8,8">
-                  <TextBlock Text="{Binding StateTransitions.Summary}" FontWeight="SemiBold" TextWrapping="Wrap"
+                  <TextBlock Text="{Binding StateTransitions.Summary, Converter={StaticResource SummaryText}}" FontWeight="SemiBold" TextWrapping="Wrap"
                              AutomationProperties.AutomationId="statistics.stateTransitionsSummary"/>
-                  <TextBlock Text="{Binding StateTransitions.Interpretation}" Style="{StaticResource MutedText}"
+                  <TextBlock Text="{Binding StateTransitions.Interpretation, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}"
                              TextWrapping="Wrap" FontSize="10.5" Margin="0,3,0,7"/>
                   <DockPanel>
                     <Button DockPanel.Dock="Right" Content="{l:T 'Open after frame'}"
@@ -2880,7 +2883,7 @@
                     <DataGridTextColumn Header="{l:T 'Uncertainty [ms]'}" Binding="{Binding GapMilliseconds}" Width="130"/>
                     <DataGridTextColumn Header="{l:T 'Frame before'}" Binding="{Binding BeforeFrame}" Width="100"/>
                     <DataGridTextColumn Header="{l:T 'Frame after'}" Binding="{Binding AfterFrame}" Width="100"/>
-                    <DataGridTextColumn Header="{l:T 'Evidence'}" Binding="{Binding Evidence}" Width="*"/>
+                    <DataGridTextColumn Header="{l:T 'Evidence'}" Binding="{Binding Evidence, Converter={StaticResource SummaryText}}" Width="*"/>
                   </DataGrid.Columns>
                 </DataGrid>
               </DockPanel>
@@ -2888,9 +2891,9 @@
             <TabItem Header="{l:T 'Network matrix'}" AutomationProperties.AutomationId="statistics.networkMatrixTab">
               <DockPanel>
                 <StackPanel DockPanel.Dock="Top" Margin="8,4,8,8">
-                  <TextBlock Text="{Binding NetworkMatrix.Summary}" FontWeight="SemiBold" TextWrapping="Wrap"
+                  <TextBlock Text="{Binding NetworkMatrix.Summary, Converter={StaticResource SummaryText}}" FontWeight="SemiBold" TextWrapping="Wrap"
                              AutomationProperties.AutomationId="statistics.networkMatrixSummary"/>
-                  <TextBlock Text="{Binding NetworkMatrix.Interpretation}"
+                  <TextBlock Text="{Binding NetworkMatrix.Interpretation, Converter={StaticResource SummaryText}}"
                              Style="{StaticResource MutedText}" TextWrapping="Wrap"
                              FontSize="10.5" Margin="0,3,0,7"/>
                   <DockPanel>
@@ -2924,7 +2927,7 @@
                         <DataGridTextColumn Header="{l:T 'Frames'}" Binding="{Binding ObservedFrames}" Width="75"/>
                         <DataGridTextColumn Header="{l:T 'Avg period [ms]'}" Binding="{Binding PeriodText}" Width="115"/>
                         <DataGridTextColumn Header="{l:T 'PGN (possible)'}" Binding="{Binding PgnText}" Width="160"/>
-                        <DataGridTextColumn Header="{l:T 'Interpretation'}" Binding="{Binding Evidence}" Width="*"/>
+                        <DataGridTextColumn Header="{l:T 'Interpretation'}" Binding="{Binding Evidence, Converter={StaticResource SummaryText}}" Width="*"/>
                       </DataGrid.Columns>
                     </DataGrid>
                   </TabItem>
@@ -2938,7 +2941,7 @@
                         <DataGridTextColumn Header="{l:T 'ID / format'}" Binding="{Binding IdentifierText}" Width="145"/>
                         <DataGridTextColumn Header="{l:T 'Frames'}" Binding="{Binding RecordedFrames}" Width="85"/>
                         <DataGridTextColumn Header="{l:T 'Problem'}" Binding="{Binding CodeText}" SortMemberPath="Code" Width="190"/>
-                        <DataGridTextColumn Header="{l:T 'Reason / limitation'}" Binding="{Binding Explanation}" Width="*"/>
+                        <DataGridTextColumn Header="{l:T 'Reason / limitation'}" Binding="{Binding Explanation, Converter={StaticResource SummaryText}}" Width="*"/>
                       </DataGrid.Columns>
                     </DataGrid>
                   </TabItem>
@@ -2957,7 +2960,7 @@
                 <ScrollViewer DockPanel.Dock="Top" MaxHeight="360"
                               VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                   <StackPanel Margin="8,4,8,8">
-                  <TextBlock Text="{Binding Triggers.Interpretation}"
+                  <TextBlock Text="{Binding Triggers.Interpretation, Converter={StaticResource SummaryText}}"
                              Style="{StaticResource MutedText}" TextWrapping="Wrap"
                              FontSize="10.5" Margin="0,2,0,5"/>
                   <TextBox Width="360" HorizontalAlignment="Left"
@@ -2969,7 +2972,7 @@
                             DisplayMemberPath="Label" HorizontalAlignment="Left" Width="540" Margin="0,5,0,2"
                             AutomationProperties.Name="Choose source-scoped decoded signal"
                             AutomationProperties.AutomationId="statistics.triggerSignal"/>
-                  <TextBlock Text="{Binding Triggers.SignalSelectionSummary}"
+                  <TextBlock Text="{Binding Triggers.SignalSelectionSummary, Converter={StaticResource SummaryText}}"
                              Style="{StaticResource MutedText}" FontSize="10.5"
                              TextWrapping="Wrap" Margin="0,2,0,5"/>
                   <WrapPanel Margin="0,0,0,7">
@@ -3035,7 +3038,7 @@
                             Style="{StaticResource AccentButton}"
                             Command="{Binding Triggers.EvaluateCommand}" Margin="0,0,12,0"
                             AutomationProperties.AutomationId="statistics.triggerEvaluate"/>
-                    <TextBlock Text="{Binding Triggers.StatusText}" VerticalAlignment="Center" TextWrapping="Wrap"
+                    <TextBlock Text="{Binding Triggers.StatusText, Converter={StaticResource SummaryText}}" VerticalAlignment="Center" TextWrapping="Wrap"
                                AutomationProperties.AutomationId="statistics.triggerStatus"/>
                   </DockPanel>
                   </StackPanel>
@@ -3049,8 +3052,8 @@
                     <DataGridTextColumn Header="{l:T 'Time [s]'}" Binding="{Binding TimeSeconds}" Width="100"/>
                     <DataGridTextColumn Header="{l:T 'Before'}" Binding="{Binding BeforeValue}" Width="95"/>
                     <DataGridTextColumn Header="{l:T 'After'}" Binding="{Binding AfterValue}" Width="95"/>
-                    <DataGridTextColumn Header="{l:T 'Before state'}" Binding="{Binding BeforeState}" Width="130"/>
-                    <DataGridTextColumn Header="{l:T 'After state'}" Binding="{Binding AfterState}" Width="130"/>
+                    <DataGridTextColumn Header="{l:T 'Before state'}" Binding="{Binding BeforeState, Converter={StaticResource SummaryText}}" Width="130"/>
+                    <DataGridTextColumn Header="{l:T 'After state'}" Binding="{Binding AfterState, Converter={StaticResource SummaryText}}" Width="130"/>
                     <DataGridTextColumn Header="{l:T 'Uncertainty [ms]'}" Binding="{Binding ObservationGapMs}" Width="135"/>
                     <DataGridTextColumn Header="{l:T 'Prior frame #'}" Binding="{Binding BeforeFrame}" Width="95"/>
                     <DataGridTextColumn Header="{l:T 'Match frame #'}" Binding="{Binding AfterFrame}" Width="95"/>
@@ -3170,7 +3173,7 @@
                               Style="{StaticResource AccentButton}" Margin="0,0,10,0"
                               Command="{Binding Sequences.EvaluateCommand}"
                               AutomationProperties.AutomationId="statistics.sequenceEvaluate"/>
-                      <TextBlock Text="{Binding Sequences.StatusText}" TextWrapping="Wrap" VerticalAlignment="Center"
+                      <TextBlock Text="{Binding Sequences.StatusText, Converter={StaticResource SummaryText}}" TextWrapping="Wrap" VerticalAlignment="Center"
                                  AutomationProperties.AutomationId="statistics.sequenceStatus"/>
                     </DockPanel>
                   </StackPanel>
@@ -3203,7 +3206,7 @@
                       <Button DockPanel.Dock="Right" Content="{l:T 'Open context frame'}"
                               Command="{Binding Sequences.OpenContextFrameCommand}"
                               AutomationProperties.AutomationId="statistics.sequenceOpenContext"/>
-                      <TextBlock Text="{Binding Sequences.ContextStatus}" TextWrapping="Wrap"
+                      <TextBlock Text="{Binding Sequences.ContextStatus, Converter={StaticResource SummaryText}}" TextWrapping="Wrap"
                                  Style="{StaticResource MutedText}"
                                  AutomationProperties.AutomationId="statistics.sequenceContextStatus"/>
                     </DockPanel>
@@ -3227,15 +3230,15 @@
             </TabItem>
             <TabItem Header="{l:T 'Regression'}" x:Name="RegressionTab">
               <DockPanel>
-                <TextBlock DockPanel.Dock="Top" Text="{Binding RegressionSummary}" Style="{StaticResource MutedText}"
+                <TextBlock DockPanel.Dock="Top" Text="{Binding RegressionSummary, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}"
                            TextWrapping="Wrap" Margin="4,5,4,5"/>
                 <DataGrid common:GridEmptyState.Text="{l:T 'No differences - compare against a second trace'}" x:Name="RegressionGrid" ItemsSource="{Binding RegressionRows}" IsReadOnly="True"
                           AutoGenerateColumns="False" CanUserSortColumns="True" FontSize="12"
                           AutomationProperties.Name="Differences against the compared trace">
                   <DataGrid.Columns>
-                    <DataGridTextColumn Header="{l:T 'Severity'}" Binding="{Binding Severity}" Width="90" MinWidth="90" />
-                    <DataGridTextColumn Header="{l:T 'Category'}" Binding="{Binding Category}" Width="110" MinWidth="110" />
-                    <DataGridTextColumn Header="{l:T 'Subject'}" Binding="{Binding Subject}" Width="250" MinWidth="170" />
+                    <DataGridTextColumn Header="{l:T 'Severity'}" Binding="{Binding Severity, Converter={StaticResource SummaryText}}" Width="90" MinWidth="90" />
+                    <DataGridTextColumn Header="{l:T 'Category'}" Binding="{Binding Category, Converter={StaticResource SummaryText}}" Width="110" MinWidth="110" />
+                    <DataGridTextColumn Header="{l:T 'Subject'}" Binding="{Binding Subject, Converter={StaticResource SummaryText}}" Width="250" MinWidth="170" />
                     <DataGridTextColumn Header="{l:T 'Difference'}" Binding="{Binding Summary}" Width="*" MinWidth="220" />
                     <DataGridTextColumn Header="{l:T 'Baseline'}" Binding="{Binding Baseline}" Width="130" MinWidth="110" />
                     <DataGridTextColumn Header="{l:T 'Candidate'}" Binding="{Binding Candidate}" Width="130" MinWidth="110" />
@@ -3250,10 +3253,10 @@
                   <TextBox Width="90" Text="{Binding CompareAlignOffsetText, UpdateSourceTrigger=PropertyChanged}"
                            ToolTip="{l:T 'Shift added to the comparison trace before diagnostic timing is compared'}"
                            AutomationProperties.Name="Comparison clock offset" AutomationProperties.AutomationId="compare.alignOffset" />
-                  <TextBlock Text="{Binding CompareAlignmentText}" Style="{StaticResource MutedText}" Margin="10,0,0,0"
+                  <TextBlock Text="{Binding CompareAlignmentText, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}" Margin="10,0,0,0"
                              VerticalAlignment="Center" AutomationProperties.AutomationId="compare.alignStatus" />
                 </StackPanel>
-                <TextBlock DockPanel.Dock="Top" Text="{Binding CompareSummary}" Style="{StaticResource MutedText}" Margin="4,5,4,5"/>
+                <TextBlock DockPanel.Dock="Top" Text="{Binding CompareSummary, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}" Margin="4,5,4,5"/>
                 <DataGrid common:GridEmptyState.Text="{l:T 'No trace comparison - open a second trace to compare'}" AutomationProperties.Name="Compare trace rows table" ItemsSource="{Binding CompareTraceRows}" IsReadOnly="True"
                         AutoGenerateColumns="False" CanUserSortColumns="True"
                         FontFamily="Consolas" FontSize="12">
@@ -3265,7 +3268,7 @@
                   <DataGridTextColumn Header="{l:T 'Delta frames'}" Binding="{Binding FrameDelta}" Width="95" MinWidth="95" />
                   <DataGridTextColumn Header="{l:T 'Base rate'}" Binding="{Binding BaseRate}" Width="95" MinWidth="95" />
                   <DataGridTextColumn Header="{l:T 'Compare rate'}" Binding="{Binding CompareRate}" Width="105" MinWidth="105" />
-                  <DataGridTextColumn Header="{l:T 'Status'}" Binding="{Binding Status}" Width="*" />
+                  <DataGridTextColumn Header="{l:T 'Status'}" Binding="{Binding Status, Converter={StaticResource SummaryText}}" Width="*" />
                 </DataGrid.Columns>
                 </DataGrid>
               </DockPanel>
@@ -3291,7 +3294,7 @@
                   <DataGridTextColumn Header="{l:T 'Delta last'}" Binding="{Binding DeltaLast}" Width="105" MinWidth="105" />
                   <DataGridTextColumn Header="{l:T 'Base range'}" Binding="{Binding BaseRange}" Width="110" MinWidth="110" />
                   <DataGridTextColumn Header="{l:T 'Compare range'}" Binding="{Binding CompareRange}" Width="120" MinWidth="120" />
-                  <DataGridTextColumn Header="{l:T 'Status'}" Binding="{Binding Status}" Width="*" />
+                  <DataGridTextColumn Header="{l:T 'Status'}" Binding="{Binding Status, Converter={StaticResource SummaryText}}" Width="*" />
                 </DataGrid.Columns>
                 </DataGrid>
               </DockPanel>
@@ -3373,10 +3376,10 @@
           <DataGrid.Columns>
             <DataGridTextColumn Header="DID" Binding="{Binding DidHex}" Width="70" MinWidth="70" IsReadOnly="True" FontFamily="Consolas" />
             <DataGridTextColumn Header="{l:T 'Parameter'}" Binding="{Binding Name}" Width="190" MinWidth="190" IsReadOnly="True" />
-            <DataGridTextColumn Header="{l:T 'Description'}" Binding="{Binding Description}" Width="200" MinWidth="200" IsReadOnly="True" />
+            <DataGridTextColumn Header="{l:T 'Description'}" Binding="{Binding Description, Converter={StaticResource SummaryText}}" Width="200" MinWidth="200" IsReadOnly="True" />
             <DataGridTextColumn Header="{l:T 'Unit'}" Binding="{Binding Unit}" Width="55" MinWidth="55" IsReadOnly="True" />
             <DataGridTextColumn Header="{l:T 'Range'}" Binding="{Binding RangeText}" Width="110" MinWidth="110" IsReadOnly="True" />
-            <DataGridTextColumn Header="{l:T 'In trace'}" Binding="{Binding TraceEvidenceText}" Width="150" MinWidth="110" IsReadOnly="True">
+            <DataGridTextColumn Header="{l:T 'In trace'}" Binding="{Binding TraceEvidenceText, Converter={StaticResource SummaryText}}" Width="150" MinWidth="110" IsReadOnly="True">
               <DataGridTextColumn.ElementStyle>
                 <Style TargetType="TextBlock">
                   <Setter Property="TextTrimming" Value="CharacterEllipsis" />
@@ -3416,7 +3419,7 @@
                               Background="{DynamicResource AccentBrush}"
                               Width="{Binding Confidence, Converter={StaticResource ConfidenceWidth}, ConverterParameter=60}" />
                     </Border>
-                    <TextBlock Text="{Binding ConfidenceText}" FontSize="11" Margin="6,0,0,0" VerticalAlignment="Center"
+                    <TextBlock Text="{Binding ConfidenceText, Converter={StaticResource SummaryText}}" FontSize="11" Margin="6,0,0,0" VerticalAlignment="Center"
                                ToolTip="{l:T 'Conservative association indicator, capped at 50% until reviewed. Not a probability.'}" />
                   </StackPanel>
                 </DataTemplate>
@@ -3444,7 +3447,7 @@
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
-            <DataGridTextColumn Header="{l:T 'Review warning'}" Binding="{Binding ReviewWarning}" Width="200" MinWidth="130" IsReadOnly="True" />
+            <DataGridTextColumn Header="{l:T 'Review warning'}" Binding="{Binding ReviewWarning, Converter={StaticResource SummaryText}}" Width="200" MinWidth="130" IsReadOnly="True" />
             <DataGridTextColumn Header="{l:T 'Notes'}" Binding="{Binding Notes, UpdateSourceTrigger=PropertyChanged}" Width="*" />
           </DataGrid.Columns>
         </DataGrid>
@@ -3460,7 +3463,7 @@
               <ProgressBar Grid.Column="0" Minimum="0" Maximum="100" Height="8" VerticalAlignment="Center"
                            Value="{Binding Mapping.CorrelationProgressPercent, Mode=OneWay}"
                            ToolTip="{l:T 'Correlating every DID against every DBC signal using name, unit, range, scaling and trace evidence'}" />
-              <TextBlock Grid.Column="1" Text="{Binding Mapping.CorrelationTimeText}" Style="{StaticResource MutedText}"
+              <TextBlock Grid.Column="1" Text="{Binding Mapping.CorrelationTimeText, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}"
                          FontSize="11" Margin="10,0,0,0" VerticalAlignment="Center" />
             </Grid>
             <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
@@ -3472,7 +3475,7 @@
                       IsEnabled="{Binding Mapping.HasComparison}" Margin="0,0,10,0"
                       AutomationProperties.Name="Export saved mapping differences" AutomationProperties.AutomationId="mapping.exportDiff"
                       ToolTip="{l:T 'Write the current read-only comparison as a multi-sheet XLSX workbook or UTF-8 CSV ZIP.'}" />
-              <TextBlock Text="{Binding Mapping.ComparisonSummary}"
+              <TextBlock Text="{Binding Mapping.ComparisonSummary, Converter={StaticResource SummaryText}}"
                          Style="{StaticResource MutedText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
             </StackPanel>
             <Expander x:Name="SavedMappingDiffExpander" AutomationProperties.AutomationId="mapping.diffExpander"
@@ -3492,11 +3495,11 @@
                   <DataGridTextColumn Header="{l:T 'Current CAN'}" Binding="{Binding CurrentSignal}" Width="220" />
                   <DataGridTextColumn Header="{l:T 'DID definition'}" Binding="{Binding DidDefinition}" Width="105" />
                   <DataGridTextColumn Header="{l:T 'CAN definition'}" Binding="{Binding CanDefinition}" Width="105" />
-                  <DataGridTextColumn Header="{l:T 'Evidence / reason'}" Binding="{Binding Explanation}" Width="*" />
+                  <DataGridTextColumn Header="{l:T 'Evidence / reason'}" Binding="{Binding Explanation, Converter={StaticResource SummaryText}}" Width="*" />
                 </DataGrid.Columns>
               </DataGrid>
             </Expander>
-            <TextBlock Text="{Binding Mapping.StatusMessage}" Style="{StaticResource MutedText}" TextWrapping="Wrap"
+            <TextBlock Text="{Binding Mapping.StatusMessage, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}" TextWrapping="Wrap"
                        AutomationProperties.AutomationId="mapping.status" />
             <TextBlock Style="{StaticResource MutedText}" FontSize="11" Margin="0,4,0,0" TextWrapping="Wrap"
                        Text="{Binding Mapping.SelectedRow.ReasonText, StringFormat='Why this candidate: {0}', FallbackValue=''}" />
@@ -3566,7 +3569,7 @@
                           Command="{Binding DataContext.Signals.ResetSignalFiltersCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                           AutomationProperties.AutomationId="investigation.clearSignalFilters" />
                   <TextBlock Style="{StaticResource MutedText}" VerticalAlignment="Center"
-                             Text="{Binding DataContext.Signals.VisibleSeriesSummary, RelativeSource={RelativeSource AncestorType=Window}}" />
+                             Text="{Binding DataContext.Signals.VisibleSeriesSummary, Converter={StaticResource SummaryText}, RelativeSource={RelativeSource AncestorType=Window}}" />
                 </WrapPanel>
               </StackPanel>
               <DataGrid common:GridEmptyState.Text="{l:T 'No signals - load a trace and a DBC'}" Grid.Row="1"
@@ -3613,7 +3616,7 @@
                         AutomationProperties.Name="Previous actual CAN signal change"
                         ToolTip="{l:T 'Previous recorded change of the selected signal · view the before/after values, timestamp and source frame'}"/>
                 <TextBlock VerticalAlignment="Center" Style="{StaticResource MutedText}" TextTrimming="CharacterEllipsis"
-                           Text="{Binding DataContext.Signals.SelectedSignalCursorReadout, RelativeSource={RelativeSource AncestorType=Window}}"
+                           Text="{Binding DataContext.Signals.SelectedSignalCursorReadout, Converter={StaticResource SummaryText}, RelativeSource={RelativeSource AncestorType=Window}}"
                            AutomationProperties.AutomationId="investigation.cursorReadout"
                            ToolTip="{Binding DataContext.Signals.SelectedSignalCursorReadout, RelativeSource={RelativeSource AncestorType=Window}}"/>
               </DockPanel>
@@ -3646,8 +3649,8 @@
               <DataGrid.Columns>
                 <DataGridTextColumn Header="{l:T 'Time [s]'}" Binding="{Binding TimeText}" Width="100" MinWidth="90" />
                 <DataGridTextColumn Header="{l:T 'Service'}" Binding="{Binding ServiceText}" Width="200" MinWidth="140" />
-                <DataGridTextColumn Header="{l:T 'Object'}" Binding="{Binding ObjectText}" Width="*" MinWidth="120" />
-                <DataGridTextColumn Header="{l:T 'Outcome'}" Binding="{Binding OutcomeText}" Width="170" MinWidth="110" />
+                <DataGridTextColumn Header="{l:T 'Object'}" Binding="{Binding ObjectText, Converter={StaticResource SummaryText}}" Width="*" MinWidth="120" />
+                <DataGridTextColumn Header="{l:T 'Outcome'}" Binding="{Binding OutcomeText, Converter={StaticResource SummaryText}}" Width="170" MinWidth="110" />
               </DataGrid.Columns>
             </DataGrid>
           </DataTemplate>
@@ -3659,10 +3662,10 @@
                       IsReadOnly="True" AutoGenerateColumns="False" CanUserSortColumns="False" SelectionMode="Single"
                       FontSize="12" AutomationProperties.Name="Offline findings pane">
               <DataGrid.Columns>
-                <DataGridTextColumn Header="{l:T 'Severity'}" Binding="{Binding SeverityText}" Width="100" MinWidth="100" />
-                <DataGridTextColumn Header="{l:T 'Category'}" Binding="{Binding Category}" Width="100" MinWidth="90" />
+                <DataGridTextColumn Header="{l:T 'Severity'}" Binding="{Binding SeverityText, Converter={StaticResource SummaryText}}" Width="100" MinWidth="100" />
+                <DataGridTextColumn Header="{l:T 'Category'}" Binding="{Binding Category, Converter={StaticResource SummaryText}}" Width="100" MinWidth="90" />
                 <DataGridTextColumn Header="{l:T 'Time [s]'}" Binding="{Binding TimeText}" Width="100" MinWidth="90" />
-                <DataGridTextColumn Header="{l:T 'Finding'}" Binding="{Binding Title}" Width="*" MinWidth="160" />
+                <DataGridTextColumn Header="{l:T 'Finding'}" Binding="{Binding Title, Converter={StaticResource SummaryText}}" Width="*" MinWidth="160" />
               </DataGrid.Columns>
             </DataGrid>
           </DataTemplate>
@@ -3768,7 +3771,7 @@
                   <Button Content="{l:T 'Delete'}" Command="{Binding Investigation.DeleteCommand}" Margin="0,0,6,5"
                           AutomationProperties.AutomationId="investigation.deleteLayout"/>
                 </WrapPanel>
-                <TextBlock Text="{Binding Investigation.Status}" Style="{StaticResource MutedText}"
+                <TextBlock Text="{Binding Investigation.Status, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}"
                            TextWrapping="Wrap" Margin="0,2,0,0"/>
               </StackPanel>
             </Expander>
@@ -3836,8 +3839,16 @@
                     SelectedIndex="{Binding Uds.SelectedViewIndex}" Margin="0,0,10,0"
                     ToolTip="{l:T 'Choose an offline diagnostic analysis view'}"
                     AutomationProperties.Name="UDS analysis view" AutomationProperties.AutomationId="uds.viewSelector" />
-          <TextBlock DockPanel.Dock="Right" Text="{Binding Uds.InsightSummary, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}"
-                     VerticalAlignment="Center" Margin="12,0,0,0" />
+          <!-- The summary gives its place to the search box of the requests / replies view. -->
+          <TextBlock DockPanel.Dock="Right" Text="{Binding Uds.InsightSummary, Converter={StaticResource SummaryText}}" VerticalAlignment="Center" Margin="12,0,0,0">
+            <TextBlock.Style>
+              <Style TargetType="TextBlock" BasedOn="{StaticResource MutedText}">
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding Uds.SelectedViewIndex}" Value="2"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </TextBlock.Style>
+          </TextBlock>
           <Button DockPanel.Dock="Right" Content="{l:T 'Open raw frames'}" Command="{Binding Uds.JumpToTraceCommand}"
                   Margin="8,0,0,0" ToolTip="{l:T 'Jump to the first raw CAN frame of the selected UDS transaction'}"
                   Visibility="{Binding Uds.SelectedViewIndex, Converter={StaticResource NavVisibility}, ConverterParameter=2}" />
@@ -3873,7 +3884,7 @@
                    AutomationProperties.Name="Filter service, DID, DTC, routine, ECU, NRC or payload"
                    Visibility="{Binding Uds.SelectedViewIndex, Converter={StaticResource NavVisibility}, ConverterParameter=2}" />
           </DockPanel>
-          <TextBlock Text="{Binding Uds.PhysicalSourceScopeText}"
+          <TextBlock Text="{Binding Uds.PhysicalSourceScopeText, Converter={StaticResource SummaryText}}"
                      AutomationProperties.AutomationId="uds.physicalSourceScope"
                      TextWrapping="Wrap" FontSize="11" Margin="2,0,0,6">
             <TextBlock.Style>
@@ -3894,20 +3905,20 @@
           <!-- Daily views. The list above holds every view. -->
           <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Disabled"
                         >
-            <WrapPanel Orientation="Horizontal">
-              <Button Content="{l:T 'Conversations'}" Style="{StaticResource AccentButton}" Margin="0,0,12,0"
+            <WrapPanel Orientation="Horizontal" common:ViewButtons.Selected="{Binding Uds.SelectedViewIndex}">
+              <Button Content="{l:T 'Conversations'}" Style="{StaticResource ViewButton}" Margin="0,0,12,0"
                       Tag="0" Click="OnUdsQuickViewClick" AutomationProperties.Name="Show diagnostic conversations in plain language"
                       AutomationProperties.AutomationId="uds.viewConversations"
                       ToolTip="{l:T 'Request and response pairs in plain language, with a certainty level for each'}" />
-              <Button Content="{l:T 'Requests / replies'}" Style="{StaticResource ToolButton}" Margin="0,0,5,0"
+              <Button Content="{l:T 'Requests / replies'}" Style="{StaticResource ViewButton}" Margin="0,0,5,0"
                       Tag="2" Click="OnUdsQuickViewClick" AutomationProperties.Name="Show UDS requests and responses" AutomationProperties.AutomationId="uds.viewTransactions" />
-              <Button Content="{l:T 'DID values'}" Style="{StaticResource ToolButton}" Margin="0,0,5,0"
+              <Button Content="{l:T 'DID values'}" Style="{StaticResource ViewButton}" Margin="0,0,5,0"
                       Tag="3" Click="OnUdsQuickViewClick" AutomationProperties.Name="Show decoded DID values" />
-              <Button Content="{l:T 'Fault memory'}" Style="{StaticResource ToolButton}" Margin="0,0,5,0"
+              <Button Content="{l:T 'Fault memory'}" Style="{StaticResource ViewButton}" Margin="0,0,5,0"
                       Tag="4" Click="OnUdsQuickViewClick" AutomationProperties.Name="Show DTC fault memory" />
-              <Button Content="{l:T 'UDS ↔ CAN'}" Style="{StaticResource ToolButton}" Margin="0,0,5,0"
+              <Button Content="{l:T 'UDS ↔ CAN'}" Style="{StaticResource ViewButton}" Margin="0,0,5,0"
                       Tag="6" Click="OnUdsQuickViewClick" AutomationProperties.Name="Show UDS to CAN signal correlation" AutomationProperties.AutomationId="uds.viewCorrelation" />
-              <Button Content="{l:T 'Findings'}" Style="{StaticResource ToolButton}" Margin="0,0,5,0"
+              <Button Content="{l:T 'Findings'}" Style="{StaticResource ViewButton}" Margin="0,0,5,0"
                       Tag="8" Click="OnUdsQuickViewClick" AutomationProperties.Name="Show offline diagnostic findings" AutomationProperties.AutomationId="uds.viewFindings" />
               <Button Content="{l:T 'Spec vs trace'}" Style="{StaticResource ToolButton}" Margin="0,0,5,0"
                       Click="OnSpecVsTraceClick" AutomationProperties.Name="Compare catalog definitions with recorded diagnostic traffic" AutomationProperties.AutomationId="uds.specVsTrace" />
@@ -3915,7 +3926,7 @@
                       Click="OnFaultTestsClick" AutomationProperties.Name="Check a fault test report against the recording" AutomationProperties.AutomationId="uds.faultTests" />
               <Button Content="{l:T 'Catalog check'}" Style="{StaticResource ToolButton}" Margin="0,0,5,0"
                       Click="OnCatalogCheckClick" AutomationProperties.Name="Check loaded CDD and ODX descriptions for consistency problems" AutomationProperties.AutomationId="uds.catalogCheck" />
-              <Button Content="{l:T 'CDD / ODX definitions'}" Style="{StaticResource ToolButton}" Margin="0,0,5,0"
+              <Button Content="{l:T 'CDD / ODX definitions'}" Style="{StaticResource ViewButton}" Margin="0,0,5,0"
                       Tag="12" Click="OnUdsQuickViewClick" AutomationProperties.Name="Browse diagnostic description definitions" AutomationProperties.AutomationId="uds.openCatalog" />
             </WrapPanel>
           </ScrollViewer>
@@ -3948,15 +3959,15 @@
                 </Style>
               </DataGridTextColumn.ElementStyle>
             </DataGridTextColumn>
-            <DataGridTextColumn Header="{l:T 'Direction'}" Binding="{Binding DirectionText}" Width="105" MinWidth="105" />
+            <DataGridTextColumn Header="{l:T 'Direction'}" Binding="{Binding DirectionText, Converter={StaticResource SummaryText}}" Width="105" MinWidth="105" />
             <DataGridTextColumn Header="{l:T 'Service'}" Binding="{Binding ServiceText}" Width="180" MinWidth="150" />
-            <DataGridTextColumn Header="{l:T 'Object'}" Binding="{Binding ObjectText}" Width="180" MinWidth="120" />
-            <DataGridTextColumn Header="{l:T 'Request'}" Binding="{Binding RequestText}" Width="*" MinWidth="180">
+            <DataGridTextColumn Header="{l:T 'Object'}" Binding="{Binding ObjectText, Converter={StaticResource SummaryText}}" Width="180" MinWidth="120" />
+            <DataGridTextColumn Header="{l:T 'Request'}" Binding="{Binding RequestText, Converter={StaticResource SummaryText}}" Width="*" MinWidth="180">
               <DataGridTextColumn.ElementStyle>
                 <Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis" /><Setter Property="ToolTip" Value="{Binding RequestText}" /></Style>
               </DataGridTextColumn.ElementStyle>
             </DataGridTextColumn>
-            <DataGridTextColumn Header="{l:T 'Outcome'}" Binding="{Binding OutcomeText}" Width="150" MinWidth="120">
+            <DataGridTextColumn Header="{l:T 'Outcome'}" Binding="{Binding OutcomeText, Converter={StaticResource SummaryText}}" Width="150" MinWidth="120">
               <DataGridTextColumn.ElementStyle>
                 <Style TargetType="TextBlock">
                   <Setter Property="TextTrimming" Value="CharacterEllipsis" />
@@ -3987,9 +3998,9 @@
               <TextBlock Text="{l:T 'TRANSPORT &amp; ADDRESSING'}" Style="{StaticResource MutedText}" FontSize="11" FontWeight="Bold" Margin="0,0,0,6" />
               <TextBlock Grid.Row="1" TextWrapping="Wrap"
                          AutomationProperties.AutomationId="uds.selectedSourceEvidence">
-                <Run Text="{Binding Uds.SelectedRow.AddressingText, Mode=OneWay}" /><LineBreak />
-                <Run Text="{l:T 'Frames: '}" FontWeight="SemiBold" /><Run Text="{Binding Uds.SelectedRow.FrameIndicesText, Mode=OneWay}" /><LineBreak />
-                <Run Text="{l:T 'Quality: '}" FontWeight="SemiBold" /><Run Text="{Binding Uds.SelectedRow.QualityText, Mode=OneWay}" />
+                <Run Text="{Binding Uds.SelectedRow.AddressingText, Converter={StaticResource SummaryText}, Mode=OneWay}" /><LineBreak />
+                <Run Text="{l:T 'Frames: '}" FontWeight="SemiBold" /><Run Text="{Binding Uds.SelectedRow.FrameIndicesText, Converter={StaticResource SummaryText}, Mode=OneWay}" /><LineBreak />
+                <Run Text="{l:T 'Quality: '}" FontWeight="SemiBold" /><Run Text="{Binding Uds.SelectedRow.QualityText, Converter={StaticResource SummaryText}, Mode=OneWay}" />
               </TextBlock>
             </Grid>
             <Grid Grid.Column="2">
@@ -4010,10 +4021,10 @@
               </Grid.RowDefinitions>
               <TextBlock Text="{l:T 'DECODED CDD / ODX FIELDS'}" Style="{StaticResource MutedText}"
                          FontSize="11" FontWeight="Bold" Margin="0,0,0,6" />
-              <TextBlock Grid.Row="1" Text="{Binding Uds.SelectedRow.ResponseText, Mode=OneWay}"
+              <TextBlock Grid.Row="1" Text="{Binding Uds.SelectedRow.ResponseText, Converter={StaticResource SummaryText}, Mode=OneWay}"
                          TextWrapping="Wrap" Margin="0,0,0,6" />
               <StackPanel Grid.Row="2" Margin="0,0,0,6">
-                <TextBlock Text="{Binding Uds.SelectedRow.IncompleteDidLayoutMessage}"
+                <TextBlock Text="{Binding Uds.SelectedRow.IncompleteDidLayoutMessage, Converter={StaticResource SummaryText}}"
                            Visibility="{Binding Uds.SelectedRow.HasIncompleteDidLayout, Converter={StaticResource VisibleWhenTrue}}"
                            AutomationProperties.AutomationId="uds.partialDidWarning"
                            AutomationProperties.Name="{Binding Uds.SelectedRow.IncompleteDidLayoutMessage}"
@@ -4049,9 +4060,9 @@
                     <StackPanel Margin="3,4">
                       <TextBlock Text="{Binding FieldName}" FontWeight="SemiBold" TextWrapping="Wrap" />
                       <TextBlock Text="{Binding ValueText}" FontFamily="Consolas" TextWrapping="Wrap" />
-                      <TextBlock Text="{Binding MeaningText}" TextWrapping="Wrap"
+                      <TextBlock Text="{Binding MeaningText, Converter={StaticResource SummaryText}}" TextWrapping="Wrap"
                                  Style="{StaticResource MutedText}" />
-                      <TextBlock Text="{Binding SourceText}" TextWrapping="Wrap"
+                      <TextBlock Text="{Binding SourceText, Converter={StaticResource SummaryText}}" TextWrapping="Wrap"
                                  Style="{StaticResource MutedText}"
                                  AutomationProperties.Name="{Binding SourceText}" />
                     </StackPanel>
@@ -4077,7 +4088,7 @@
             <RowDefinition Height="58" />
           </Grid.RowDefinitions>
           <StackPanel Grid.Row="0" Margin="0,0,0,8">
-          <DockPanel>
+          <DockPanel LastChildFill="False">
             <ComboBox DockPanel.Dock="Left" Width="120" ItemsSource="{Binding Uds.ConversationFilterChoices}"
                       SelectedIndex="{Binding Uds.SelectedConversationFilterIndex}" Margin="0,0,8,0"
                       AutomationProperties.Name="Conversation filter" AutomationProperties.AutomationId="uds.conversationFilter" />
@@ -4092,11 +4103,11 @@
                     AutomationProperties.AutomationId="uds.conversationOpenFrame" />
             <TextBlock DockPanel.Dock="Right" Text="{Binding Uds.ConversationSummaryText, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}"
                        VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.AutomationId="uds.conversationSummary" />
-            <TextBox MinWidth="160" Text="{Binding Uds.ConversationSearchText, UpdateSourceTrigger=PropertyChanged, Delay=150}"
-                     common:PlaceholderService.Text="{l:T '🔍 Filter ECU, service, DID, DTC or outcome…'}"
-                     AutomationProperties.Name="Filter conversations" AutomationProperties.AutomationId="uds.conversationSearch" />
           </DockPanel>
           <WrapPanel Margin="0,6,0,0">
+            <TextBox Width="260" Margin="0,0,6,0" Text="{Binding Uds.ConversationSearchText, UpdateSourceTrigger=PropertyChanged, Delay=150}"
+                     common:PlaceholderService.Text="{l:T '🔍 Filter ECU, service, DID, DTC or outcome…'}"
+                     AutomationProperties.Name="Filter conversations" AutomationProperties.AutomationId="uds.conversationSearch" />
             <TextBox Width="220" Margin="0,0,6,0"
                      Text="{Binding Uds.ConversationQueryText, UpdateSourceTrigger=PropertyChanged, Delay=200}"
                      ToolTip="{Binding Uds.ConversationQueryFeedback}"
@@ -4109,7 +4120,7 @@
                       AutomationProperties.Name="Saved queries" AutomationProperties.AutomationId="uds.savedQueries" />
             <Button Content="{l:T 'Remove'}" Command="{Binding Uds.RemoveConversationQueryCommand}" Margin="0,0,6,0"
                     ToolTip="{l:T 'Remove the selected saved query'}" AutomationProperties.AutomationId="uds.queryRemove" />
-            <TextBlock Text="{Binding Uds.ConversationQueryFeedback}" Style="{StaticResource MutedText}"
+            <TextBlock Text="{Binding Uds.ConversationQueryFeedback, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}"
                        VerticalAlignment="Center" Margin="0,0,8,0" MaxWidth="260" TextTrimming="CharacterEllipsis"
                        AutomationProperties.AutomationId="uds.queryFeedback" />
           </WrapPanel>
@@ -4136,7 +4147,7 @@
               <DataGridTextColumn Header="{l:T 'Protocol'}" Binding="{Binding ProtocolText}" Width="85" MinWidth="75" />
               <DataGridTextColumn Header="ECU" Binding="{Binding Ecu}" Width="110" MinWidth="80" />
               <DataGridTextColumn Header="{l:T 'Service'}" Binding="{Binding Service}" Width="170" MinWidth="120" />
-              <DataGridTextColumn Header="{l:T 'Subject'}" Binding="{Binding Subject}" Width="*" MinWidth="160">
+              <DataGridTextColumn Header="{l:T 'Subject'}" Binding="{Binding Subject, Converter={StaticResource SummaryText}}" Width="*" MinWidth="160">
                 <DataGridTextColumn.ElementStyle>
                   <Style TargetType="TextBlock">
                     <Setter Property="TextTrimming" Value="CharacterEllipsis" />
@@ -4144,7 +4155,7 @@
                   </Style>
                 </DataGridTextColumn.ElementStyle>
               </DataGridTextColumn>
-              <DataGridTextColumn Header="{l:T 'Outcome'}" Binding="{Binding OutcomeText}" Width="200" MinWidth="120">
+              <DataGridTextColumn Header="{l:T 'Outcome'}" Binding="{Binding OutcomeText, Converter={StaticResource SummaryText}}" Width="200" MinWidth="120">
                 <DataGridTextColumn.ElementStyle>
                   <Style TargetType="TextBlock">
                     <Setter Property="TextTrimming" Value="CharacterEllipsis" />
@@ -4152,7 +4163,7 @@
                   </Style>
                 </DataGridTextColumn.ElementStyle>
               </DataGridTextColumn>
-              <DataGridTextColumn Header="{l:T 'Certainty'}" Binding="{Binding BadgeText}" SortMemberPath="Row.Confidence" Width="120" MinWidth="110">
+              <DataGridTextColumn Header="{l:T 'Certainty'}" Binding="{Binding BadgeText, Converter={StaticResource SummaryText}}" SortMemberPath="Row.Confidence" Width="120" MinWidth="110">
                 <DataGridTextColumn.ElementStyle>
                   <Style TargetType="TextBlock">
                     <Setter Property="ToolTip" Value="{Binding CertaintyTooltip}" />
@@ -4168,7 +4179,7 @@
                      Visibility="{Binding Uds.HasNoConversations, Converter={StaticResource VisibleWhenTrue}}" />
           <Border Grid.Row="2" Style="{StaticResource Card}" Padding="10,6" Margin="0,8,0,0"
                   AutomationProperties.AutomationId="uds.conversationDetail">
-            <TextBlock Text="{Binding Uds.SelectedConversationRow.DetailText, Mode=OneWay}" TextWrapping="Wrap"
+            <TextBlock Text="{Binding Uds.SelectedConversationRow.DetailText, Converter={StaticResource SummaryText}, Mode=OneWay}" TextWrapping="Wrap"
                        TextTrimming="CharacterEllipsis" FontFamily="Consolas" FontSize="12"
                        AutomationProperties.AutomationId="uds.conversationDetailText"
                        ToolTip="{Binding Uds.SelectedConversationRow.CertaintyTooltip}" />
@@ -4228,7 +4239,7 @@
                     IsEnabled="{Binding Uds.HasDidSampleFocus}"
                     ToolTip="{l:T 'Show all recorded diagnostic DID sample groups again'}"
                     AutomationProperties.Name="Clear recorded DID sample scope"/>
-            <TextBlock Text="{Binding Uds.DidSampleScopeText}"
+            <TextBlock Text="{Binding Uds.DidSampleScopeText, Converter={StaticResource SummaryText}}"
                        Style="{StaticResource MutedText}" TextWrapping="Wrap"
                        VerticalAlignment="Center"/>
           </DockPanel>
@@ -4271,7 +4282,7 @@
               <DataGridTextColumn Header="DTC" Binding="{Binding CodeText}" Width="90" FontFamily="Consolas" />
               <DataGridTextColumn Header="{l:T 'Description'}" Binding="{Binding Name}" Width="220" />
               <DataGridTextColumn Header="ECU" Binding="{Binding Ecu}" Width="130" />
-              <DataGridTextColumn Header="{l:T 'Current status'}" Binding="{Binding CurrentStatusText}" Width="*" />
+              <DataGridTextColumn Header="{l:T 'Current status'}" Binding="{Binding CurrentStatusText, Converter={StaticResource SummaryText}}" Width="*" />
               <DataGridTextColumn Header="{l:T 'Reads'}" Binding="{Binding Occurrences}" Width="65" />
               <DataGridCheckBoxColumn Header="{l:T 'Cleared'}" Binding="{Binding WasCleared, Mode=OneWay}" Width="70" />
               <DataGridTextColumn Header="{l:T 'Observed'}" Binding="{Binding DurationText}" Width="190" />
@@ -4295,16 +4306,16 @@
                         AutomationProperties.AutomationId="uds.investigateDtcConditions"
                         Click="OnOpenDtcConditionsFromUdsClick" Margin="0,5,0,3"
                         ToolTip="{l:T 'Open the exact selected fault in Data Studio. Select its recorded status/snapshot event before analyzing CAN signal changes.'}" />
-                <TextBlock Text="{Binding Uds.SelectedFault.CodeText}" FontSize="18" FontFamily="Consolas" FontWeight="SemiBold" Margin="0,8,0,2" />
+                <TextBlock Text="{Binding Uds.SelectedFault.CodeText, Converter={StaticResource SummaryText}}" FontSize="18" FontFamily="Consolas" FontWeight="SemiBold" Margin="0,8,0,2" />
                 <TextBlock Text="{Binding Uds.SelectedFault.Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                <TextBlock Text="{Binding Uds.SelectedFault.Description}" Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                <TextBlock Text="{Binding Uds.SelectedFault.Description, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,6,0,0" />
               </StackPanel>
               <DataGrid common:GridEmptyState.Text="{l:T 'No fault timeline - select a fault'}" AutomationProperties.Name="Selected fault timeline table" Grid.Column="2" ItemsSource="{Binding Uds.SelectedFault.Timeline}" IsReadOnly="True" AutoGenerateColumns="False">
                 <DataGrid.Columns>
-                  <DataGridTextColumn Header="{l:T 'Time [ns]'}" Binding="{Binding TimestampNanoseconds}" Width="130" />
-                  <DataGridTextColumn Header="{l:T 'Operation'}" Binding="{Binding Operation}" Width="180" />
-                  <DataGridTextColumn Header="{l:T 'Status'}" Binding="{Binding StatusText}" Width="*" />
-                  <DataGridTextColumn Header="{l:T 'Outcome'}" Binding="{Binding Outcome}" Width="100" />
+                  <DataGridTextColumn Header="{l:T 'Time [s]'}" Binding="{Binding TimestampNanoseconds, Converter={StaticResource Seconds}}" SortMemberPath="TimestampNanoseconds" Width="130" />
+                  <DataGridTextColumn Header="{l:T 'Operation'}" Binding="{Binding Operation, Converter={StaticResource SummaryText}}" Width="180" />
+                  <DataGridTextColumn Header="{l:T 'Status'}" Binding="{Binding StatusText, Converter={StaticResource SummaryText}}" Width="*" />
+                  <DataGridTextColumn Header="{l:T 'Outcome'}" Binding="{Binding Outcome, Converter={StaticResource SummaryText}}" Width="100" />
                 </DataGrid.Columns>
               </DataGrid>
             </Grid>
@@ -4330,10 +4341,10 @@
               </DataGridTextColumn>
               <DataGridTextColumn Header="{l:T 'Name'}" Binding="{Binding Name}" Width="220" />
               <DataGridTextColumn Header="ECU" Binding="{Binding Ecu}" Width="130" />
-              <DataGridTextColumn Header="{l:T 'State'}" Binding="{Binding State}" Width="100" />
+              <DataGridTextColumn Header="{l:T 'State'}" Binding="{Binding State, Converter={StaticResource SummaryText}}" Width="100" />
               <DataGridTextColumn Header="{l:T 'Duration [ms]'}" Binding="{Binding DurationMilliseconds, StringFormat=F2}" Width="110" />
               <DataGridTextColumn Header="{l:T 'Recorded input'}" Binding="{Binding InputSummary}" Width="*" />
-              <DataGridTextColumn Header="{l:T 'Recorded result'}" Binding="{Binding ResultSummary}" Width="*" />
+              <DataGridTextColumn Header="{l:T 'Recorded result'}" Binding="{Binding ResultSummary, Converter={StaticResource SummaryText}}" Width="*" />
               <DataGridTextColumn Header="{l:T 'Pending'}" Binding="{Binding ResponsePendingCount}" Width="70" />
             </DataGrid.Columns>
           </DataGrid>
@@ -4343,8 +4354,8 @@
               <DataGrid common:GridEmptyState.Text="{l:T 'No routine steps - select a routine'}" AutomationProperties.Name="Selected routine steps table" ItemsSource="{Binding Uds.SelectedRoutine.Steps}" IsReadOnly="True" AutoGenerateColumns="False">
                 <DataGrid.Columns>
                   <DataGridTextColumn Header="{l:T 'Action'}" Binding="{Binding ActionName}" Width="130" />
-                  <DataGridTextColumn Header="{l:T 'Time [ns]'}" Binding="{Binding TimestampNanoseconds}" Width="140" />
-                  <DataGridTextColumn Header="{l:T 'Outcome'}" Binding="{Binding Outcome}" Width="100" />
+                  <DataGridTextColumn Header="{l:T 'Time [s]'}" Binding="{Binding TimestampNanoseconds, Converter={StaticResource Seconds}}" SortMemberPath="TimestampNanoseconds" Width="140" />
+                  <DataGridTextColumn Header="{l:T 'Outcome'}" Binding="{Binding Outcome, Converter={StaticResource SummaryText}}" Width="100" />
                   <DataGridTextColumn Header="{l:T 'Input'}" Binding="{Binding RequestData}" Width="*" />
                   <DataGridTextColumn Header="{l:T 'Response/result'}" Binding="{Binding ResponseData}" Width="*" />
                   <DataGridTextColumn Header="NRC" Binding="{Binding NegativeResponse}" Width="150" />
@@ -4393,7 +4404,7 @@
                         VerticalAlignment="Center" Margin="0,0,14,4"
                         AutomationProperties.AutomationId="uds.correlationPairsOnly"
                         ToolTip="{l:T 'Show only candidates with real paired source frames. Unchecking also shows insufficient/ambiguous hypotheses.'}" />
-              <TextBlock Text="{Binding Uds.CorrelationVisibleSummary}" Style="{StaticResource MutedText}"
+              <TextBlock Text="{Binding Uds.CorrelationVisibleSummary, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}"
                          VerticalAlignment="Center" Margin="0,0,14,4"
                          AutomationProperties.AutomationId="uds.correlationCount" />
               <TextBlock Text="{l:T 'Search tips ⓘ'}" Style="{StaticResource MutedText}"
@@ -4420,12 +4431,12 @@
               <DataGridTextColumn Header="DID" Binding="{Binding DidText}" Width="76" FontFamily="Consolas" />
               <DataGridTextColumn Header="{l:T 'CAN signal'}" Binding="{Binding SignalText}" Width="190" MinWidth="145" />
               <DataGridTextColumn Header="{l:T 'DBC / CAN source'}" Binding="{Binding SignalSourceText}" Width="194" MinWidth="165" />
-              <DataGridTextColumn Header="{l:T 'Verdict'}" Binding="{Binding Verdict}" Width="116" MinWidth="105" />
-              <DataGridTextColumn Header="{l:T 'Fit indicator'}" Binding="{Binding ConfidenceText}"
+              <DataGridTextColumn Header="{l:T 'Verdict'}" Binding="{Binding Verdict, Converter={StaticResource SummaryText}}" Width="116" MinWidth="105" />
+              <DataGridTextColumn Header="{l:T 'Fit indicator'}" Binding="{Binding ConfidenceText, Converter={StaticResource SummaryText}}"
                                   SortMemberPath="AssociationConfidence" Width="112" MinWidth="104" />
               <DataGridTextColumn Header="{l:T 'Parameter'}" Binding="{Binding DidName}" Width="175" />
-              <DataGridTextColumn Header="{l:T 'Observed field'}" Binding="{Binding ObservedField}" Width="160" />
-              <DataGridTextColumn Header="{l:T 'Evidence'}" Binding="{Binding EvidenceSummary}" Width="*" MinWidth="200" />
+              <DataGridTextColumn Header="{l:T 'Observed field'}" Binding="{Binding ObservedField, Converter={StaticResource SummaryText}}" Width="160" />
+              <DataGridTextColumn Header="{l:T 'Evidence'}" Binding="{Binding EvidenceSummary, Converter={StaticResource SummaryText}}" Width="*" MinWidth="200" />
             </DataGrid.Columns>
             </DataGrid>
             <Border Margin="12" Padding="20" CornerRadius="8"
@@ -4436,7 +4447,7 @@
               <StackPanel>
                 <TextBlock Text="{l:T 'No matching correlation evidence'}" FontWeight="SemiBold" FontSize="15"
                            TextAlignment="Center" Margin="0,0,0,8" />
-                <TextBlock Text="{Binding Uds.CorrelationEmptyStateText}" TextAlignment="Center"
+                <TextBlock Text="{Binding Uds.CorrelationEmptyStateText, Converter={StaticResource SummaryText}}" TextAlignment="Center"
                            TextWrapping="Wrap" Style="{StaticResource MutedText}" Margin="0,0,0,12"
                            AutomationProperties.AutomationId="uds.correlationEmptyMessage" />
                 <Button Content="{l:T 'Show all candidates'}" Command="{Binding Uds.ClearCorrelationFiltersCommand}"
@@ -4499,7 +4510,7 @@
                           IsEnabled="{Binding Uds.SelectedCorrelation.HasSourcePairs}"
                           ToolTip="{l:T 'Inspect the matching DBC source, exact CAN ID and bus using the selected evidence pair; ambiguous or changed DBC sources are rejected'}"
                           AutomationProperties.Name="Open exact correlated CAN definition and bus" AutomationProperties.AutomationId="uds.openCorrelatedSignal" />
-                  <TextBlock Text="{Binding Uds.SelectedCorrelation.SignalSourceText}" FontWeight="SemiBold"
+                  <TextBlock Text="{Binding Uds.SelectedCorrelation.SignalSourceText, Converter={StaticResource SummaryText}}" FontWeight="SemiBold"
                              TextWrapping="Wrap" Margin="0,6,0,3" />
                   <TextBlock Text="{l:T 'REVIEW INDIVIDUAL RECORDED PAIRS · CLICK A PLOT POINT'}" Style="{StaticResource MutedText}"
                              FontWeight="Bold" Margin="0,8,0,3" />
@@ -4521,22 +4532,22 @@
                             AutomationProperties.AutomationId="uds.pairCanFrame"
                             ToolTip="{l:T 'Open the exact recorded CAN source frame used in this statistical fit'}" />
                   </WrapPanel>
-                  <TextBlock Text="{Binding Uds.CorrelationPairSummary}" TextWrapping="Wrap"
+                  <TextBlock Text="{Binding Uds.CorrelationPairSummary, Converter={StaticResource SummaryText}}" TextWrapping="Wrap"
                              AutomationProperties.AutomationId="uds.pairSummary"
                              FontFamily="Consolas" FontSize="11" />
-                  <TextBlock Text="{Binding Uds.CorrelationPairFramesText}" TextWrapping="Wrap"
+                  <TextBlock Text="{Binding Uds.CorrelationPairFramesText, Converter={StaticResource SummaryText}}" TextWrapping="Wrap"
                              FontSize="11" Style="{StaticResource MutedText}" Margin="0,3,0,7"
                              AutomationProperties.AutomationId="uds.pairFrames" />
-                  <TextBlock Text="{Binding Uds.SelectedCorrelation.SignalText}" FontWeight="SemiBold" FontSize="16" Margin="0,8,0,4" TextWrapping="Wrap" />
-                  <TextBlock Text="{Binding Uds.SelectedCorrelation.MetricsText}" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding Uds.SelectedCorrelation.SignalText, Converter={StaticResource SummaryText}}" FontWeight="SemiBold" FontSize="16" Margin="0,8,0,4" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding Uds.SelectedCorrelation.MetricsText, Converter={StaticResource SummaryText}}" TextWrapping="Wrap" />
                   <TextBlock Text="{l:T 'Automatic waveform agreement does not establish a verified DID/CAN signal identity. Review source definitions and evidence before confirmation.'}"
                              Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,4,0,0" />
                   <TextBlock Text="{l:T 'Observed DID field'}" Style="{StaticResource MutedText}" Margin="0,6,0,0" />
-                  <TextBlock Text="{Binding Uds.SelectedCorrelation.ObservedField}" TextWrapping="Wrap" />
-                  <TextBlock Text="{Binding Uds.SelectedCorrelation.SourceFrameEvidence}"
+                  <TextBlock Text="{Binding Uds.SelectedCorrelation.ObservedField, Converter={StaticResource SummaryText}}" TextWrapping="Wrap" />
+                  <TextBlock Text="{Binding Uds.SelectedCorrelation.SourceFrameEvidence, Converter={StaticResource SummaryText}}"
                              FontFamily="Consolas" FontSize="11" TextWrapping="Wrap"
                              Margin="0,6,0,0" />
-                  <TextBlock Text="{Binding Uds.SelectedCorrelation.Explanation}" TextWrapping="Wrap" Style="{StaticResource MutedText}" Margin="0,8,0,0" />
+                  <TextBlock Text="{Binding Uds.SelectedCorrelation.Explanation, Converter={StaticResource SummaryText}}" TextWrapping="Wrap" Style="{StaticResource MutedText}" Margin="0,8,0,0" />
                 </StackPanel>
                 </Grid>
               </ScrollViewer>
@@ -4557,7 +4568,7 @@
           <Border Style="{StaticResource Card}" Padding="12" Margin="0,0,0,8">
             <DockPanel>
               <TextBlock DockPanel.Dock="Right" Text="{l:T 'Double-click a row to open its source frame'}" Style="{StaticResource MutedText}" />
-              <TextBlock Text="{Binding Uds.FindingSummary}" FontWeight="SemiBold" />
+              <TextBlock Text="{Binding Uds.FindingSummary, Converter={StaticResource SummaryText}}" FontWeight="SemiBold" />
             </DockPanel>
           </Border>
           <DataGrid common:GridEmptyState.Text="{l:T 'No offline findings - load a trace with diagnostic traffic'}" AutomationProperties.Name="Findings table" Grid.Row="1" x:Name="OfflineFindingsGrid" AutomationProperties.AutomationId="uds.findingsGrid" ItemsSource="{Binding Uds.FindingRows}"
@@ -4577,12 +4588,12 @@
               </Style>
             </DataGrid.RowStyle>
             <DataGrid.Columns>
-              <DataGridTextColumn Header="{l:T 'Severity'}" Binding="{Binding SeverityText}" Width="100" MinWidth="100" />
-              <DataGridTextColumn Header="{l:T 'Category'}" Binding="{Binding Category}" Width="105" />
+              <DataGridTextColumn Header="{l:T 'Severity'}" Binding="{Binding SeverityText, Converter={StaticResource SummaryText}}" Width="100" MinWidth="100" />
+              <DataGridTextColumn Header="{l:T 'Category'}" Binding="{Binding Category, Converter={StaticResource SummaryText}}" Width="105" />
               <DataGridTextColumn Header="{l:T 'Time [s]'}" Binding="{Binding TimeText}" Width="95" FontFamily="Consolas" />
               <DataGridTextColumn Header="{l:T 'ECU / source'}" Binding="{Binding Ecu}" Width="130" />
-              <DataGridTextColumn Header="{l:T 'Finding'}" Binding="{Binding Title}" Width="240" />
-              <DataGridTextColumn Header="{l:T 'Evidence and explanation'}" Binding="{Binding Details}" Width="*" MinWidth="260" />
+              <DataGridTextColumn Header="{l:T 'Finding'}" Binding="{Binding Title, Converter={StaticResource SummaryText}}" Width="240" MinWidth="190" />
+              <DataGridTextColumn Header="{l:T 'Evidence and explanation'}" Binding="{Binding Details, Converter={StaticResource SummaryText}}" Width="*" MinWidth="260" />
               <DataGridTextColumn Header="{l:T 'Frames'}" Binding="{Binding FramesText}" Width="100" />
             </DataGrid.Columns>
           </DataGrid>
@@ -4595,12 +4606,12 @@
           <DataGrid.Columns>
             <DataGridTextColumn Header="#" Binding="{Binding Sequence}" Width="45" />
             <DataGridTextColumn Header="{l:T 'Time [s]'}" Binding="{Binding TimeText}" Width="95" FontFamily="Consolas" />
-            <DataGridTextColumn Header="{l:T 'Phase'}" Binding="{Binding Category}" Width="110" />
+            <DataGridTextColumn Header="{l:T 'Phase'}" Binding="{Binding Category, Converter={StaticResource SummaryText}}" Width="110" />
             <DataGridTextColumn Header="ECU" Binding="{Binding Ecu}" Width="130" />
             <DataGridTextColumn Header="{l:T 'Service'}" Binding="{Binding Service}" Width="190" />
-            <DataGridTextColumn Header="{l:T 'Recorded operation'}" Binding="{Binding Operation}" Width="220" />
-            <DataGridTextColumn Header="{l:T 'Outcome'}" Binding="{Binding Outcome}" Width="100" />
-            <DataGridTextColumn Header="{l:T 'Observed state / evidence'}" Binding="{Binding State}" Width="*" />
+            <DataGridTextColumn Header="{l:T 'Recorded operation'}" Binding="{Binding Operation, Converter={StaticResource SummaryText}}" Width="220" />
+            <DataGridTextColumn Header="{l:T 'Outcome'}" Binding="{Binding Outcome, Converter={StaticResource SummaryText}}" Width="100" />
+            <DataGridTextColumn Header="{l:T 'Observed state / evidence'}" Binding="{Binding State, Converter={StaticResource SummaryText}}" Width="*" />
           </DataGrid.Columns>
         </DataGrid>
 
@@ -4620,7 +4631,7 @@
               <DataGridTextColumn Header="{l:T 'Identification parameter'}" Binding="{Binding Parameter}" Width="260" />
               <DataGridTextColumn Header="{l:T 'Recorded value'}" Binding="{Binding PhysicalValue}" Width="*" />
               <DataGridTextColumn Header="{l:T 'Time [s]'}" Binding="{Binding TimeText}" Width="100" FontFamily="Consolas" />
-              <DataGridTextColumn Header="{l:T 'Quality'}" Binding="{Binding Quality}" Width="150" />
+              <DataGridTextColumn Header="{l:T 'Quality'}" Binding="{Binding Quality, Converter={StaticResource SummaryText}}" Width="150" />
             </DataGrid.Columns>
           </DataGrid>
         </Grid>
@@ -4636,10 +4647,10 @@
             <DataGrid.Columns>
               <DataGridTextColumn Header="{l:T 'Entity'}" Binding="{Binding Entity}" Width="140" />
               <DataGridTextColumn Header="{l:T 'Defined'}" Binding="{Binding Defined}" Width="90" />
-              <DataGridTextColumn Header="{l:T 'Observed'}" Binding="{Binding Observed}" Width="90" />
+              <DataGridTextColumn Header="{l:T 'Observed'}" Binding="{Binding Observed, Converter={StaticResource SummaryText}}" Width="90" />
               <DataGridTextColumn Header="{l:T 'Resolved'}" Binding="{Binding Resolved}" Width="90" />
               <DataGridTextColumn Header="{l:T 'Unknown'}" Binding="{Binding Unknown}" Width="90" />
-              <DataGridTextColumn Header="{l:T 'Coverage'}" Binding="{Binding CoverageText}" Width="110" />
+              <DataGridTextColumn Header="{l:T 'Coverage'}" Binding="{Binding CoverageText, Converter={StaticResource SummaryText}}" Width="110" />
               <DataGridTextColumn Header="{l:T 'Observed but unresolved'}" Binding="{Binding UnknownText}" Width="*" />
             </DataGrid.Columns>
           </DataGrid>
@@ -4674,7 +4685,7 @@
                             ToolTip="{l:T 'Restrict the catalog and Excel definition exports to one ECU/variant.'}"
                             AutomationProperties.Name="Select ECU variant for diagnostic catalog"/>
                 </StackPanel>
-                <TextBlock Text="{Binding CatalogExplorer.Summary}" Style="{StaticResource MutedText}"
+                <TextBlock Text="{Binding CatalogExplorer.Summary, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}"
                            Margin="12,0,0,0" VerticalAlignment="Center"
                            TextTrimming="CharacterEllipsis"/>
               </DockPanel>
@@ -4734,7 +4745,7 @@
                         IsEnabled="{Binding HasSelectedDiagnosticDiff}" Margin="0,0,10,5"
                         ToolTip="{l:T 'Focus this definition in the exact current source if already loaded; does not import or change other catalogs.'}"
                         AutomationProperties.Name="Inspect selected difference in loaded current diagnostic catalog"/>
-                <TextBlock Text="{Binding DiagnosticComparisonSummary}" Style="{StaticResource MutedText}"
+                <TextBlock Text="{Binding DiagnosticComparisonSummary, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}"
                            TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
               </WrapPanel>
               <WrapPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,6">
@@ -4753,7 +4764,7 @@
                           SelectedItem="{Binding SelectedDiagnosticComparisonScope, Mode=TwoWay}"
                           ToolTip="{l:T 'Show DIDs, Engineering PARs, DTCs, routine fields, transport or all definition types.'}"
                           AutomationProperties.Name="Filter diagnostic differences by definition type"/>
-                <TextBlock Text="{Binding DiagnosticComparisonVisibleSummary}"
+                <TextBlock Text="{Binding DiagnosticComparisonVisibleSummary, Converter={StaticResource SummaryText}}"
                            Style="{StaticResource MutedText}" VerticalAlignment="Center"
                            TextTrimming="CharacterEllipsis"/>
               </WrapPanel>
@@ -4764,12 +4775,12 @@
                         CanUserSortColumns="True" SelectionMode="Single"
                         EnableRowVirtualization="True" FontSize="11">
                 <DataGrid.Columns>
-                  <DataGridTextColumn Header="{l:T 'Kind'}" Binding="{Binding Scope}" Width="115"/>
+                  <DataGridTextColumn Header="{l:T 'Kind'}" Binding="{Binding Scope, Converter={StaticResource SummaryText}}" Width="115"/>
                   <DataGridTextColumn Header="ECU" Binding="{Binding Ecu}" Width="80"/>
                   <DataGridTextColumn Header="DID / ID" Binding="{Binding Identifier}" Width="100"/>
                   <DataGridTextColumn Header="{l:T 'PAR path'}" Binding="{Binding Path}" Width="170"/>
-                  <DataGridTextColumn Header="{l:T 'Change'}" Binding="{Binding Change}" Width="95"/>
-                  <DataGridTextColumn Header="{l:T 'Impact'}" Binding="{Binding Impact}" Width="98"/>
+                  <DataGridTextColumn Header="{l:T 'Change'}" Binding="{Binding Change, Converter={StaticResource SummaryText}}" Width="95"/>
+                  <DataGridTextColumn Header="{l:T 'Impact'}" Binding="{Binding Impact, Converter={StaticResource SummaryText}}" Width="98"/>
                   <DataGridCheckBoxColumn Header="{l:T 'Review'}" Binding="{Binding RequiresReview}" Width="67"/>
                   <DataGridTextColumn Header="{l:T 'Changed properties'}" Binding="{Binding ChangedFields}" Width="180"/>
                   <DataGridTextColumn Header="{l:T 'Before'}" Binding="{Binding BaselineDefinition}" Width="240"/>
@@ -4823,7 +4834,7 @@
                     <TextBlock Text="{l:T 'DIAGNOSTIC DEFINITION'}" Style="{StaticResource MutedText}" FontSize="10"
                                FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
                   </DockPanel>
-                  <TextBlock Text="{Binding CatalogExplorer.DefinitionDetails}" TextWrapping="Wrap"
+                  <TextBlock Text="{Binding CatalogExplorer.DefinitionDetails, Converter={StaticResource SummaryText}}" TextWrapping="Wrap"
                              MaxHeight="100" FontSize="11.5"/>
                 </StackPanel>
               </Border>
@@ -4838,7 +4849,7 @@
                           AutoGenerateColumns="False" IsReadOnly="True" CanUserSortColumns="True"
                           FontSize="11.5" EnableRowVirtualization="True">
                   <DataGrid.Columns>
-                    <DataGridTextColumn Header="{l:T 'Section'}" Binding="{Binding Section}" Width="105"/>
+                    <DataGridTextColumn Header="{l:T 'Section'}" Binding="{Binding Section, Converter={StaticResource SummaryText}}" Width="105"/>
                     <DataGridTextColumn Header="{l:T 'Field'}" Binding="{Binding Name}" Width="160" MinWidth="110"/>
                     <DataGridTextColumn Header="{l:T 'Bit offset'}" Binding="{Binding BitOffsetText}" Width="75" FontFamily="Consolas"/>
                     <DataGridTextColumn Header="{l:T 'Bits'}" Binding="{Binding BitLengthText}" Width="90"/>
@@ -4890,10 +4901,10 @@
                                             Binding="{Binding Origin}"
                                             Width="160"/>
                         <DataGridTextColumn Header="{l:T 'Reference status'}"
-                                            Binding="{Binding ReferenceStatus}"
+                                            Binding="{Binding ReferenceStatus, Converter={StaticResource SummaryText}}"
                                             Width="160"/>
                         <DataGridTextColumn Header="{l:T 'Value meanings'}"
-                                            Binding="{Binding ValueMeaningCount}"
+                                            Binding="{Binding ValueMeaningCount, Converter={StaticResource SummaryText}}"
                                             Width="105"/>
                       </DataGrid.Columns>
                     </DataGrid>
@@ -4913,7 +4924,7 @@
                                 HorizontalScrollBarVisibility="Disabled"
                                 ToolTip="{Binding CatalogExplorer.InspectorDetails}"
                                 AutomationProperties.Name="Scrollable diagnostic definition and source coordinate details">
-                    <TextBlock Text="{Binding CatalogExplorer.InspectorDetails}"
+                    <TextBlock Text="{Binding CatalogExplorer.InspectorDetails, Converter={StaticResource SummaryText}}"
                                TextWrapping="Wrap" FontSize="11"/>
                   </ScrollViewer>
                   <TabControl AutomationProperties.Name="Decoded field detail tabs" Grid.Row="1"
@@ -4925,7 +4936,7 @@
                     <DataGrid.Columns>
                       <DataGridTextColumn Header="{l:T 'Raw code'}" Binding="{Binding Value}" Width="85" FontFamily="Consolas"/>
                       <DataGridTextColumn Header="{l:T 'Meaning from CDD / ODX'}" Binding="{Binding Text}" Width="190"/>
-                      <DataGridTextColumn Header="{l:T 'Explanation'}" Binding="{Binding Description}" Width="*"/>
+                      <DataGridTextColumn Header="{l:T 'Explanation'}" Binding="{Binding Description, Converter={StaticResource SummaryText}}" Width="*"/>
                     </DataGrid.Columns>
                   </DataGrid>
                     </TabItem>
@@ -4939,9 +4950,9 @@
                         <DataGrid.Columns>
                           <DataGridTextColumn Header="{l:T 'Raw from'}" Binding="{Binding LowerRaw}" Width="90"/>
                           <DataGridTextColumn Header="{l:T 'Raw to'}" Binding="{Binding UpperRaw}" Width="90"/>
-                          <DataGridTextColumn Header="{l:T 'Meaning'}" Binding="{Binding Meaning}" Width="150"/>
-                          <DataGridTextColumn Header="{l:T 'Boundary'}" Binding="{Binding Status}" Width="125"/>
-                          <DataGridTextColumn Header="{l:T 'Description'}" Binding="{Binding Description}" Width="*"/>
+                          <DataGridTextColumn Header="{l:T 'Meaning'}" Binding="{Binding Meaning, Converter={StaticResource SummaryText}}" Width="150"/>
+                          <DataGridTextColumn Header="{l:T 'Boundary'}" Binding="{Binding Status, Converter={StaticResource SummaryText}}" Width="125"/>
+                          <DataGridTextColumn Header="{l:T 'Description'}" Binding="{Binding Description, Converter={StaticResource SummaryText}}" Width="*"/>
                         </DataGrid.Columns>
                       </DataGrid>
                     </TabItem>
@@ -4957,7 +4968,7 @@
       <Border Panel.ZIndex="98" VerticalAlignment="Top" HorizontalAlignment="Center" Margin="16,8,16,0" Padding="12,6" MaxWidth="900"
               CornerRadius="6" BorderThickness="1" BorderBrush="{DynamicResource AccentBrush}" Background="{DynamicResource SurfaceBrush}"
               Visibility="{Binding HasPartialLoad, Converter={StaticResource VisibleWhenTrue}}">
-        <TextBlock Text="{Binding PartialLoadBanner}" TextWrapping="Wrap"
+        <TextBlock Text="{Binding PartialLoadBanner, Converter={StaticResource SummaryText}}" TextWrapping="Wrap"
                    AutomationProperties.AutomationId="partial.banner" AutomationProperties.Name="{Binding PartialLoadBanner}" />
       </Border>
 
@@ -4973,7 +4984,7 @@
             <DropShadowEffect BlurRadius="12" ShadowDepth="2" Opacity="0.4" />
           </Border.Effect>
           <StackPanel Orientation="Horizontal">
-            <TextBlock Text="{Binding Notice.Text}" TextWrapping="Wrap" MaxWidth="560" VerticalAlignment="Center"
+            <TextBlock Text="{Binding Notice.Text, Converter={StaticResource SummaryText}}" TextWrapping="Wrap" MaxWidth="560" VerticalAlignment="Center"
                        AutomationProperties.AutomationId="notice.text" />
             <Button Content="{Binding Notice.ActionLabel}" Style="{StaticResource AccentButton}" Margin="12,0,0,0"
                     Command="{Binding Notice.RunActionCommand}" VerticalAlignment="Center"
@@ -5003,7 +5014,7 @@
                        Minimum="0" Maximum="100"
                        IsIndeterminate="{Binding BusyProgressPercent, Converter={StaticResource IsNull}}"
                        Value="{Binding BusyProgressPercent, Mode=OneWay, TargetNullValue=0}" />
-          <TextBlock Text="{Binding BusyText}" Style="{StaticResource MutedText}" FontSize="11" VerticalAlignment="Center" />
+          <TextBlock Text="{Binding BusyText, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}" FontSize="11" VerticalAlignment="Center" />
           <Button Content="{l:T 'Cancel'}" Command="{Binding CancelAiExportCommand}"
                   Visibility="{Binding CanCancelAiExport, Converter={StaticResource VisibleWhenTrue}}"
                   Style="{StaticResource SubtleButton}" FontSize="11" Padding="6,0" Margin="8,0,0,0" MinHeight="0" Height="18"

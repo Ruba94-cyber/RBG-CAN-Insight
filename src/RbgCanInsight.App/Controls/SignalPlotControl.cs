@@ -1860,10 +1860,11 @@ public sealed class SignalPlotControl : FrameworkElement
             MaxTextHeight = Math.Max(20, ActualHeight - 40)
         };
 
+        // The text is centred inside MaxTextWidth, so the block itself starts at the left margin.
         dc.DrawText(
             formatted,
             new Point(
-                Math.Max(12, (ActualWidth - formatted.Width) / 2),
+                20,
                 Math.Max(12, (ActualHeight - formatted.Height) / 2)));
     }
 

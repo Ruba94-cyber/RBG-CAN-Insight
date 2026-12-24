@@ -1,3 +1,4 @@
+using RbgCanInsight.App.Localization;
 using RbgCanInsight.Domain;
 using System.Windows;
 using System.Windows.Automation;
@@ -48,7 +49,7 @@ public sealed class SignalRelationshipMapWindow : Window
     {
         Owner = owner;
         Icon = owner.Icon;
-        Title = $"CAN signal relationship map — Logger {report.OriginalSourceIndex + 1}";
+        Title = UiText.Message($"CAN signal relationship map — Logger {report.OriginalSourceIndex + 1}");
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Width = Math.Min(1160, SystemParameters.WorkArea.Width - 28);
         Height = Math.Min(790, SystemParameters.WorkArea.Height - 28);
@@ -73,15 +74,15 @@ public sealed class SignalRelationshipMapWindow : Window
         var header = new StackPanel { Margin = new Thickness(0, 0, 0, 10) };
         header.Children.Add(new TextBlock
         {
-            Text = "Discover which recorded signals move together",
+            Text = UiText.Message("Discover which recorded signals move together"),
             FontSize = 18, FontWeight = FontWeights.SemiBold
         });
         header.Children.Add(new TextBlock
         {
-            Text = report.Summary + Environment.NewLine +
+            Text = UiText.Message(report.Summary + Environment.NewLine +
                 "Choose a group, click a connected signal, then inspect each observed link and its two original curves. " +
                 "A line shows a statistical/temporal association, NOT a physical connection, controlling influence or proven cause." +
-                Environment.NewLine + EvidenceKinds.Legend,
+                Environment.NewLine + EvidenceKinds.Legend),
             TextWrapping = TextWrapping.Wrap,
             FontSize = 11.5,
             Margin = new Thickness(0, 4, 0, 0),
@@ -99,19 +100,19 @@ public sealed class SignalRelationshipMapWindow : Window
         var leftHeader = new StackPanel { Margin = new Thickness(0, 0, 6, 8) };
         leftHeader.Children.Add(new TextBlock
         {
-            Text = $"Detected groups ({report.Groups.Count})",
+            Text = UiText.Message($"Detected groups ({report.Groups.Count})"),
             FontWeight = FontWeights.SemiBold
         });
         leftHeader.Children.Add(new TextBlock
         {
-            Text = "Grouped by observed links; isolated signals without sufficient evidence are not labeled unrelated.",
+            Text = UiText.Message("Grouped by observed links; isolated signals without sufficient evidence are not labeled unrelated."),
             TextWrapping = TextWrapping.Wrap, FontSize = 11,
             Foreground = Brushes.Gray
         });
         var searchGroups = new TextBox
         {
             Margin = new Thickness(0, 8, 0, 0),
-            ToolTip = "Filter groups by any source-exact CAN signal, message name, original wire CAN ID or DBC database."
+            ToolTip = UiText.Message("Filter groups by any source-exact CAN signal, message name, original wire CAN ID or DBC database.")
         };
         AutomationProperties.SetAutomationId(searchGroups, "relationMap.searchGroups");
         leftHeader.Children.Add(searchGroups);
@@ -160,11 +161,11 @@ public sealed class SignalRelationshipMapWindow : Window
         right.RowDefinitions.Add(new RowDefinition { Height = new GridLength(155), MinHeight = 110 });
         _mapMessage = new TextBlock
         {
-            Text = "Select a group to inspect its explicitly observed links.",
+            Text = UiText.Message("Select a group to inspect its explicitly observed links."),
             FontWeight = FontWeights.SemiBold,
             TextTrimming = TextTrimming.CharacterEllipsis,
             Margin = new Thickness(0, 0, 0, 6),
-            ToolTip = "Groups are network components of evidence links; they are not inferred direct relationships among every pair."
+            ToolTip = UiText.Message("Groups are network components of evidence links; they are not inferred direct relationships among every pair.")
         };
         AutomationProperties.SetAutomationId(_mapMessage, "relationMap.graph");
         AutomationProperties.SetName(_mapMessage,
@@ -226,7 +227,7 @@ public sealed class SignalRelationshipMapWindow : Window
         Grid.SetColumn(chartFrame, 0); previewGrid.Children.Add(chartFrame);
         _selectedDetail = new TextBlock
         {
-            Text = "Choose a link to inspect exact paired source-frame evidence.",
+            Text = UiText.Message("Choose a link to inspect exact paired source-frame evidence."),
             FontSize = 11, TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(8, 0, 0, 0)
         };
@@ -289,7 +290,7 @@ public sealed class SignalRelationshipMapWindow : Window
         });
         var inspect = new Button
         {
-            Content = "Inspect observed changes…",
+            Content = UiText.Message("Inspect observed changes…"),
             Padding = new Thickness(10, 5, 10, 5),
             Margin = new Thickness(0, 0, 7, 5)
         };
@@ -300,7 +301,7 @@ public sealed class SignalRelationshipMapWindow : Window
         {
             var dialog = new RbgCanInsight.App.Common.SeamSaveFileDialog
             {
-                Title = "Export CAN relationship observations (not causal proof)",
+                Title = UiText.Message("Export CAN relationship observations (not causal proof)"),
                 FileName = $"can-signal-relations-logger-{_report.OriginalSourceIndex + 1}.csv",
                 Filter = "Comma-separated evidence (*.csv)|*.csv",
                 DefaultExt = ".csv",
@@ -311,7 +312,7 @@ public sealed class SignalRelationshipMapWindow : Window
                 SignalRelationshipMapCsv.Export(_report),
                 new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
         });
-        var close = new Button { Content = "Close", Padding = new Thickness(10, 5, 10, 5),
+        var close = new Button { Content = UiText.Message("Close"), Padding = new Thickness(10, 5, 10, 5),
             Margin = new Thickness(0, 0, 7, 5) };
         close.Click += (_, _) => Close();
         footer.Children.Add(close);
@@ -383,11 +384,11 @@ public sealed class SignalRelationshipMapWindow : Window
         if (CurrentGroup is not { } group)
         {
             _links.ItemsSource = Array.Empty<SignalMapEdge>();
-            _selectedDetail.Text = "No connected group selected.";
+            _selectedDetail.Text = UiText.Message("No connected group selected.");
             return;
         }
-        _mapMessage.Text = group.Title + " · " + group.StartingPointText +
-            (group.Members.Count > 8 ? $" · diagram shows 8 of {group.Members.Count} nodes" : "");
+        _mapMessage.Text = UiText.Message(group.Title + " · " + group.StartingPointText +
+            (group.Members.Count > 8 ? $" · diagram shows 8 of {group.Members.Count} nodes" : ""));
         _mapMessage.ToolTip = group.Warning + Environment.NewLine +
             group.SignalNames;
         _links.ItemsSource = group.Edges;
@@ -425,11 +426,11 @@ public sealed class SignalRelationshipMapWindow : Window
             var pt = nodeCenters[timeline.Key];
             var node = new Button
             {
-                Content = timeline.Signal.Name.Length > 20
-                    ? timeline.Signal.Name[..17] + "…" : timeline.Signal.Name,
+                Content = UiText.Message(timeline.Signal.Name.Length > 20
+                    ? timeline.Signal.Name[..17] + "…" : timeline.Signal.Name),
                 Width = 132, Height = 29, FontSize = 11,
-                ToolTip = timeline.Key + Environment.NewLine +
-                    "Choose this recorded signal to highlight one observed connection."
+                ToolTip = UiText.Message(timeline.Key + Environment.NewLine +
+                    "Choose this recorded signal to highlight one observed connection.")
             };
             AutomationProperties.SetAutomationId(node, "relationMap.node");
             node.Click += (_, _) =>
@@ -472,10 +473,10 @@ public sealed class SignalRelationshipMapWindow : Window
             return;
         _preview.ItemsSource = new[] { a, b };
         SetPreviewWindow(link);
-        _selectedDetail.Text = link.InvestigationHint + Environment.NewLine +
+        _selectedDetail.Text = UiText.Message(link.InvestigationHint + Environment.NewLine +
             link.EvidenceText + Environment.NewLine +
             link.Evidence.OriginalFrames + Environment.NewLine +
             "A graph line means an observed two-signal comparison; " +
-            "neighboring nodes are not necessarily related to each other.";
+            "neighboring nodes are not necessarily related to each other.");
     }
 }

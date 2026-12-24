@@ -1,3 +1,4 @@
+using RbgCanInsight.App.Localization;
 using RbgCanInsight.App.Common;
 using System.Data;
 using System.IO;
@@ -11,20 +12,22 @@ namespace RbgCanInsight.App;
 public partial class ReportTableWindow : Window
 {
     private readonly DataTable _table;
+    private readonly string _fileName; // English, so a file has the same name in every language
 
     public ReportTableWindow(string title, string note, DataTable table)
     {
         InitializeComponent();
         RbgCanInsight.App.Common.TitleBarTheme.Hook(this);
-        Title = title;
+        Title = UiText.Message(title);
+        _fileName = title.Replace(' ', '_');
         _table = table;
         ReportGrid.ItemsSource = table.DefaultView;
-        Summary.Text = table.Rows.Count == 0
-            ? $"{note} - nothing found in the loaded trace."
-            : $"{note} - {table.Rows.Count:N0} row(s).";
+        Summary.Text = UiText.Message(table.Rows.Count == 0
+            ? $"{UiText.Message(note)} - nothing found in the loaded trace."
+            : $"{UiText.Message(note)} - {table.Rows.Count:N0} row(s).");
         if (table.Rows.Count == 0)
         {
-            EmptyMessage.Text = $"Nothing to show: {note.TrimEnd('.')} found no matching data in the loaded trace.";
+            EmptyMessage.Text = UiText.Message($"Nothing to show: {UiText.Message(note.TrimEnd('.'))} found no matching data in the loaded trace.");
             EmptyMessage.Visibility = Visibility.Visible;
         }
     }
@@ -42,7 +45,7 @@ public partial class ReportTableWindow : Window
         textStyle.Setters.Add(new Setter(System.Windows.Controls.TextBlock.TextTrimmingProperty, System.Windows.TextTrimming.CharacterEllipsis));
         e.Column = new System.Windows.Controls.DataGridTextColumn
         {
-            Header = header,
+            Header = UiText.Message(header),
             Binding = new System.Windows.Data.Binding($"[{header}]"),
             ElementStyle = textStyle,
             Width = new System.Windows.Controls.DataGridLength(1, System.Windows.Controls.DataGridLengthUnitType.Auto)
@@ -51,7 +54,7 @@ public partial class ReportTableWindow : Window
 
     private void OnExportClick(object sender, RoutedEventArgs e)
     {
-        var dialog = new RbgCanInsight.App.Common.SeamSaveFileDialog { Filter = "CSV (*.csv)|*.csv", FileName = Title.Replace(' ', '_') + ".csv" };
+        var dialog = new RbgCanInsight.App.Common.SeamSaveFileDialog { Filter = "CSV (*.csv)|*.csv", FileName = _fileName + ".csv" };
         if (dialog.ShowDialog(this) != true)
             return;
         var sb = new StringBuilder();

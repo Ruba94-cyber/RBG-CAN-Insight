@@ -34,11 +34,11 @@
                             ToolTip="{l:T 'Jump to the actual raw frame used for the selected observed DBC value'}"
                             AutomationProperties.Name="Show source CAN frame for selected DBC signal" />
                   </StackPanel>
-                  <TextBlock Text="{Binding DbcInspector.Header}" Style="{StaticResource SectionTitle}"
+                  <TextBlock Text="{Binding DbcInspector.Header, Converter={StaticResource SummaryText}}" Style="{StaticResource SectionTitle}"
                              FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"
                              TextTrimming="CharacterEllipsis" />
                 </DockPanel>
-                <TextBlock Grid.Row="1" Text="{Binding DbcInspector.SourceText}" Style="{StaticResource MutedText}"
+                <TextBlock Grid.Row="1" Text="{Binding DbcInspector.SourceText, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}"
                            FontSize="11" TextTrimming="CharacterEllipsis" Margin="0,0,0,5"
                            ToolTip="{Binding DbcInspector.SourceText}"/>
                 <TabControl AutomationProperties.Name="DBC inspector sections" Grid.Row="2">
@@ -49,7 +49,7 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                       </Grid.RowDefinitions>
-                      <TextBlock Text="{Binding DbcInspector.BoundsText}" FontFamily="Consolas"
+                      <TextBlock Text="{Binding DbcInspector.BoundsText, Converter={StaticResource SummaryText}}" FontFamily="Consolas"
                                  TextWrapping="Wrap" FontSize="11.5" Margin="0,0,0,3"/>
                       <TextBlock Grid.Row="1" Text="{l:T 'Each cell = bit number / occupancy / recorded raw 0 or 1 · S = start · ■ selected · □ other signal · orange = overlap. A dot means no source bit. Hover for exact bit significance.'}"
                                  Style="{StaticResource MutedText}" FontSize="10.5"
@@ -94,7 +94,7 @@
                                                      Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,4,0"/>
                                           <TextBlock Text="{Binding Glyph}" FontFamily="Consolas" FontSize="11"
                                                      FontWeight="SemiBold"/>
-                                          <TextBlock Text="{Binding RecordedBitText}" FontFamily="Consolas" FontSize="10"
+                                          <TextBlock Text="{Binding RecordedBitText, Converter={StaticResource SummaryText}}" FontFamily="Consolas" FontSize="10"
                                                      FontWeight="SemiBold" Margin="4,0,0,0"
                                                      Foreground="{DynamicResource TextPrimaryBrush}"/>
                                         </StackPanel>
@@ -112,24 +112,24 @@
                   <TabItem Header="{l:T 'Encoding &amp; units'}">
                     <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="8">
                       <StackPanel>
-                        <TextBlock Text="{Binding DbcInspector.ByteOrderText}" FontWeight="SemiBold" Margin="0,0,0,5"/>
-                        <TextBlock Text="{Binding DbcInspector.EncodingText}" Margin="0,0,0,5"/>
-                        <TextBlock Text="{Binding DbcInspector.BoundsText}" FontFamily="Consolas" Margin="0,0,0,5" TextWrapping="Wrap"/>
-                        <TextBlock Text="{Binding DbcInspector.CodedRangeText}" FontFamily="Consolas"
+                        <TextBlock Text="{Binding DbcInspector.ByteOrderText, Converter={StaticResource SummaryText}}" FontWeight="SemiBold" Margin="0,0,0,5"/>
+                        <TextBlock Text="{Binding DbcInspector.EncodingText, Converter={StaticResource SummaryText}}" Margin="0,0,0,5"/>
+                        <TextBlock Text="{Binding DbcInspector.BoundsText, Converter={StaticResource SummaryText}}" FontFamily="Consolas" Margin="0,0,0,5" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding DbcInspector.CodedRangeText, Converter={StaticResource SummaryText}}" FontFamily="Consolas"
                                    TextWrapping="Wrap" Margin="0,0,0,5"/>
-                        <TextBlock Text="{Binding DbcInspector.FormulaText}" FontFamily="Consolas" Margin="0,0,0,5"/>
+                        <TextBlock Text="{Binding DbcInspector.FormulaText, Converter={StaticResource SummaryText}}" FontFamily="Consolas" Margin="0,0,0,5"/>
                         <TextBlock Text="{Binding DbcInspector.RangeText, StringFormat='Physical limits declared in DBC: {0}'}" Margin="0,0,0,5"/>
                         <TextBlock Text="{Binding DbcInspector.MultiplexText, StringFormat='Multiplexing: {0}'}" Margin="0,0,0,5"/>
                         <TextBlock Text="{Binding DbcInspector.CommentText}" Style="{StaticResource MutedText}"
                                    TextWrapping="Wrap" Margin="0,0,0,5"/>
-                        <TextBlock Text="{Binding DbcInspector.WarningsText}" Foreground="{DynamicResource WarningBrush}"
+                        <TextBlock Text="{Binding DbcInspector.WarningsText, Converter={StaticResource SummaryText}}" Foreground="{DynamicResource WarningBrush}"
                                    TextWrapping="Wrap" FontSize="11"/>
                       </StackPanel>
                     </ScrollViewer>
                   </TabItem>
                   <TabItem Header="{l:T 'Value meanings (VAL_)'}">
                     <DockPanel Margin="6">
-                      <TextBlock DockPanel.Dock="Top" Text="{Binding DbcInspector.EnumerationSummary}"
+                      <TextBlock DockPanel.Dock="Top" Text="{Binding DbcInspector.EnumerationSummary, Converter={StaticResource SummaryText}}"
                                  Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,0,0,6"/>
                       <DataGrid common:GridEmptyState.Text="{l:T 'No named values for the selected signal'}" AutomationProperties.Name="DBC inspector named values table" ItemsSource="{Binding DbcInspector.NamedValues}" IsReadOnly="True"
                                 AutoGenerateColumns="False" CanUserSortColumns="True"
@@ -138,7 +138,7 @@
                           <DataGridTextColumn Header="{l:T 'Raw'}" Binding="{Binding Raw}" Width="85" FontFamily="Consolas"/>
                           <DataGridTextColumn Header="HEX" Binding="{Binding RawHex}" Width="90" FontFamily="Consolas"/>
                           <DataGridTextColumn Header="{l:T 'Physical'}" Binding="{Binding PhysicalText}" Width="130"/>
-                          <DataGridTextColumn Header="{l:T 'Meaning from DBC'}" Binding="{Binding Meaning}" Width="*"/>
+                          <DataGridTextColumn Header="{l:T 'Meaning from DBC'}" Binding="{Binding Meaning, Converter={StaticResource SummaryText}}" Width="*"/>
                         </DataGrid.Columns>
                       </DataGrid>
                     </DockPanel>
@@ -157,16 +157,16 @@
                       <ScrollViewer DockPanel.Dock="Top" MaxHeight="130" VerticalScrollBarVisibility="Auto"
                                     HorizontalScrollBarVisibility="Disabled" Margin="0,0,0,7">
                       <StackPanel>
-                        <TextBlock Text="{Binding DbcValues.Interpretation}" Style="{StaticResource MutedText}"
+                        <TextBlock Text="{Binding DbcValues.Interpretation, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}"
                                    TextWrapping="Wrap" FontSize="10.5" Margin="0,0,0,6"/>
-                        <TextBlock Text="{Binding DbcValues.Summary}" TextWrapping="Wrap"
+                        <TextBlock Text="{Binding DbcValues.Summary, Converter={StaticResource SummaryText}}" TextWrapping="Wrap"
                                    FontWeight="SemiBold" Margin="0,7,0,4"
                                    AutomationProperties.AutomationId="dbc.valueExplorerSummary"/>
-                        <TextBlock Text="{Binding DbcValues.RawDomain}" TextWrapping="Wrap"
+                        <TextBlock Text="{Binding DbcValues.RawDomain, Converter={StaticResource SummaryText}}" TextWrapping="Wrap"
                                    FontFamily="Consolas" FontSize="10.5" Margin="0,0,0,3"/>
-                        <TextBlock Text="{Binding DbcValues.PhysicalRange}" TextWrapping="Wrap"
+                        <TextBlock Text="{Binding DbcValues.PhysicalRange, Converter={StaticResource SummaryText}}" TextWrapping="Wrap"
                                    FontFamily="Consolas" FontSize="10.5" Margin="0,0,0,3"/>
-                        <TextBlock Text="{Binding DbcValues.Warning}" TextWrapping="Wrap"
+                        <TextBlock Text="{Binding DbcValues.Warning, Converter={StaticResource SummaryText}}" TextWrapping="Wrap"
                                    FontSize="10.5" Foreground="{DynamicResource WarningBrush}"
                                    AutomationProperties.AutomationId="dbc.valueExplorerWarning"/>
                       </StackPanel>
@@ -188,7 +188,7 @@
                         <DataGrid.Columns>
                           <DataGridTextColumn Header="{l:T 'Raw (exact)'}" Binding="{Binding ExactRaw}" Width="130"/>
                           <DataGridTextColumn Header="{l:T 'Raw HEX'}" Binding="{Binding HexRaw}" Width="145"/>
-                          <DataGridTextColumn Header="{l:T 'DBC meaning'}" Binding="{Binding Meaning}" Width="*"/>
+                          <DataGridTextColumn Header="{l:T 'DBC meaning'}" Binding="{Binding Meaning, Converter={StaticResource SummaryText}}" Width="*"/>
                           <DataGridTextColumn Header="{l:T 'Count'}" Binding="{Binding ObservedCount}" Width="78"/>
                           <DataGridTextColumn Header="{l:T 'First frame'}" Binding="{Binding FirstFrameText}" Width="90"/>
                           <DataGridTextColumn Header="{l:T 'Last frame'}" Binding="{Binding LastFrameText}" Width="90"/>
@@ -198,7 +198,7 @@
                   </TabItem>
                   <TabItem Header="{l:T 'Source attributes'}">
                     <DockPanel Margin="6">
-                      <TextBlock DockPanel.Dock="Top" Text="{Binding DbcInspector.AttributeSummary}"
+                      <TextBlock DockPanel.Dock="Top" Text="{Binding DbcInspector.AttributeSummary, Converter={StaticResource SummaryText}}"
                                  Style="{StaticResource MutedText}" TextWrapping="Wrap"
                                  Margin="0,0,0,6"/>
                       <DataGrid common:GridEmptyState.Text="{l:T 'No DBC attributes for the selection'}" ItemsSource="{Binding DbcInspector.SourceAttributes}" IsReadOnly="True"
@@ -206,7 +206,7 @@
                                 EnableRowVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling"
                                 AutomationProperties.Name="Original message and signal DBC attributes">
                         <DataGrid.Columns>
-                          <DataGridTextColumn Header="{l:T 'Scope'}" Binding="{Binding Scope}" Width="85"/>
+                          <DataGridTextColumn Header="{l:T 'Scope'}" Binding="{Binding Scope, Converter={StaticResource SummaryText}}" Width="85"/>
                           <DataGridTextColumn Header="{l:T 'DBC attribute'}" Binding="{Binding Name}" Width="180"/>
                           <DataGridTextColumn Header="{l:T 'Original value'}" Binding="{Binding RawValue}" Width="*"/>
                         </DataGrid.Columns>
@@ -230,12 +230,12 @@
                                 EnableRowVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling"
                                 AutomationProperties.Name="DBC consistency check findings">
                         <DataGrid.Columns>
-                          <DataGridTextColumn Header="{l:T 'Severity'}" Binding="{Binding Severity}" Width="75"/>
+                          <DataGridTextColumn Header="{l:T 'Severity'}" Binding="{Binding Severity, Converter={StaticResource SummaryText}}" Width="75"/>
                           <DataGridTextColumn Header="{l:T 'Rule'}" Binding="{Binding Rule.Id}" Width="70"/>
-                          <DataGridTextColumn Header="{l:T 'Check'}" Binding="{Binding Rule.Title}" Width="200"/>
-                          <DataGridTextColumn Header="{l:T 'Message / object'}" Binding="{Binding Subject}" Width="160"/>
+                          <DataGridTextColumn Header="{l:T 'Check'}" Binding="{Binding Rule.Title, Converter={StaticResource SummaryText}}" Width="200"/>
+                          <DataGridTextColumn Header="{l:T 'Message / object'}" Binding="{Binding Subject, Converter={StaticResource SummaryText}}" Width="160"/>
                           <DataGridTextColumn Header="{l:T 'Signal'}" Binding="{Binding Signal}" Width="130"/>
-                          <DataGridTextColumn Header="{l:T 'Detail'}" Binding="{Binding Detail}" Width="*"/>
+                          <DataGridTextColumn Header="{l:T 'Detail'}" Binding="{Binding Detail, Converter={StaticResource SummaryText}}" Width="*"/>
                         </DataGrid.Columns>
                       </DataGrid>
                     </DockPanel>
@@ -270,7 +270,7 @@
                                     AutomationProperties.Name="Typed DBC attribute definitions">
                             <DataGrid.Columns>
                               <DataGridTextColumn Header="{l:T 'Attribute'}" Binding="{Binding Name}" Width="200"/>
-                              <DataGridTextColumn Header="{l:T 'Object'}" Binding="{Binding Scope}" Width="90"/>
+                              <DataGridTextColumn Header="{l:T 'Object'}" Binding="{Binding Scope, Converter={StaticResource SummaryText}}" Width="90"/>
                               <DataGridTextColumn Header="{l:T 'Type'}" Binding="{Binding Type}" Width="70"/>
                               <DataGridTextColumn Header="{l:T 'Range / enum'}" Binding="{Binding RangeText}" Width="*"/>
                               <DataGridTextColumn Header="{l:T 'Default'}" Binding="{Binding DefaultText}" Width="160"/>
@@ -282,10 +282,10 @@
                                     AutomationProperties.Name="DBC attribute values">
                             <DataGrid.Columns>
                               <DataGridTextColumn Header="{l:T 'Attribute'}" Binding="{Binding Name}" Width="180"/>
-                              <DataGridTextColumn Header="{l:T 'Object'}" Binding="{Binding Scope}" Width="90"/>
+                              <DataGridTextColumn Header="{l:T 'Object'}" Binding="{Binding Scope, Converter={StaticResource SummaryText}}" Width="90"/>
                               <DataGridTextColumn Header="{l:T 'Target'}" Binding="{Binding Target}" Width="200"/>
                               <DataGridTextColumn Header="{l:T 'Value'}" Binding="{Binding DisplayValue}" Width="*"/>
-                              <DataGridTextColumn Header="{l:T 'Problem'}" Binding="{Binding Problem}" Width="200"/>
+                              <DataGridTextColumn Header="{l:T 'Problem'}" Binding="{Binding Problem, Converter={StaticResource SummaryText}}" Width="200"/>
                             </DataGrid.Columns>
                           </DataGrid>
                         </TabItem>
@@ -296,7 +296,7 @@
                     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                                   Margin="8" AutomationProperties.Name="Non-destructive DBC signal editor">
                       <StackPanel>
-                        <TextBlock Text="{Binding DbcEditor.SelectedSummary}" FontWeight="SemiBold"
+                        <TextBlock Text="{Binding DbcEditor.SelectedSummary, Converter={StaticResource SummaryText}}" FontWeight="SemiBold"
                                    TextWrapping="Wrap" Margin="0,0,0,5"/>
                         <TextBlock Text="{l:T 'Edits are staged in a working copy only. The original file, trace evidence and active decoder remain unchanged. Unsupported ARXML and vendor-specific metadata are not rewritten.'}"
                                    Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,0,0,8"/>
@@ -347,7 +347,7 @@
                                       IsEnabled="{Binding DbcEditor.CanEdit}" AutomationProperties.Name="Signed signal encoding"/>
                           </StackPanel>
                         </UniformGrid>
-                        <TextBlock Text="{Binding DbcEditor.PreviewText}" TextWrapping="Wrap"
+                        <TextBlock Text="{Binding DbcEditor.PreviewText, Converter={StaticResource SummaryText}}" TextWrapping="Wrap"
                                    FontFamily="Consolas" FontSize="11" Margin="0,0,0,8"/>
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                           <Button Content="{l:T 'Stage edit'}" Command="{Binding DbcEditor.StageCommand}"
@@ -374,7 +374,7 @@ ToolTip="{l:T 'Restore the most recently undone staged signal or VAL_ change'}"/
                         </StackPanel>
                         <TextBlock Text="{l:T 'Raw value meanings (VAL_) — source definitions, not observed trace values'}"
                                    FontWeight="SemiBold" Margin="0,8,0,4"/>
-                        <TextBlock Text="{Binding DbcEditor.NamedValueSummary}" TextWrapping="Wrap"
+                        <TextBlock Text="{Binding DbcEditor.NamedValueSummary, Converter={StaticResource SummaryText}}" TextWrapping="Wrap"
                                    Style="{StaticResource MutedText}" FontSize="11" Margin="0,0,0,5"/>
                         <DataGrid common:GridEmptyState.Text="{l:T 'No named values defined for this signal'}" x:Name="DbcNamedValuesEditorGrid" AutomationProperties.AutomationId="dbc.valueEditorGrid"
                                   ItemsSource="{Binding DbcEditor.NamedValueRows}"
@@ -405,9 +405,9 @@ ToolTip="{l:T 'Restore the most recently undone staged signal or VAL_ change'}"/
                                   ToolTip="{l:T 'Validate decimal/hex codes and meanings in the working copy without changing the original DBC'}"
                                   AutomationProperties.Name="Stage symbolic raw value meanings" AutomationProperties.AutomationId="dbc.stageValues"/>
                         </StackPanel>
-                        <TextBlock Text="{Binding DbcEditor.StatusText}" TextWrapping="Wrap"
+                        <TextBlock Text="{Binding DbcEditor.StatusText, Converter={StaticResource SummaryText}}" TextWrapping="Wrap"
                                    Margin="0,0,0,8"/>
-                        <TextBlock Text="{Binding DbcEditor.ChangesSummary}" FontWeight="SemiBold"
+                        <TextBlock Text="{Binding DbcEditor.ChangesSummary, Converter={StaticResource SummaryText}}" FontWeight="SemiBold"
                                    TextWrapping="Wrap" Margin="0,0,0,5"/>
                         <DataGrid common:GridEmptyState.Text="{l:T 'No staged changes'}" ItemsSource="{Binding DbcEditor.ChangeRows}" IsReadOnly="True"
                                   AutoGenerateColumns="False" CanUserSortColumns="True"
@@ -431,7 +431,7 @@ ToolTip="{l:T 'Restore the most recently undone staged signal or VAL_ change'}"/
                                 SelectedIndex="{Binding DbcInspector.SelectedChannelIndex}" MaxWidth="360"
                                 HorizontalAlignment="Left" Margin="0,4,0,10"
                                 AutomationProperties.Name="DBC signal observed CAN channel"/>
-                      <TextBlock Text="{Binding DbcInspector.ExampleText}" TextWrapping="Wrap"
+                      <TextBlock Text="{Binding DbcInspector.ExampleText, Converter={StaticResource SummaryText}}" TextWrapping="Wrap"
                                  FontFamily="Consolas" FontSize="11.5" Margin="0,0,0,8"/>
                       <TextBlock Text="{l:T 'The Bit layout tab also overlays the actual raw 0/1 bits from this source frame. Original bit positions remain defined by DBC; a disabled multiplex branch is never decoded as an observed signal.'}"
                                  Style="{StaticResource MutedText}" FontSize="10.5" TextWrapping="Wrap"/>

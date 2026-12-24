@@ -1,3 +1,4 @@
+using RbgCanInsight.App.Localization;
 using RbgCanInsight.Domain;
 using System.Windows;
 using System.Windows.Controls;
@@ -34,7 +35,7 @@ public sealed class SignalRelationshipsWindow : Window
     {
         Owner = owner;
         Icon = owner.Icon;
-        Title = $"Explore related signals — {reference.MessageName}.{reference.SignalName}";
+        Title = UiText.Message($"Explore related signals — {reference.MessageName}.{reference.SignalName}");
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Width = Math.Min(1170, SystemParameters.WorkArea.Width - 28);
         Height = Math.Min(770, SystemParameters.WorkArea.Height - 28);
@@ -56,18 +57,18 @@ public sealed class SignalRelationshipsWindow : Window
         var intro = new StackPanel { Margin = new Thickness(0, 0, 0, 9) };
         intro.Children.Add(new TextBlock
         {
-            Text = $"Reference: {reference.RecordingText} · {reference.ChannelText} · " +
-                $"CAN 0x{reference.IdentifierHex} · {reference.MessageName}.{reference.SignalName}",
+            Text = UiText.Message($"Reference: {reference.RecordingText} · {reference.ChannelText} · " +
+                $"CAN 0x{reference.IdentifierHex} · {reference.MessageName}.{reference.SignalName}"),
             FontSize = 17, FontWeight = FontWeights.SemiBold,
             TextWrapping = TextWrapping.Wrap
         });
         intro.Children.Add(new TextBlock
         {
-            Text = report.Summary + Environment.NewLine +
+            Text = UiText.Message(report.Summary + Environment.NewLine +
                 "Two clues: co-varying values (Pearson r) or repeated signal changes preceding " +
                 "other changes. A negative r means opposite movement; 0 means no linear association. " +
                 "A measured lead is NOT proof of control, dependency or causality." +
-                Environment.NewLine + EvidenceKinds.Legend,
+                Environment.NewLine + EvidenceKinds.Legend),
             TextWrapping = TextWrapping.Wrap,
             FontSize = 11.5,
             Foreground = Brushes.Gray,
@@ -76,12 +77,12 @@ public sealed class SignalRelationshipsWindow : Window
         Grid.SetRow(intro, 0); root.Children.Add(intro);
 
         var searchPanel = new DockPanel { LastChildFill = true, Margin = new Thickness(0, 0, 0, 8) };
-        var reset = new Button { Content = "Reset", Padding = new Thickness(10, 5, 10, 5), Margin = new Thickness(7, 0, 0, 0) };
+        var reset = new Button { Content = UiText.Message("Reset"), Padding = new Thickness(10, 5, 10, 5), Margin = new Thickness(7, 0, 0, 0) };
         DockPanel.SetDock(reset, Dock.Right); searchPanel.Children.Add(reset);
         var search = new TextBox
         {
             MinWidth = 200,
-            ToolTip = "Search signal, CAN ID, bus, direction or source among verified related candidates."
+            ToolTip = UiText.Message("Search signal, CAN ID, bus, direction or source among verified related candidates.")
         };
         search.SetValue(System.Windows.Automation.AutomationProperties.AutomationIdProperty,
             "relations.search");
@@ -133,7 +134,7 @@ public sealed class SignalRelationshipsWindow : Window
         right.RowDefinitions.Add(new RowDefinition { Height = new GridLength(100) });
         _detail = new TextBlock
         {
-            Text = "Select one relationship to preview two recorded curves.",
+            Text = UiText.Message("Select one relationship to preview two recorded curves."),
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 0, 0, 7),
             MaxHeight = 90
@@ -166,7 +167,7 @@ public sealed class SignalRelationshipsWindow : Window
 
         var evidence = new TextBlock
         {
-            Text = "No relationship selected. Every source frame is from the original physical logger.",
+            Text = UiText.Message("No relationship selected. Every source frame is from the original physical logger."),
             TextWrapping = TextWrapping.Wrap,
             FontSize = 11,
             Foreground = Brushes.Gray,
@@ -186,14 +187,14 @@ public sealed class SignalRelationshipsWindow : Window
             if (selected is null) return;
             if (!_exact.TryGetValue(selected.Candidate.Key, out var candidate)) return;
             _preview.ItemsSource = new[] { _reference, candidate };
-            _detail.Text = $"{selected.SignalText} · {selected.AssociationType}" +
-                Environment.NewLine + $"{selected.LeadText} · r level {selected.LevelText} · r Δ {selected.ChangeText}";
-            evidence.Text = selected.SuggestedNextCheck + Environment.NewLine + selected.EvidenceText +
+            _detail.Text = UiText.Message($"{selected.SignalText} · {selected.AssociationType}" +
+                Environment.NewLine + $"{selected.LeadText} · r level {selected.LevelText} · r Δ {selected.ChangeText}");
+            evidence.Text = UiText.Message(selected.SuggestedNextCheck + Environment.NewLine + selected.EvidenceText +
                 Environment.NewLine + selected.OriginalFrames +
                 $" · ref @ {selected.ReferenceTimestampNanoseconds / 1e9:F6}s, " +
                 $"candidate @ {selected.CandidateTimestampNanoseconds / 1e9:F6}s." +
                 Environment.NewLine + "Values are decoded from recorded CAN, " +
-                "not synchronized by any external ECU clock or DTC state.";
+                "not synchronized by any external ECU clock or DTC state.");
         };
 
         void Filter()
@@ -254,7 +255,7 @@ public sealed class SignalRelationshipsWindow : Window
         {
             if (Selected is { } row) openFrame(row.CandidateFrameIndex);
         });
-        var close = new Button { Content = "Close", Padding = new Thickness(10, 5, 10, 5), Margin = new Thickness(0, 0, 7, 6) };
+        var close = new Button { Content = UiText.Message("Close"), Padding = new Thickness(10, 5, 10, 5), Margin = new Thickness(0, 0, 7, 6) };
         close.Click += (_, _) => Close();
         actions.Children.Add(close);
         Grid.SetRow(actions, 3); root.Children.Add(actions);

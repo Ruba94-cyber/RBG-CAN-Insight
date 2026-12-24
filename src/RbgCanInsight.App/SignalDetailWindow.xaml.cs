@@ -1,3 +1,4 @@
+using RbgCanInsight.App.Localization;
 using System.Windows;
 using System.Windows.Threading;
 using RbgCanInsight.Analysis;
@@ -114,7 +115,7 @@ public partial class SignalDetailWindow : Window
         }
 
         DataContext = series;
-        Title = $"Signal detail - {series.MessageName}.{series.SignalName} · {series.DatabaseName} · {series.RecordingText} · {series.ChannelText} · 0x{series.IdentifierHex}";
+        Title = UiText.Message($"Signal detail - {series.MessageName}.{series.SignalName} · {series.DatabaseName} · {series.RecordingText} · {series.ChannelText} · 0x{series.IdentifierHex}");
         Plot.ItemsSource = new[] { series };
         DetailWindowEndNanoseconds = series.Samples.Count == 0 ? -1
             : initialTimestampNanoseconds >= 0
@@ -407,15 +408,15 @@ public partial class SignalDetailWindow : Window
         {
             _playbackClock.Restart();
             _playTimer.Start();
-            PlayPauseButton.Content = "⏸ Pause";
-            PlayPauseButton.ToolTip = "Pause replay";
+            PlayPauseButton.Content = UiText.Message("⏸ Pause");
+            PlayPauseButton.ToolTip = UiText.Message("Pause replay");
         }
         else
         {
             _playTimer.Stop();
             _playbackClock.Reset();
-            PlayPauseButton.Content = "▶ Play";
-            PlayPauseButton.ToolTip = "Replay this signal window from the current time";
+            PlayPauseButton.Content = UiText.Message("▶ Play");
+            PlayPauseButton.ToolTip = UiText.Message("Replay this signal window from the current time");
         }
     }
 

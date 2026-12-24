@@ -1,3 +1,4 @@
+using RbgCanInsight.App.Localization;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.IO.Compression;
@@ -32,7 +33,7 @@ public sealed partial class MainViewModel
             Filter = "RBG CAN Insight preset (*.rbgpreset)|*.rbgpreset|JSON (*.json)|*.json",
             DefaultExt = ".rbgpreset",
             FileName = $"rbg-workspace-{DateTime.Now:yyyyMMdd-HHmmss}.rbgpreset",
-            Title = "Save workspace preset"
+            Title = UiText.Message("Save workspace preset")
         };
         if (dialog.ShowDialog() != true)
         {
@@ -150,7 +151,7 @@ public sealed partial class MainViewModel
             Filter = "RBG CAN Insight session (*.rbgsession)|*.rbgsession|JSON (*.json)|*.json",
             DefaultExt = ".rbgsession",
             FileName = $"rbg-session-{DateTime.Now:yyyyMMdd-HHmmss}.rbgsession",
-            Title = "Save analysis session"
+            Title = UiText.Message("Save analysis session")
         };
         if (dialog.ShowDialog() != true)
         {
@@ -218,7 +219,7 @@ public sealed partial class MainViewModel
         var dialog = new RbgCanInsight.App.Common.SeamOpenFileDialog
         {
             Filter = "RBG CAN Insight session (*.rbgsession)|*.rbgsession|JSON (*.json)|*.json|All files (*.*)|*.*",
-            Title = "Load analysis session"
+            Title = UiText.Message("Load analysis session")
         };
         if (dialog.ShowDialog() != true)
         {
@@ -448,7 +449,7 @@ public sealed partial class MainViewModel
         var dialog = new RbgCanInsight.App.Common.SeamOpenFileDialog
         {
             Filter = TraceImporter.FileDialogFilter,
-            Title = "Open comparison CAN trace"
+            Title = UiText.Message("Open comparison CAN trace")
         };
         if (dialog.ShowDialog() != true)
         {
@@ -632,7 +633,7 @@ public sealed partial class MainViewModel
             Filter = "Analysis report package (*.zip)|*.zip",
             DefaultExt = ".zip",
             FileName = BuildExportBaseName("analysis-report").Replace(".csv", ".zip"),
-            Title = "Export analysis report"
+            Title = UiText.Message("Export analysis report")
         };
         if (dialog.ShowDialog() != true)
         {

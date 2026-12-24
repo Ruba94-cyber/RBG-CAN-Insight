@@ -1,3 +1,4 @@
+using RbgCanInsight.App.Localization;
 using System.IO;
 using System.Text;
 using System.Windows;
@@ -32,7 +33,7 @@ public partial class DbcInspectorWindow : Window
             var database = row is null ? null : viewModel.Databases.FirstOrDefault(item => item.Name == row.Name);
             if (database is null)
             {
-                ConsistencySummary.Text = "No DBC is selected. Load a DBC and select it first.";
+                ConsistencySummary.Text = UiText.Message("No DBC is selected. Load a DBC and select it first.");
                 return;
             }
 
@@ -49,7 +50,7 @@ public partial class DbcInspectorWindow : Window
         }
         catch (Exception ex)
         {
-            ConsistencySummary.Text = "Consistency check failed: " + ex.Message;
+            ConsistencySummary.Text = UiText.Message("Consistency check failed: " + ex.Message);
         }
     }
 
@@ -69,7 +70,7 @@ public partial class DbcInspectorWindow : Window
             var database = row is null ? null : viewModel.Databases.FirstOrDefault(item => item.Name == row.Name);
             if (database is null || string.IsNullOrWhiteSpace(row?.Path) || !File.Exists(row.Path))
             {
-                NodesSummary.Text = "Select a DBC that is loaded from a readable file first.";
+                NodesSummary.Text = UiText.Message("Select a DBC that is loaded from a readable file first.");
                 return;
             }
             var network = DbcNetworkDefinition.Read(File.ReadAllText(row.Path));
@@ -87,7 +88,7 @@ public partial class DbcInspectorWindow : Window
         }
         catch (Exception ex)
         {
-            NodesSummary.Text = "Reading nodes failed: " + ex.Message;
+            NodesSummary.Text = UiText.Message("Reading nodes failed: " + ex.Message);
         }
     }
 
@@ -102,7 +103,7 @@ public partial class DbcInspectorWindow : Window
         }
         catch (Exception ex)
         {
-            NodesSummary.Text = "Export failed: " + ex.Message;
+            NodesSummary.Text = UiText.Message("Export failed: " + ex.Message);
         }
     }
 
@@ -117,7 +118,7 @@ public partial class DbcInspectorWindow : Window
         }
         catch (Exception ex)
         {
-            ConsistencySummary.Text = "Export failed: " + ex.Message;
+            ConsistencySummary.Text = UiText.Message("Export failed: " + ex.Message);
         }
     }
 }

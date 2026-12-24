@@ -1,3 +1,4 @@
+using RbgCanInsight.App.Localization;
 using System.Globalization;
 using System.IO;
 using System.Text;
@@ -56,8 +57,8 @@ public partial class AnnotationsWindow : Window
         if (select is not null)
             NoteList.SelectedItem = ((IEnumerable<Row>)NoteList.ItemsSource).FirstOrDefault(r => ReferenceEquals(r.Note, select));
         _loading = false;
-        SummaryText.Text = $"{Project.Annotations.Count} note(s) in project \"{(string.IsNullOrWhiteSpace(Project.Name) ? "unsaved project" : Project.Name)}\". " +
-                           "Save the project to keep them.";
+        SummaryText.Text = UiText.Message($"{Project.Annotations.Count} note(s) in project \"{(string.IsNullOrWhiteSpace(Project.Name) ? "unsaved project" : Project.Name)}\". " +
+                           "Save the project to keep them.");
     }
 
     private ProjectAnnotation? Selected => (NoteList.SelectedItem as Row)?.Note;
@@ -89,7 +90,7 @@ public partial class AnnotationsWindow : Window
     {
         if (_viewModel.Trace.SelectedRow is not { } row)
         {
-            if (!silent) ErrorText.Text = "Select a frame on the Trace page first.";
+            if (!silent) ErrorText.Text = UiText.Message("Select a frame on the Trace page first.");
             return;
         }
         if (TimeRadio.IsChecked == true)
@@ -106,18 +107,18 @@ public partial class AnnotationsWindow : Window
     private bool TryRead(out ProjectAnnotation note)
     {
         note = new ProjectAnnotation();
-        if (string.IsNullOrWhiteSpace(TitleBox.Text)) { ErrorText.Text = "Enter a title."; return false; }
+        if (string.IsNullOrWhiteSpace(TitleBox.Text)) { ErrorText.Text = UiText.Message("Enter a title."); return false; }
         note.Title = TitleBox.Text.Trim();
         note.Note = string.IsNullOrWhiteSpace(NoteBox.Text) ? null : NoteBox.Text;
         note.Tags = ProjectAssembler.ParseTags(TagsBox.Text);
         var hasStart = TraceEditPlanParse(StartBox.Text, out var s);
         var hasEnd = TraceEditPlanParse(EndBox.Text, out var en);
-        if (!hasStart || !hasEnd) { ErrorText.Text = "Enter a numeric start and end for the range."; return false; }
-        if (en < s) { ErrorText.Text = "The end must not be before the start."; return false; }
+        if (!hasStart || !hasEnd) { ErrorText.Text = UiText.Message("Enter a numeric start and end for the range."); return false; }
+        if (en < s) { ErrorText.Text = UiText.Message("The end must not be before the start."); return false; }
         if (TimeRadio.IsChecked == true) { note.StartSeconds = s; note.EndSeconds = en; }
         else
         {
-            if (s < 0 || s != Math.Floor(s) || en != Math.Floor(en)) { ErrorText.Text = "Frame indexes must be whole numbers from 0."; return false; }
+            if (s < 0 || s != Math.Floor(s) || en != Math.Floor(en)) { ErrorText.Text = UiText.Message("Frame indexes must be whole numbers from 0."); return false; }
             note.StartFrame = (long)s; note.EndFrame = (long)en;
         }
         ErrorText.Text = "";
@@ -138,7 +139,7 @@ public partial class AnnotationsWindow : Window
 
     private void OnUpdateClick(object sender, RoutedEventArgs e)
     {
-        if (Selected is not { } target) { ErrorText.Text = "Select a note to update."; return; }
+        if (Selected is not { } target) { ErrorText.Text = UiText.Message("Select a note to update."); return; }
         if (!TryRead(out var edited)) return;
         target.Title = edited.Title; target.Note = edited.Note; target.Tags = edited.Tags;
         target.StartSeconds = edited.StartSeconds; target.EndSeconds = edited.EndSeconds;
@@ -148,7 +149,7 @@ public partial class AnnotationsWindow : Window
 
     private void OnDeleteClick(object sender, RoutedEventArgs e)
     {
-        if (Selected is not { } target) { ErrorText.Text = "Select a note to delete."; return; }
+        if (Selected is not { } target) { ErrorText.Text = UiText.Message("Select a note to delete."); return; }
         Project.Annotations.Remove(target);
         Refresh(null);
         TitleBox.Text = NoteBox.Text = TagsBox.Text = "";
@@ -162,17 +163,17 @@ public partial class AnnotationsWindow : Window
 
     private void Export(string filter, string ext, string name, string content)
     {
-        var dialog = new RbgCanInsight.App.Common.SeamSaveFileDialog { Title = "Export notes", Filter = filter, DefaultExt = ext, AddExtension = true, FileName = name };
+        var dialog = new RbgCanInsight.App.Common.SeamSaveFileDialog { Title = UiText.Message("Export notes"), Filter = filter, DefaultExt = ext, AddExtension = true, FileName = name };
         if (dialog.ShowDialog(this) != true) return;
         try
         {
             File.WriteAllText(dialog.FileName, content, new UTF8Encoding(false));
             ErrorText.Text = "";
-            SummaryText.Text = $"Exported {Project.Annotations.Count} note(s) to {dialog.FileName}.";
+            SummaryText.Text = UiText.Message($"Exported {Project.Annotations.Count} note(s) to {dialog.FileName}.");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            ErrorText.Text = "Export failed: " + ex.Message;
+            ErrorText.Text = UiText.Message("Export failed: " + ex.Message);
         }
     }
 

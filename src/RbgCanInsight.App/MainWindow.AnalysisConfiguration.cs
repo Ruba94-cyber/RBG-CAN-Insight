@@ -1,3 +1,4 @@
+using RbgCanInsight.App.Localization;
 using System.ComponentModel;
 using System.IO;
 using System.Windows.Automation;
@@ -75,7 +76,7 @@ public partial class MainWindow
 
         var dialog = new RbgCanInsight.App.Common.SeamSaveFileDialog
         {
-            Title = "Save native analysis configuration",
+            Title = UiText.Message("Save native analysis configuration"),
             Filter = "RBG analysis configuration (*.rbgconfig)|*.rbgconfig",
             DefaultExt = ".rbgconfig",
             AddExtension = true,
@@ -134,7 +135,7 @@ public partial class MainWindow
         var generation = ++_analysisConfigurationLoadGeneration;
         var dialog = new RbgCanInsight.App.Common.SeamOpenFileDialog
         {
-            Title = "Load native analysis configuration",
+            Title = UiText.Message("Load native analysis configuration"),
             Filter = "Native or Vector configuration (*.rbgconfig;*.cfg)|*.rbgconfig;*.cfg|RBG analysis configuration (*.rbgconfig)|*.rbgconfig|Vector configuration candidate (*.cfg)|*.cfg",
             CheckFileExists = true,
             Multiselect = false
@@ -246,7 +247,7 @@ public partial class MainWindow
         {
             var save = new RbgCanInsight.App.Common.SeamSaveFileDialog
             {
-                Title = "Save configuration with manual signal mappings",
+                Title = UiText.Message("Save configuration with manual signal mappings"),
                 Filter = "RBG analysis configuration (*.rbgconfig)|*.rbgconfig",
                 DefaultExt = ".rbgconfig",
                 AddExtension = true,
@@ -322,7 +323,7 @@ public partial class MainWindow
         var missing = rows.Count(row => row.Resolution.Status == NativeBindingStatus.Missing);
         var window = new Window
         {
-            Title = $"Preview analysis configuration — {configurationName}",
+            Title = UiText.Message($"Preview analysis configuration — {configurationName}"),
             Owner = this,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Width = 900,
@@ -335,10 +336,10 @@ public partial class MainWindow
         var panel = new DockPanel { Margin = new Thickness(12) };
         var summary = new TextBlock
         {
-            Text = $"{exact:N0} exact unique · {ambiguous:N0} ambiguous · {missing:N0} missing. " +
+            Text = UiText.Message($"{exact:N0} exact unique · {ambiguous:N0} ambiguous · {missing:N0} missing. " +
                    $"Saved plot settings: {plotSettings.TimeWindowSeconds:g} s, Y axis {plotSettings.YAxisModeIndex}, " +
                    $"inline legend {plotSettings.ShowInlineLegend}, interpolation {plotSettings.LinearInterpolation}. " +
-                   "Choose a target explicitly for ambiguous or missing entries; blank entries are skipped. Apply adds selections and preserves current curves.",
+                   "Choose a target explicitly for ambiguous or missing entries; blank entries are skipped. Apply adds selections and preserves current curves."),
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 0, 0, 10)
         };
@@ -358,9 +359,9 @@ public partial class MainWindow
             HorizontalAlignment = HorizontalAlignment.Right,
             Margin = new Thickness(0, 10, 0, 0)
         };
-        var apply = new Button { Content = "Apply selected", MinWidth = 120, IsDefault = true, Margin = new Thickness(0, 0, 8, 0) };
+        var apply = new Button { Content = UiText.Message("Apply selected"), MinWidth = 120, IsDefault = true, Margin = new Thickness(0, 0, 8, 0) };
         AutomationProperties.SetAutomationId(apply, "analysisConfiguration.preview.apply");
-        var cancel = new Button { Content = "Cancel", MinWidth = 90, IsCancel = true };
+        var cancel = new Button { Content = UiText.Message("Cancel"), MinWidth = 90, IsCancel = true };
         AutomationProperties.SetAutomationId(cancel, "analysisConfiguration.preview.cancel");
         var grid = new DataGrid
         {
@@ -388,14 +389,14 @@ public partial class MainWindow
 
         grid.Columns.Add(new DataGridTextColumn
         {
-            Header = "Saved binding",
+            Header = UiText.Message("Saved binding"),
             Binding = new Binding(nameof(ConfigurationPreviewRow.SavedSignal)),
             IsReadOnly = true,
             Width = new DataGridLength(2, DataGridLengthUnitType.Star)
         });
         grid.Columns.Add(new DataGridTextColumn
         {
-            Header = "Resolution",
+            Header = UiText.Message("Resolution"),
             Binding = new Binding(nameof(ConfigurationPreviewRow.Status)),
             IsReadOnly = true,
             Width = new DataGridLength(1.3, DataGridLengthUnitType.Star)
@@ -412,7 +413,7 @@ public partial class MainWindow
         });
         grid.Columns.Add(new DataGridTemplateColumn
         {
-            Header = "Explicit target (blank = skip)",
+            Header = UiText.Message("Explicit target (blank = skip)"),
             CellTemplate = new DataTemplate { VisualTree = comboFactory },
             Width = new DataGridLength(3, DataGridLengthUnitType.Star)
         });
@@ -425,7 +426,7 @@ public partial class MainWindow
     {
         var dialog = new RbgCanInsight.App.Common.SeamOpenFileDialog
         {
-            Title = "Import Vector configuration (non-destructive)",
+            Title = UiText.Message("Import Vector configuration (non-destructive)"),
             Filter = "Vector configuration & exports (*.cfg;*.vector-snapshot.json;*.xvp;*.vsysvar)|*.cfg;*.vector-snapshot.json;*.xvp;*.vsysvar|Vector configuration (*.cfg)|*.cfg|Vector snapshot JSON (*.json)|*.json|Vector panel (*.xvp)|*.xvp|Vector system variables (*.vsysvar)|*.vsysvar",
             CheckFileExists = true,
             Multiselect = false
@@ -539,7 +540,7 @@ public partial class MainWindow
                 }
                 var saveViz = new RbgCanInsight.App.Common.SeamSaveFileDialog
                 {
-                    Title = "Save shared RBG analysis visualization",
+                    Title = UiText.Message("Save shared RBG analysis visualization"),
                     Filter = "RBG analysis configuration (*.rbgconfig)|*.rbgconfig",
                     DefaultExt = ".rbgconfig",
                     AddExtension = true,
@@ -555,7 +556,7 @@ public partial class MainWindow
             {
                 var save = new RbgCanInsight.App.Common.SeamSaveFileDialog
                 {
-                    Title = "Save portable RBG analysis project",
+                    Title = UiText.Message("Save portable RBG analysis project"),
                     Filter = Projects.ProjectCommands.FileFilter,
                     DefaultExt = ".rbgproj",
                     AddExtension = true,

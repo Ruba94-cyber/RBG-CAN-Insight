@@ -1,3 +1,4 @@
+using RbgCanInsight.App.Localization;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Windows;
@@ -329,7 +330,7 @@ public sealed class MatrixViewModel : ObservableObject
             Filter = "CSV (*.csv)|*.csv|Excel workbook (*.xlsx)|*.xlsx",
             DefaultExt = ".csv",
             FileName = $"signal-change-matrix-{DateTime.Now:yyyyMMdd-HHmmss}.csv",
-            Title = "Export change matrix"
+            Title = UiText.Message("Export change matrix")
         };
         if (dialog.ShowDialog() != true)
         {

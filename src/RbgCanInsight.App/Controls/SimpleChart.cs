@@ -262,7 +262,7 @@ public sealed class SimpleChart : FrameworkElement
         }
         else if (_kind == Kind.Bars)
         {
-            var cnt = Text($"{_barValues.Length:N0} bins", 11);
+            var cnt = Text(Localization.UiText.Message($"{_barValues.Length:N0} bins"), 11);
             dc.DrawText(cnt, new Point(plot.Right - cnt.Width - 8, plot.Top + 4));
         }
 

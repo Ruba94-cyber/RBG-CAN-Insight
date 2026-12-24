@@ -1,3 +1,4 @@
+using RbgCanInsight.App.Localization;
 using System.Globalization;
 using System.IO;
 using System.Text;
@@ -121,15 +122,15 @@ public partial class SignalChartsWindow : Window
         var s = Selected(HistSignal);
         if (s is null)
         {
-            HistSummary.Text = _choices.Count == 0
+            HistSummary.Text = UiText.Message(_choices.Count == 0
                 ? "No recorded signals yet. Load a DBC and a trace, then open this window again."
-                : "Choose a signal to see its histogram.";
+                : "Choose a signal to see its histogram.");
             HistChart.ShowMessage(HistSummary.Text);
             return;
         }
         if (!int.TryParse(HistBins.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var bins) || bins is < 1 or > 500)
         {
-            HistSummary.Text = "Bins must be a whole number from 1 to 500.";
+            HistSummary.Text = UiText.Message("Bins must be a whole number from 1 to 500.");
             HistChart.ShowMessage(HistSummary.Text);
             return;
         }
@@ -138,7 +139,7 @@ public partial class SignalChartsWindow : Window
         var sum = SignalAnalytics.Summarize(series);
         if (sum.Count == 0)
         {
-            HistSummary.Text = $"{s.SignalName} has no valid (non-NaN) samples, so no histogram can be drawn.";
+            HistSummary.Text = UiText.Message($"{s.SignalName} has no valid (non-NaN) samples, so no histogram can be drawn.");
             HistChart.ShowMessage(HistSummary.Text);
             return;
         }
@@ -146,22 +147,22 @@ public partial class SignalChartsWindow : Window
         double[] heights = weighting == HistogramWeighting.ByTimeHeld ? h.Weights : h.Counts.Select(c => (double)c).ToArray();
         if (heights.All(v => v <= 0))
         {
-            HistSummary.Text = $"{s.SignalName}: all {sum.Count:N0} samples fall at one instant, so there is no time to weight by. Switch to \"Per sample (count)\".";
+            HistSummary.Text = UiText.Message($"{s.SignalName}: all {sum.Count:N0} samples fall at one instant, so there is no time to weight by. Switch to \"Per sample (count)\".");
             HistChart.ShowMessage(HistSummary.Text);
             return;
         }
         _hist = h; _histName = s.SignalName; _histWeighting = weighting;
         int top = Array.IndexOf(heights, heights.Max());
         string valueRange = sum.Min == sum.Max ? $"constant at {F(sum.Min)}{Unit(s)}" : $"from {F(sum.Min)} to {F(sum.Max)}{Unit(s)}";
-        HistSummary.Text = $"{s.SignalName}: {sum.Count:N0} samples, {valueRange}. Mean {F(sum.Mean)}, median {F(sum.Median)}, " +
+        HistSummary.Text = UiText.Message($"{s.SignalName}: {sum.Count:N0} samples, {valueRange}. Mean {F(sum.Mean)}, median {F(sum.Median)}, " +
             $"time-weighted mean {F(sum.TimeWeightedMean)}. Most {(weighting == HistogramWeighting.ByTimeHeld ? "time" : "samples")} " +
-            $"in [{F(h.Edges[top])} .. {F(h.Edges[top + 1])}{(top == heights.Length - 1 ? "]" : ")")} ({bins} bins).";
-        HistChart.ShowBars(h.Edges, heights, AxisName(s), weighting == HistogramWeighting.ByTimeHeld ? "Time held [s]" : "Samples");
+            $"in [{F(h.Edges[top])} .. {F(h.Edges[top + 1])}{(top == heights.Length - 1 ? "]" : ")")} ({bins} bins).");
+        HistChart.ShowBars(h.Edges, heights, AxisName(s), UiText.Message(weighting == HistogramWeighting.ByTimeHeld ? "Time held [s]" : "Samples"));
     }
 
     private void OnHistogramExport(object sender, RoutedEventArgs e)
     {
-        if (_hist is null) { HistSummary.Text = "Nothing to export yet. " + HistSummary.Text; return; }
+        if (_hist is null) { HistSummary.Text = UiText.Message("Nothing to export yet. " + HistSummary.Text); return; }
         var rows = new List<string[]>();
         for (int i = 0; i < _hist.Counts.Length; i++)
             rows.Add([Num(_hist.Edges[i]), Num(_hist.Edges[i + 1]), _hist.Counts[i].ToString(CultureInfo.InvariantCulture), Num(_hist.Weights[i])]);
@@ -180,9 +181,9 @@ public partial class SignalChartsWindow : Window
         var sy = Selected(XySignalY);
         if (sx is null || sy is null)
         {
-            XyCorrelation.Text = _choices.Count == 0
+            XyCorrelation.Text = UiText.Message(_choices.Count == 0
                 ? "Correlation r = n/a. No recorded signals yet - load a DBC and a trace first."
-                : "Correlation r = n/a. Choose a signal for both X and Y.";
+                : "Correlation r = n/a. Choose a signal for both X and Y.");
             XyChart.ShowMessage(XyCorrelation.Text);
             return;
         }
@@ -191,7 +192,7 @@ public partial class SignalChartsWindow : Window
         var reg = SignalAnalytics.Regress(pts);
         if (pts.Count < 2)
         {
-            XyCorrelation.Text = $"Correlation r = n/a. Only {pts.Count} moment(s) where both signals have a value; at least 2 are needed.";
+            XyCorrelation.Text = UiText.Message($"Correlation r = n/a. Only {pts.Count} moment(s) where both signals have a value; at least 2 are needed.");
             XyChart.ShowMessage(XyCorrelation.Text);
             return;
         }
@@ -204,8 +205,8 @@ public partial class SignalChartsWindow : Window
         else
         {
             string strength = Math.Abs(r) switch { >= 0.9 => "very strong", >= 0.7 => "strong", >= 0.4 => "moderate", >= 0.2 => "weak", _ => "almost none" };
-            XyCorrelation.Text = $"Correlation r = {r:0.000}, R² = {F(reg.RSquared)} ({strength} {(r < 0 ? "inverse " : "")}relationship). " +
-                $"Regression line: Y = {F(reg.Slope)} × X + {F(reg.Intercept)} ({pts.Count:N0} paired points).";
+            XyCorrelation.Text = UiText.Message($"Correlation r = {r:0.000}, R² = {F(reg.RSquared)} ({strength} {(r < 0 ? "inverse " : "")}relationship). " +
+                $"Regression line: Y = {F(reg.Slope)} × X + {F(reg.Intercept)} ({pts.Count:N0} paired points).");
         }
         XyChart.ShowScatter(pts.Select(p => (p.X, p.Y)).ToList(),
             double.IsNaN(reg.Slope) ? null : (reg.Slope, reg.Intercept), AxisName(sx), AxisName(sy));
@@ -213,7 +214,7 @@ public partial class SignalChartsWindow : Window
 
     private void OnXyExport(object sender, RoutedEventArgs e)
     {
-        if (_xy is null) { XyCorrelation.Text = "Nothing to export yet. " + XyCorrelation.Text; return; }
+        if (_xy is null) { XyCorrelation.Text = UiText.Message("Nothing to export yet. " + XyCorrelation.Text); return; }
         var sx = Selected(XySignalX); var sy = Selected(XySignalY);
         var rows = _xy.Select(p => new[] { Num(p.TimestampNs / 1e9), Num(p.X), Num(p.Y) }).ToList();
         ExportCsv($"xy_{sx?.SignalName}_{sy?.SignalName}", ["time_s", "x_" + sx?.SignalName, "y_" + sy?.SignalName], rows);
@@ -231,7 +232,7 @@ public partial class SignalChartsWindow : Window
     {
         var s = Selected(SpSignal);
         var rate = s is null ? null : ChartMath.MedianSampleRateHz(ToSeries(s));
-        SpRate.Text = rate is { } r && double.IsFinite(r) ? r.ToString("G6", CultureInfo.InvariantCulture) : "";
+        SpRate.Text = UiText.Message(rate is { } r && double.IsFinite(r) ? r.ToString("G6", CultureInfo.InvariantCulture) : "");
     }
 
     private void OnSpectrumRateKeyDown(object sender, KeyEventArgs e)
@@ -281,9 +282,9 @@ public partial class SignalChartsWindow : Window
         _fft = fft;
         var peaks = ChartMath.TopPeaks(fft, 5);
         SpPeaks.ItemsSource = peaks.Select((p, i) => new PeakRow(i + 1, F(p.FrequencyHz), F(p.Amplitude))).ToList();
-        SpMessage.Text = $"Strongest frequency: {F(fft.PeakFrequencyHz)} Hz (amplitude {F(fft.PeakAmplitude)}{Unit(s)}). " +
+        SpMessage.Text = UiText.Message($"Strongest frequency: {F(fft.PeakFrequencyHz)} Hz (amplitude {F(fft.PeakAmplitude)}{Unit(s)}). " +
             $"{fft.GridPoints:N0} grid points at {F(fft.SampleRateHz)} Hz, frequency step {F(fft.SampleRateHz / fft.FftSize)} Hz, " +
-            $"highest frequency shown {F(fft.FrequenciesHz[^1])} Hz.";
+            $"highest frequency shown {F(fft.FrequenciesHz[^1])} Hz.");
         var (fx, fy) = Decimate(fft.FrequenciesHz, fft.Amplitudes, 4000);
         SpChart.ShowLine(fx, fy, "Frequency [Hz]", "Amplitude" + Unit(s));
     }
@@ -319,7 +320,7 @@ public partial class SignalChartsWindow : Window
 
     private void OnSpectrumExport(object sender, RoutedEventArgs e)
     {
-        if (_fft is null) { SpMessage.Text = "Nothing to export yet. " + SpMessage.Text; return; }
+        if (_fft is null) { SpMessage.Text = UiText.Message("Nothing to export yet. " + SpMessage.Text); return; }
         var rows = new List<string[]>(_fft.Amplitudes.Length);
         for (int i = 0; i < _fft.Amplitudes.Length; i++)
             rows.Add([Num(_fft.FrequenciesHz[i]), Num(_fft.Amplitudes[i])]);

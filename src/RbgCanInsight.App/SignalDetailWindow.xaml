@@ -33,7 +33,7 @@
             <Run Text=" · " />
             <Run Text="{Binding MessageName, Mode=OneWay}" />
             <Run Text=" · " />
-            <Run Text="{Binding ChannelText, Mode=OneWay}" />
+            <Run Text="{Binding ChannelText, Converter={StaticResource SummaryText}, Mode=OneWay}" />
             <Run Text=" · ID 0x" />
             <Run Text="{Binding IdentifierHex, Mode=OneWay}" />
             <Run Text=" · " />
@@ -115,7 +115,7 @@
                   AutomationProperties.AutomationId="quickplot.timeline"
                   ToolTip="{l:T 'Scrub the signal timeline'}"
                   AutomationProperties.Name="Scrub the signal timeline" />
-          <TextBlock Text="{Binding DetailNavigationText, ElementName=Root}"
+          <TextBlock Text="{Binding DetailNavigationText, Converter={StaticResource SummaryText}, ElementName=Root}"
                      Style="{StaticResource MutedText}"
                      FontSize="11"
                      VerticalAlignment="Center" />
@@ -139,14 +139,14 @@
                 <RowDefinition />
               </Grid.RowDefinitions>
               <TextBlock Grid.Row="0" Grid.Column="0" Text="{l:T 'Physical'}" Style="{StaticResource MutedText}" Margin="0,0,8,3" />
-              <TextBlock Grid.Row="0" Grid.Column="1" AutomationProperties.AutomationId="quickplot.cursor.physical" Text="{Binding DetailPhysicalText, ElementName=Root}" FontWeight="SemiBold" Margin="0,0,0,3" />
+              <TextBlock Grid.Row="0" Grid.Column="1" AutomationProperties.AutomationId="quickplot.cursor.physical" Text="{Binding DetailPhysicalText, Converter={StaticResource SummaryText}, ElementName=Root}" FontWeight="SemiBold" Margin="0,0,0,3" />
               <TextBlock Grid.Row="1" Grid.Column="0" Text="{l:T 'Raw'}" Style="{StaticResource MutedText}" Margin="0,0,8,3" />
-              <TextBlock Grid.Row="1" Grid.Column="1" AutomationProperties.AutomationId="quickplot.cursor.raw" Text="{Binding DetailRawText, ElementName=Root}" Margin="0,0,0,3" />
+              <TextBlock Grid.Row="1" Grid.Column="1" AutomationProperties.AutomationId="quickplot.cursor.raw" Text="{Binding DetailRawText, Converter={StaticResource SummaryText}, ElementName=Root}" Margin="0,0,0,3" />
               <TextBlock Grid.Row="2" Grid.Column="0" Text="{l:T 'State'}" Style="{StaticResource MutedText}" Margin="0,0,8,0" />
-              <TextBlock Grid.Row="2" Grid.Column="1" AutomationProperties.AutomationId="quickplot.cursor.state" Text="{Binding DetailStateText, ElementName=Root}" TextWrapping="Wrap" />
+              <TextBlock Grid.Row="2" Grid.Column="1" AutomationProperties.AutomationId="quickplot.cursor.state" Text="{Binding DetailStateText, Converter={StaticResource SummaryText}, ElementName=Root}" TextWrapping="Wrap" />
               <TextBlock Grid.Row="3" Grid.Column="0" Text="{l:T 'Source'}" Style="{StaticResource MutedText}" Margin="0,4,8,0" />
               <TextBlock Grid.Row="3" Grid.Column="1" AutomationProperties.AutomationId="quickplot.cursor.source"
-                         Text="{Binding DetailSourceAgeText, ElementName=Root}"
+                         Text="{Binding DetailSourceAgeText, Converter={StaticResource SummaryText}, ElementName=Root}"
                          FontSize="11" Margin="0,4,0,0" TextWrapping="Wrap" />
             </Grid>
 
@@ -157,22 +157,22 @@
                        Visibility="{Binding HasComment, Converter={StaticResource VisibleWhenFalse}}" />
 
             <TextBlock Text="{l:T 'SCALING &amp; BIT LAYOUT'}" Style="{StaticResource MutedText}" FontWeight="Bold" Margin="0,12,0,6" />
-            <TextBlock Text="{Binding ScalingText}" TextWrapping="Wrap" Margin="0,0,0,2" />
-            <TextBlock Text="{Binding BitLayoutText}" TextWrapping="Wrap" Style="{StaticResource MutedText}" />
+            <TextBlock Text="{Binding ScalingText, Converter={StaticResource SummaryText}}" TextWrapping="Wrap" Margin="0,0,0,2" />
+            <TextBlock Text="{Binding BitLayoutText, Converter={StaticResource SummaryText}}" TextWrapping="Wrap" Style="{StaticResource MutedText}" />
 
             <TextBlock Text="{l:T 'RANGE'}" Style="{StaticResource MutedText}" FontWeight="Bold" Margin="0,12,0,6" />
             <TextBlock Margin="0,0,0,2">
               <Run Text="{l:T 'Declared: '}" Foreground="{DynamicResource TextSecondaryBrush}" />
-              <Run Text="{Binding DeclaredRangeText, Mode=OneWay}" />
+              <Run Text="{Binding DeclaredRangeText, Converter={StaticResource SummaryText}, Mode=OneWay}" />
             </TextBlock>
             <TextBlock>
               <Run Text="{l:T 'Observed: '}" Foreground="{DynamicResource TextSecondaryBrush}" />
-              <Run Text="{Binding ObservedRangeText, Mode=OneWay}" />
+              <Run Text="{Binding ObservedRangeText, Converter={StaticResource SummaryText}, Mode=OneWay}" />
             </TextBlock>
 
             <TextBlock Text="{l:T 'VALUE TABLE'}" Style="{StaticResource MutedText}" FontWeight="Bold" Margin="0,12,0,6"
                        Visibility="{Binding HasValueTable, Converter={StaticResource VisibleWhenTrue}}" />
-            <TextBlock Text="{Binding ValueTableText}" TextWrapping="Wrap" FontFamily="Consolas" FontSize="11"
+            <TextBlock Text="{Binding ValueTableText, Converter={StaticResource SummaryText}}" TextWrapping="Wrap" FontFamily="Consolas" FontSize="11"
                        Visibility="{Binding HasValueTable, Converter={StaticResource VisibleWhenTrue}}" />
           </StackPanel>
         </ScrollViewer>

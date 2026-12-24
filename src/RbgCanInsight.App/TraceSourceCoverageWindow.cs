@@ -1,3 +1,4 @@
+using RbgCanInsight.App.Localization;
 using System.Globalization;
 using System.IO;
 using System.Text;
@@ -20,7 +21,7 @@ public sealed class TraceSourceCoverageWindow : Window
     {
         ArgumentNullException.ThrowIfNull(report);
         _report = report;
-        Title = "Source comparison — CAN ID coverage";
+        Title = UiText.Message("Source comparison — CAN ID coverage");
         Width = 1250;
         Height = 720;
         MinWidth = 750;
@@ -36,7 +37,7 @@ public sealed class TraceSourceCoverageWindow : Window
 
         var title = new TextBlock
         {
-            Text = "Compare the same original CAN channel and identifier across files",
+            Text = UiText.Message("Compare the same original CAN channel and identifier across files"),
             FontSize = 17,
             FontWeight = FontWeights.SemiBold,
             Margin = new Thickness(0, 0, 0, 5),
@@ -50,8 +51,8 @@ public sealed class TraceSourceCoverageWindow : Window
         top.Children.Add(summary);
         var warning = new TextBlock
         {
-            Text = "Observational coverage only. Absent IDs do not establish a defect: recordings may have different " +
-                   "duration, network connections or time bases. Selected merge mode: " + report.MergeMode + ".",
+            Text = UiText.Message("Observational coverage only. Absent IDs do not establish a defect: recordings may have different " +
+                   "duration, network connections or time bases. Selected merge mode: " + report.MergeMode + "."),
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 0, 0, 10)
         };
@@ -59,7 +60,7 @@ public sealed class TraceSourceCoverageWindow : Window
         top.Children.Add(warning);
 
         var search = new TextBox { Width = 330, HorizontalAlignment = HorizontalAlignment.Left,
-            ToolTip = "Filter the coverage table by CAN ID, channel or coverage status" };
+            ToolTip = UiText.Message("Filter the coverage table by CAN ID, channel or coverage status") };
         AutomationProperties.SetAutomationId(search, "trace.coverage.search");
         AutomationProperties.SetName(search, "Search cross-source CAN ID coverage");
         top.Children.Add(search);
@@ -110,11 +111,11 @@ public sealed class TraceSourceCoverageWindow : Window
         var footer = new StackPanel { Orientation = Orientation.Horizontal,
             HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 10, 0, 0) };
         DockPanel.SetDock(footer, Dock.Bottom);
-        var export = new Button { Content = "Export coverage CSV…", Padding = new Thickness(14, 5, 14, 5),
+        var export = new Button { Content = UiText.Message("Export coverage CSV…"), Padding = new Thickness(14, 5, 14, 5),
             Margin = new Thickness(0, 0, 8, 0) };
         AutomationProperties.SetAutomationId(export, "trace.coverage.export");
         export.Click += (_, _) => ExportCsv();
-        var close = new Button { Content = "Close", Padding = new Thickness(14, 5, 14, 5) };
+        var close = new Button { Content = UiText.Message("Close"), Padding = new Thickness(14, 5, 14, 5) };
         close.Click += (_, _) => Close();
         footer.Children.Add(export);
         footer.Children.Add(close);
@@ -136,7 +137,7 @@ public sealed class TraceSourceCoverageWindow : Window
     {
         var dialog = new RbgCanInsight.App.Common.SeamSaveFileDialog
         {
-            Title = "Export cross-file CAN coverage",
+            Title = UiText.Message("Export cross-file CAN coverage"),
             Filter = "CSV (*.csv)|*.csv",
             DefaultExt = ".csv",
             FileName = "rbg-source-coverage.csv"

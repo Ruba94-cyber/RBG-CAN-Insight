@@ -1,0 +1,134 @@
+[
+  {
+    "Section": "PER INIZIARE",
+    "ShortTitle": "Benvenuto e formati",
+    "Title": "Benvenuto in RBG CAN Insight",
+    "Body": "RBG CAN Insight analizza registrazioni CAN, CAN FD, CAN XL, LIN, FlexRay e DoIP restando sempre offline. Tracce, DBC e cataloghi diagnostici non lasciano mai il tuo PC: niente telemetria, niente cloud, nessuna connessione di rete.\n\nFormati che puoi aprire:\n• Tracce: Vector ASCII (.asc), Vector binario (.blf), ASAM MDF4 (.mf4/.mdf), PCAN (.trc), CSV (.csv), candump (.log/.txt) e catture SocketCAN/DoIP (.pcap/.pcapng).\n• Database: CAN DBC (.dbc) e AUTOSAR ARXML (.arxml).\n• Cataloghi diagnostici: Vector CANdela (.cdd), ASAM ODX (.odx) e PDX (.pdx).\n• Progetti Vector: .cfg, pannelli .xvp e variabili di sistema .vsysvar (letti senza modificarli).",
+    "ExampleTitle": "FILE DEMO INCLUSI (DATI SINTETICI)",
+    "ExampleBody": "demo.asc  — 4.580 frame in 30.000 s (sintetici, nessun dato di veicoli veri)\n            • ID CAN periodici: 0x100, 0x200, 0x300\n            • UDS 11 bit (0x7E0/0x7E8), UDS 29 bit (0x18DA10F1/0x18DAF110)\n            • J1939 DM1 (0x18FECA00), error frame (~14.3 s), pausa da reset (21.95–23.50 s)\ndemo.dbc  — 3 messaggi / 8 segnali (EngineData, VehicleData, BodyStatus)\ndemo.cdd  — catalogo DemoEngineEcu (DID F190/F186, routine FF00, DTC P0123)",
+    "ActionLabel": "Apri il pannello iniziale con la demo",
+    "ActionHint": "Carica la demo, se serve, e apre il pannello iniziale dietro questa guida.",
+    "Tip": "Puoi tenere aperta la guida mentre provi il programma. F1 la riapre quando vuoi; Alt+Sinistra e Alt+Destra (o PagSu e PagGiù) cambiano capitolo."
+  },
+  {
+    "Section": "SESSIONE E FILE",
+    "ShortTitle": "Pannello iniziale e più file",
+    "Title": "Pannello iniziale, più file e importazione Vector",
+    "Body": "Il pannello iniziale riassume le registrazioni caricate, quanto il DBC le copre e che cosa ha trovato la diagnosi. Puoi aprire più tracce insieme come un'unica sessione: unite in ordine di tempo o una dopo l'altra. Puoi guardare un solo logger o togliere un file senza ricaricare gli altri.\n\nPer ogni cartella il programma ricorda i DBC, il canale e l'uso dei PGN J1939. Quando apri un'altra registrazione della stessa cartella, i DBC giusti si caricano da soli; se un file manca, viene segnalato.\n\nL'importazione delle configurazioni Vector (.cfg, .xvp, .vsysvar) è di sola lettura: i file originali non vengono mai modificati.",
+    "ExampleTitle": "LA SESSIONE DEMO",
+    "ExampleBody": "Sessione con un file : demo.asc (Logger 1, canale 1, 30.000 s)\nDBC abbinato         : demo.dbc (BU_: ECM BCM)\nCDD abbinato         : demo.cdd (ECU: DemoEngineEcu)\nDal pannello iniziale: Apri traccia · Apri cartella sessioni · Apri demo ·\n                       Esporta per l'IA · Cerca ovunque (Ctrl+K)",
+    "ActionLabel": "Guarda il pannello iniziale",
+    "ActionHint": "Apre il pannello iniziale con i file caricati e le azioni rapide.",
+    "Tip": "Scegli più file .asc/.blf/.mf4 nella finestra di apertura per unirli in una sessione. Apri cartella sessioni trova da sola le registrazioni divise in più file dal logger."
+  },
+  {
+    "Section": "TRAFFICO GREZZO",
+    "ShortTitle": "Traccia",
+    "Title": "Traccia: ultimo per ID, scia e ricerca",
+    "Body": "La pagina Traccia mostra ogni frame e resta veloce anche con registrazioni molto grandi.\n\n• Viste: tutti i frame in ordine di tempo, ultimo per ID (righe fisse aggiornate sul posto, come in CANalyzer) e solo variazioni (nasconde i dati ripetuti uguali).\n• Scia (vista ultimo per ID): tiene per qualche secondo il dato precedente sotto la riga aggiornata, da 1 a 10 s, così un cambio breve non sfugge.\n• Ricerca: per ID esadecimale, nome di messaggio o segnale, byte, oppure parole come 'uds', 'uds:neg', 'error', 'fd', 'remote' e 'unmatched'.\n• Segnalibri: regole di colore modificabili, tempo assoluto, relativo o come differenza, strumenti di riproduzione da aprire solo quando servono.",
+    "ExampleTitle": "DA PROVARE NELLA TRACCIA demo.asc",
+    "ExampleBody": "0x100 EngineData  : ciclo 10 ms · EngineSpeed, Throttle, EngineState\n0x200 VehicleData : ciclo 20 ms · VehicleSpeed, Gear\n0x300 BodyStatus  : ciclo 100 ms · CoolantTemp, FuelLevel, DoorOpen\nCerca 'uds'     → mostra 0x7E0/0x7E8 e 0x18DA10F1/0x18DAF110\nCerca 'uds:neg' → a 8.0 s NRC 0x31 (RC FF00), a 16.0 s NRC 0x37 (SecAcc)\nCerca 'error'   → 3 error frame a 14.300 s, 14.310 s, 14.550 s",
+    "ActionLabel": "Apri la traccia (ultimo per ID)",
+    "ActionHint": "Apre la Traccia nella vista ultimo per ID, con la scia attiva.",
+    "Tip": "Tasti nella Traccia: Ctrl+F cerca, F3 e Maiusc+F3 scorrono i risultati, Ctrl+G va a un istante (es. 21.9), M mette un marcatore, Spazio avvia la riproduzione."
+  },
+  {
+    "Section": "DEFINIZIONI DEI SEGNALI",
+    "ShortTitle": "Gestione DBC",
+    "Title": "Gestione DBC e decodifica dei segnali",
+    "Body": "Gestione DBC carica uno o più file DBC o AUTOSAR ARXML. Mostra gli avvisi di lettura, quanta traccia è coperta, i cicli nominali (GenMsgCycleTime), la posizione dei bit, scala, offset, limiti e valori con nome (VAL_).\n\nPer ogni database puoi scegliere il canale CAN su cui vale, oppure riconoscere i messaggi J1939 dal PGN a 18 bit invece che dall'ID completo a 29 bit. Dettaglio segnale, esportazione delle posizioni in Excel, confronto, unione e controllo di coerenza (regole DBC-0xx) aiutano a trovare bit sovrapposti o valori mancanti prima di fidarsi di un grafico.",
+    "ExampleTitle": "DEFINIZIONI CONTENUTE IN demo.dbc",
+    "ExampleBody": "BO_ 256 (0x100) EngineData  [ECM, 8 B, 10 ms]\n  EngineSpeed : 0|16@1+  (0.25, 0)   [0..16383.75] rpm\n  Throttle    : 16|8@1+  (0.4, 0)    [0..100] %\n  EngineState : 24|2@1+  (1, 0)      0=Off, 1=Cranking, 2=Running\n\nBO_ 512 (0x200) VehicleData [BCM, 8 B, 20 ms]\n  VehicleSpeed: 0|16@1+  (0.01, 0)   [0..250] km/h\n  Gear        : 16|4@1+  (1, 0)      0=Neutral, 1..4, 15=Reverse\n\nBO_ 768 (0x300) BodyStatus  [BCM, 8 B, 100 ms]\n  CoolantTemp : 0|8@1+   (1, -40)    [-40..215] degC\n  FuelLevel   : 8|8@1+   (0.4, 0)    [0..100] %\n  DoorOpen    : 16|1@1+  (1, 0)      0=Closed, 1=Open (aperta 18.0–18.8 s)",
+    "ActionLabel": "Apri Gestione DBC",
+    "ActionHint": "Apre Gestione DBC con EngineData, VehicleData e BodyStatus.",
+    "Tip": "Il dettaglio segnale mostra limiti grezzi e fisici e l'ordine dei bit (Intel o Motorola). Il tasto destro su un messaggio porta ai suoi frame in Traccia."
+  },
+  {
+    "Section": "GRAFICI",
+    "ShortTitle": "Segnali e grafici",
+    "Title": "Segnali e grafici: zoom, cursore ed eventi",
+    "Body": "Segnali e grafici disegna i valori fisici decodificati, con colori distinguibili anche da chi non vede bene i colori, nei temi Scuro, Chiaro e Alto contrasto.\n\n• Zoom: la rotella ingrandisce attorno al puntatore, il trascinamento sposta, Tutto (Ctrl+0) torna all'intera registrazione.\n• Cursore: trascinalo o premi Spazio per riprodurre e leggere i valori esatti nell'istante scelto, con le differenze tra i due cursori.\n• Striscia degli eventi: eventi diagnostici, DTC, error frame e pause compaiono sopra le curve, così vedi che cosa è successo nello stesso momento.\n• Grafico rapido (Ctrl+Invio): un solo segnale in una finestra, con statistiche e distribuzione.",
+    "ExampleTitle": "SEGNALI DA GUARDARE NELLA DEMO",
+    "ExampleBody": "EngineSpeed  : onda triangolare 800..3200 rpm (periodo 12 s); 0 a motore spento (<0.5 s)\nThrottle     : onda triangolare 15..75 % (periodo 9 s)\nVehicleSpeed : accelera 0..90 km/h da 2.0 s\nGear         : 0 (Neutral) → 1 → 2 → 3 → 4 → 3 → 2\nCoolantTemp  : sale da 20 °C a 90 °C; DoorOpen vale 1 a 18.0–18.8 s\nPausa reset  : nessun segnale da 21.95 s a 23.50 s",
+    "ActionLabel": "Mostra i segnali demo",
+    "ActionHint": "Apre Segnali e grafici con EngineSpeed, Throttle e VehicleSpeed sui 30 s interi.",
+    "Tip": "Tasti in Segnali: Ctrl+0 mostra tutto, F3 e Maiusc+F3 vanno alla variazione dopo o prima, Ctrl+Invio apre il grafico rapido, Spazio avvia o ferma la riproduzione."
+  },
+  {
+    "Section": "RICERCA E SALUTE DEL BUS",
+    "ShortTitle": "Esplora CAN e salute del bus",
+    "Title": "Esplora CAN, Matrice byte e salute del bus",
+    "Body": "Quando il DBC manca o è incompleto, o vuoi controllare i tempi del bus, ci sono tre viste:\n\n• Esplora CAN: il punto più semplice da cui partire per vedere quali segnali cambiano e con quali valori.\n• Matrice byte (avanzata): i byte grezzi di ogni ID, con i cambi evidenziati. Contatori, checksum e bit che cambiano saltano all'occhio.\n• Statistiche e qualità della traccia (avanzate): numero di frame, ciclo medio, minimo e massimo, irregolarità, carico del bus e pause con i frame probabilmente mancanti.",
+    "ExampleTitle": "ANOMALIE INSERITE IN demo.asc",
+    "ExampleBody": "1) Errori sul bus (~14.3 s)\n   14.300 s : CAN 1 ErrorFrame\n   14.310 s : CAN 1 ErrorFrame\n   14.550 s : CAN 1 ErrorFrame\n\n2) Reset della ECU e silenzio (~21.95–23.50 s)\n   21.900 s : 0x7E0  02 11 01  (ECUReset: HardReset)\n   21.950 s : 0x7E8  02 51 01  (risposta positiva)\n   21.950 → 23.500 s : 1.55 s senza traffico (~155 frame 0x100 mancanti)\n   23.500 s : EngineState riparte da Cranking (1), poi Running (2)",
+    "ActionLabel": "Apri Esplora CAN",
+    "ActionHint": "Apre Esplora CAN e conta gli error frame della demo.",
+    "Tip": "Spunta Mostra viste avanzate nel menu a sinistra per avere Matrice byte, Matrice variazioni, Statistiche, Analisi UDS, Data Studio ed Eventi e diagnosi."
+  },
+  {
+    "Section": "DIAGNOSI",
+    "ShortTitle": "UDS, ISO-TP, J1939 e DoIP",
+    "Title": "Conversazioni UDS, ISO-TP, OBD-II, J1939 e DoIP",
+    "Body": "Analisi UDS trasforma i frame CAN in diagnosi leggibile, con 13 viste: conversazioni, riepilogo, richieste e risposte, valori DID, memoria guasti, routine, UDS↔CAN, trasporto, rilievi, sequenza, dati ECU, copertura e definizioni del catalogo.\n\n• ISO-TP: ricompone i messaggi lunghi e segnala tempi scaduti o numeri di sequenza sbagliati.\n• Protocolli: UDS a 11 e 29 bit, OBD-II, J1939 (DM1/DM2, BAM e RTS/CTS) e DoIP da file PCAP/PCAPNG.\n• Certezza e filtri: ogni conversazione dice quanto è sicura la lettura. Puoi filtrare con espressioni come 'svc=22 did=F190', 'nrc=31|37' o 'dtc=P0123'.\n• Apri frame grezzi porta dal messaggio diagnostico al frame esatto in Traccia.",
+    "ExampleTitle": "SCAMBI UDS E J1939 IN demo.asc",
+    "ExampleBody": " 5.0 s  0x7E0→0x7E8  0x10 0x03          ExtendedDiagnosticSession (OK)\n 5.5 s  0x7E0→0x7E8  0x22 0xF190        VIN su più frame ISO-TP (FF+FC+CF):\n                                        \"DEMOVIN0000000001\"\n 6.5 s  0x7E0→0x7E8  0x19 0x02 0xFF     ReadDTCInformation → P0123 (0x2F)\n 8.0 s  0x7E0→0x7E8  0x31 0x01 0xFF00   RoutineControl → NRC 0x31 (OutOfRange)\n 9.0 s  18DA10F1→F110 0x22 0xF186       sessione attiva a 29 bit → 0x03\n10–15 s 0x18FECA00   J1939 DM1 (1 Hz)   SPN 110 / FMI 3, MIL accesa\n16.0 s  0x7E0→0x7E8  0x27 0x01          SecurityAccess → NRC 0x37 (TimeDelay)\n21.9 s  0x7E0→0x7E8  0x11 0x01          HardReset → 0x51 0x01 + 1.55 s di silenzio",
+    "ActionLabel": "Apri le conversazioni UDS",
+    "ActionHint": "Mostra le viste avanzate e apre Analisi UDS sulle conversazioni.",
+    "Tip": "Nella vista UDS ↔ CAN, F3 e Maiusc+F3 scorrono le coppie di frame. Esc nella ricerca UDS toglie i filtri."
+  },
+  {
+    "Section": "CATALOGHI E COLLEGAMENTI",
+    "ShortTitle": "CDD/ODX e DID",
+    "Title": "Cataloghi CDD/ODX, DID e correlazione UDS ↔ CAN",
+    "Body": "Un catalogo Vector CANdela (.cdd), ASAM ODX (.odx) o PDX (.pdx) dà ai byte UDS i nomi di progetto, le formule, le unità, i testi, i parametri delle routine e i dati salvati con i DTC.\n\nNella pagina DID ↔ segnali CAN puoi:\n• Sfogliare tutti i DID dei cataloghi caricati.\n• Collegare in automatico i valori DID ai segnali del DBC, confrontandoli nello stesso momento. Una buona somiglianza statistica non viene mai segnata da sola come verificata.\n• Rivedere lo stato di ogni riga (suggerito, confermato, da verificare, scartato, senza riscontro), salvare la mappa (.rbgmap.json) ed esportare in CSV o i PAR di progetto in Excel.",
+    "ExampleTitle": "CONTENUTO DI demo.cdd (DemoEngineEcu)",
+    "ExampleBody": "ECU             : DemoEngineEcu\nDID 0xF190      : VehicleIdentificationNumber (ASCII 17 B → DEMOVIN0000000001)\nDID 0xF186      : ActiveDiagnosticSession (1=default, 2=prog, 3=extended)\nRoutine 0xFF00  : CheckProgrammingPreconditions (in: Mode, out: Result)\nServizi         : 0x10 (01/02/03), 0x27 (01/02), 0x11 (01 HardReset)\nDTC P0123       : Throttle position sensor circuit high\n                  Snapshot 1: EngineSpeed (rpm), CoolantTemp (degC)\n                  Dati est. 1: OccurrenceCounter",
+    "ActionLabel": "Apri DID ↔ segnali CAN",
+    "ActionHint": "Mostra le viste avanzate e apre DID ↔ segnali CAN con demo.cdd.",
+    "Tip": "Il catalogo serve anche per Controllo catalogo (regole CAT-0xx) e per esportare in ODX 2.2. Ogni campo UDS decodificato riporta al suo frame CAN originale."
+  },
+  {
+    "Section": "EVENTI E CONFORMITÀ",
+    "ShortTitle": "Eventi e diagnosi",
+    "Title": "Eventi e diagnosi: storie DTC, stato e conformità",
+    "Body": "Eventi e diagnosi riunisce cinque viste:\n1. Eventi: tutto ciò che è successo in ordine di tempo, con filtri per categoria e gravità.\n2. Storie DTC: comparsa, dati salvati, cancellazione e spie J1939 DM1 di ogni guasto, in un racconto leggibile.\n3. Identità ECU: VIN e codici trovati, da nascondere con un clic prima di condividere.\n4. Flash, sicurezza e stato: trasferimenti, tentativi di SecurityAccess (le chiavi non vengono salvate) e stato delle ECU.\n5. Conformità: confronta il traffico con le regole UDS, ISO-TP e del catalogo CDD/ODX ed esporta in Excel.",
+    "ExampleTitle": "CHE COSA SI TROVA NELLA DEMO",
+    "ExampleBody": "Storia DTC  : P0123 (UDS 0x19 0x02 a 6.5 s, stato 0x2F)\n              J1939 DM1 attivo SPN 110 / FMI 3, MIL accesa (10–15 s)\nSicurezza   : 0x27 0x01 seed negato a 16.0 s (NRC 0x37 TimeDelay)\nStato ECU   : sessione estesa (5.0 s) → HardReset (21.9 s) → 1.55 s di silenzio\nErrori bus  : 3 error frame tra 14.30 e 14.55 s\nImpostazioni: profili E2E, PGN J1939 per UDS e soglie degli eventi\n              nella finestra Impostazioni eventi.",
+    "ActionLabel": "Apri Eventi e diagnosi",
+    "ActionHint": "Mostra le viste avanzate e apre gli eventi di demo.asc.",
+    "Tip": "Un doppio clic su un evento, un passo di un DTC o un rilievo apre il suo frame in Traccia. Impostazioni eventi cambia le regole senza rileggere il file."
+  },
+  {
+    "Section": "CONFRONTO E DATA STUDIO",
+    "ShortTitle": "Confronto e tracce enormi",
+    "Title": "Confronto tra tracce, Data Studio e apertura parziale",
+    "Body": "Per capire che cosa è cambiato tra due versioni software, o per lavorare con registrazioni di molti GB:\n\n• Confronto: una traccia di riferimento contro una di prova, con orologi allineati e differenze di frame, frequenza e segnali. La traccia di riferimento resta memorizzata.\n• Data Studio: quattro passi guidati, Dati, Analisi, Risultati e Confronto.\n• Apri intervallo di tempo: di una traccia enorme carica solo la parte che serve (es. 5.0–25.0 s). Una barra ricorda che i dati sono parziali.",
+    "ExampleTitle": "ESEMPI",
+    "ExampleBody": "Apertura parziale : apri demo.asc da 5.0 s a 22.5 s\n                    contiene tutti gli scambi UDS, gli errori e il reset\nData Studio       : 1) Dati  2) Analisi  3) Risultati  4) Confronto\nConfronto         : differenza di frame, frequenza (Hz) e valori dei segnali;\n                    Grafico su un segnale sovrappone le due prove.",
+    "ActionLabel": "Apri Data Studio",
+    "ActionHint": "Mostra le viste avanzate e apre Data Studio dal primo passo.",
+    "Tip": "Le analisi salvate contengono solo ricerca, vista e origine, mai una copia dei frame: per questo si aprono subito."
+  },
+  {
+    "Section": "ESPORTAZIONE E AUTOMAZIONE",
+    "ShortTitle": "IA, report e comandi",
+    "Title": "Esporta per l'IA, report HTML/PDF e comandi rbgcan",
+    "Body": "Per condividere risultati ripetibili senza esporre dati riservati:\n\n• Esporta per l'IA (pannello iniziale): prepara un documento compatto e ordinato, con VIN, numeri di serie e percorsi nascosti se lo chiedi. Il programma non lo invia a nessuno: lo dai tu a un assistente approvato.\n• Report HTML/PDF: un solo file con riepilogo, identità ECU, conversazioni, storie DTC, eventi, conformità, trasferimenti, sicurezza, marcatori e note.\n• Comandi rbgcan: controlli automatici da riga di comando, con uscita CSV/JSON/JSONL e condizioni di esito con --assert.",
+    "ExampleTitle": "COMANDI rbgcan DA PROVARE",
+    "ExampleBody": "rbgcan info demo.asc --dbc demo.dbc\nrbgcan query demo.asc \"svc=22 did=F190|F186\" --catalog demo.cdd\nrbgcan diag-check demo.asc --catalog demo.cdd --fail-on warning\nrbgcan report html demo.asc out.html --dbc demo.dbc --catalog demo.cdd --redact\nrbgcan check-dbc demo.dbc --out dbc-check.csv\nrbgcan export-signals demo.asc demo.dbc signals.csv --signals EngineSpeed,Throttle\nrbgcan batch pipeline.rbgbatch.json --threads 4",
+    "ActionLabel": "Apri il pannello iniziale",
+    "ActionHint": "Apre il pannello iniziale, dove si trovano Esporta per l'IA e i report.",
+    "Tip": "Nascondi sempre il VIN (--redact nei comandi, o la casella in Esporta per l'IA) prima di condividere dati di veicoli veri. Codici di uscita: 0 = ok, 1 = rilievi o errori, 2 = comando sbagliato."
+  },
+  {
+    "Section": "USO QUOTIDIANO",
+    "ShortTitle": "Tasti, temi e progetti",
+    "Title": "Tasti rapidi, temi, progetti e passi successivi",
+    "Body": "Adatta il programma al tuo modo di lavorare:\n\n• Temi: Scuro, Chiaro e Alto contrasto, in alto a sinistra. Tabelle, finestre e grafici cambiano subito.\n• Disposizione: sposta i riquadri, cambia le altezze, mostra o nascondi le viste avanzate.\n• Progetti (.rbgproj) e configurazioni (.rbgconfig): salvano insieme tracce, DBC, cataloghi, marcatori, note, impostazioni e filtri. Alla riapertura i file vengono controllati: se uno è cambiato, lo saprai.\n• Passi successivi: quando apri una traccia, suggerisce che cosa guardare.",
+    "ExampleTitle": "TASTI RAPIDI",
+    "ExampleBody": "F1               Apri questa guida\nCtrl+K           Cerca ovunque (segnali, DBC, ID, DID)\nCtrl+F           Cerca nella pagina attuale (Esc la svuota)\nCtrl+S           Salva il progetto (.rbgproj)\nF3 / Maiusc+F3   Risultato dopo / prima (Traccia, Segnali, UDS↔CAN)\nCtrl+G           Vai a un istante (Traccia)\nCtrl+0           Mostra tutto (Segnali)\nCtrl+Invio       Grafico rapido del segnale scelto (Segnali)\nM / Spazio       Marcatore (Traccia) / avvia o ferma la riproduzione\nAlt+← / Alt+→    Capitolo prima / dopo in questa guida",
+    "ActionLabel": "Apri i passi successivi",
+    "ActionHint": "Apre il pannello iniziale e i passi successivi.",
+    "Tip": "Hai finito: premi Fine per chiudere la guida, o Apri il mio file… in basso a sinistra per caricare la tua registrazione. F1 riapre la guida quando vuoi."
+  }
+]

@@ -983,4 +983,15 @@ public sealed class IsoTpConformanceTests
         Assert.True(IsoTpTiming.IsValidCanFdLength(64));
         Assert.False(IsoTpTiming.IsValidCanFdLength(10));
     }
+
+    [Fact]
+    public void CyclicSignalFramesThatSometimesResembleARequestAreNotTransportFrames()
+    {
+        // 0x100 carries a counting signal: now and then its first bytes read like "2 bytes, service 0x10".
+        var b = new TraceBuilder();
+        for (var i = 0; i < 400; i++)
+            b.Frame(0x100, [(byte)(i * 7), (byte)(i % 40), (byte)i, 0, 0, 0, 0, 0]).Advance(10);
+        var report = IsoTpConformanceAnalyzer.Analyze(b.ToFrames());
+        Assert.Empty(report.Findings);
+    }
 }

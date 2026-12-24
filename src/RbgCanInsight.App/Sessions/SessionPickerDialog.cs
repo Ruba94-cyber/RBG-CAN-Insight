@@ -1,3 +1,4 @@
+using RbgCanInsight.App.Localization;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -72,7 +73,7 @@ public sealed class SessionPickerDialog : Window
         AddColumn("Size", nameof(SessionPickerRow.Size), 75, SessionPickerSort.Size);
         var warningColumn = new DataGridTextColumn
         {
-            Header = "Warnings",
+            Header = UiText.Message("Warnings"),
             Binding = new System.Windows.Data.Binding(nameof(SessionPickerRow.Warnings)),
             Width = new DataGridLength(1, DataGridLengthUnitType.Star),
             MinWidth = 120,
@@ -93,13 +94,13 @@ public sealed class SessionPickerDialog : Window
             if (_grid.SelectedItems.Count > 0 && e.OriginalSource is FrameworkElement { DataContext: SessionPickerRow }) Accept();
         };
 
-        _summary = new TextBlock { Text = "No session selected.", VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
+        _summary = new TextBlock { Text = UiText.Message("No session selected."), VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap };
         AutomationProperties.SetAutomationId(_summary, "sessions.summary");
-        _open = new Button { Content = "Open", IsDefault = true, Width = 90, Margin = new Thickness(0, 0, 8, 0), IsEnabled = false };
+        _open = new Button { Content = UiText.Message("Open"), IsDefault = true, Width = 90, Margin = new Thickness(0, 0, 8, 0), IsEnabled = false };
         AutomationProperties.SetAutomationId(_open, "sessions.open");
         AutomationProperties.SetName(_open, "Open selected sessions");
         _open.Click += (_, _) => Accept();
-        var cancel = new Button { Content = "Cancel", IsCancel = true, Width = 90 };
+        var cancel = new Button { Content = UiText.Message("Cancel"), IsCancel = true, Width = 90 };
         AutomationProperties.SetAutomationId(cancel, "sessions.cancel");
         AutomationProperties.SetName(cancel, "Cancel");
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
@@ -108,7 +109,7 @@ public sealed class SessionPickerDialog : Window
 
         var hint = new TextBlock
         {
-            Text = "Select one or more sessions (Ctrl or Shift for several). Each session opens as one source, all of its split files merged in time order.",
+            Text = UiText.Message("Select one or more sessions (Ctrl or Shift for several). Each session opens as one source, all of its split files merged in time order."),
             TextWrapping = TextWrapping.Wrap
         };
         hint.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");

@@ -55,6 +55,7 @@ public sealed partial class MainViewModel
     /// <summary>Runs one suggestion of the Next steps panel through existing navigation and commands only.</summary>
     private void RunNextStepAction(string actionId)
     {
+        NextSteps.IsCollapsed = true;
         switch (actionId)
         {
             case NextStepActions.LoadDbc:
