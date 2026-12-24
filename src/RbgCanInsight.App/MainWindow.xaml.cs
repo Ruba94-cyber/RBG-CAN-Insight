@@ -2090,7 +2090,7 @@ public partial class MainWindow : Window
         var visibility = show ? Visibility.Visible : Visibility.Collapsed;
         TraceNotebookPanel.Visibility = visibility;
         TraceQuickFocusPanel.Visibility = visibility;
-        TraceSecondaryToggleButton.Content = show ? "Tabs & focus ▴" : "Tabs & focus ▾";
+        TraceSecondaryToggleButton.Content = Localization.UiText.Get(show ? "Tabs & focus ▴" : "Tabs & focus ▾");
     }
 
     private bool _navCompact;
@@ -2099,16 +2099,13 @@ public partial class MainWindow : Window
     /// "Session &amp; tools") so every workspace stays reachable without scrolling.</summary>
     private void OnNavRailSizeChanged(object sender, SizeChangedEventArgs e)
     {
-        var compact = NavRailGrid.ActualHeight > 0 && NavRailGrid.ActualHeight < 760;
+        var compact = NavRailGrid.ActualHeight > 0 && NavRailGrid.ActualHeight < 940;
         if (compact == _navCompact) return;
         _navCompact = compact;
         Resources["NavItemPadding"] = compact ? new Thickness(11, 6, 14, 6) : new Thickness(11, 10, 14, 10);
         NavTagline.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
         NavHelpButton.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
     }
-
-    private void OnToggleAnalysisToolsClick(object sender, RoutedEventArgs e) =>
-        TraceAnalysisToolsExpander.IsExpanded = !TraceAnalysisToolsExpander.IsExpanded;
 
     private void OnE2eCheckClick(object sender, RoutedEventArgs e) => E2eCheckWindow.Open(this, _viewModel);
 
@@ -2245,7 +2242,7 @@ public partial class MainWindow : Window
             var isProtected = IsProtectedColumn(grid, column);
             var checkBox = new CheckBox
             {
-                Content = ColumnHeader(column),
+                Content = column.Header?.ToString() ?? string.Empty,
                 IsChecked = isProtected || column.Visibility == Visibility.Visible,
                 IsEnabled = !isProtected,
                 Margin = new Thickness(0, 3, 0, 3),
@@ -2555,7 +2552,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private static string ColumnHeader(DataGridColumn column) => column.Header?.ToString() ?? string.Empty;
+    private static string ColumnHeader(DataGridColumn column) => Localization.UiText.HeaderKey(column);
 
     private static bool IsProtectedColumn(DataGrid grid, DataGridColumn column)
     {

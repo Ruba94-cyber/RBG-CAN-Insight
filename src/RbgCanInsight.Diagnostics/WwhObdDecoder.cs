@@ -77,6 +77,17 @@ public static class WwhObdDecoder
         }
     }
 
+    /// <summary>Value and unit of a decoded DID as two fields. The decoder text already ends with the unit, so callers
+    /// that show both must not repeat it; a list of test results carries the units inside its text.</summary>
+    public static (string Value, string Unit) ValueAndUnit(WwhDidResult result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+        var unit = result.Values.Count == 1 ? result.Values[0].Unit : string.Empty;
+        if (unit.Length == 0) return (result.Text, string.Empty);
+        if (result.Text.EndsWith(" " + unit, StringComparison.Ordinal)) return (result.Text[..^(unit.Length + 1)], unit);
+        return (result.Text, result.Text.Contains(unit, StringComparison.Ordinal) ? string.Empty : unit);
+    }
+
     private static WwhDidResult DecodeTestResults(int did, byte mid, byte[] raw)
     {
         var values = new List<ObdValue>();

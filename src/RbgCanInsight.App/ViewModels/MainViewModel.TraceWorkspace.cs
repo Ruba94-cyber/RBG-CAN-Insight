@@ -725,8 +725,13 @@ public sealed partial class MainViewModel
                 (summary.RequiresReview ? " · review import warnings" : "");
             TraceWorkspaceEntries.Add(new TraceWorkspaceEntry(path, displayName, isCurrent,
                 true, details));
-            DashboardSources.Add(TraceSourceListing.Format(path, displayName, summary?.Format, summary?.Frames,
-                summary?.DurationSeconds, summary?.Channels));
+            // A single recording has no per-source summary: the loaded frames are that recording.
+            var single = summary is null && _traceWorkspacePaths.Count == 1 && _frames.Count > 0;
+            DashboardSources.Add(TraceSourceListing.Format(path, displayName,
+                summary?.Format ?? (single ? Path.GetExtension(path).TrimStart('.').ToUpperInvariant() : null),
+                summary?.Frames ?? (single ? _frames.Count : null),
+                summary?.DurationSeconds ?? (single ? (_frames[^1].TimestampNanoseconds - _frames[0].TimestampNanoseconds) / 1e9 : null),
+                summary?.Channels ?? (single ? _traceImportHealth?.Channels.Count : null)));
         }
         OnPropertyChanged(nameof(HasDashboardSources));
         OnPropertyChanged(nameof(HasMultipleTraceSources));

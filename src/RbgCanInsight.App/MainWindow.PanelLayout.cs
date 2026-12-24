@@ -134,7 +134,7 @@ public partial class MainWindow
 
         view.ResetButton = new Button
         {
-            Content = "Reset layout",
+            Content = Localization.UiText.Get("Reset layout"),
             Style = (Style)FindResource("SubtleButton"),
             Padding = new Thickness(6, 0, 6, 0), MinHeight = 0, MinWidth = 0, FontSize = 10, Height = 16,
             ToolTip = "Restore the default panel order and sizes of this view"
@@ -216,7 +216,7 @@ public partial class MainWindow
 
         var title = new TextBlock
         {
-            Text = panel.Title, FontSize = 10, VerticalAlignment = VerticalAlignment.Center,
+            Text = Localization.UiText.Get(panel.Title), FontSize = 10, VerticalAlignment = VerticalAlignment.Center,
             Foreground = (Brush)FindResource("TextSecondaryBrush")
         };
         panel.UpButton = SmallPanelButton("\u25B2", "Move up", $"layout.moveUp.{view.Id}.{panel.Id}", () => MovePanel(view, panel, -1));
@@ -236,7 +236,7 @@ public partial class MainWindow
         var menu = new ContextMenu();
         var up = new MenuItem { Header = "Move up" };
         var down = new MenuItem { Header = "Move down" };
-        var reset = new MenuItem { Header = "Reset layout" };
+        var reset = new MenuItem { Header = Localization.UiText.Get("Reset layout") };
         AutomationProperties.SetAutomationId(up, $"layout.menu.moveUp.{view.Id}.{panel.Id}");
         AutomationProperties.SetAutomationId(down, $"layout.menu.moveDown.{view.Id}.{panel.Id}");
         AutomationProperties.SetAutomationId(reset, $"layout.menu.reset.{view.Id}.{panel.Id}");

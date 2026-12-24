@@ -19,7 +19,7 @@ public sealed class Step3WiringTests
         var response = Msg(2000, 0x10100E80, 0x62, 0xF4, 0x0C, 0x1A, 0xF8);
         var op = UdsServiceDecoder.Decode(request, [response], []);
         var v = Assert.Single(op.Values);
-        Assert.Equal("1726 rpm", v.Physical);
+        Assert.Equal(("1726", "rpm"), (v.Physical, v.Unit));
         Assert.Contains("Engine speed", v.Name);
         Assert.Equal(1726, v.NumericValue);
         Assert.Contains("OBD PID 0x0C", op.ObjectText);

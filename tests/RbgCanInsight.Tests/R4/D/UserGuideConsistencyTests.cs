@@ -47,7 +47,7 @@ public sealed class UserGuideConsistencyTests
         var doc = XDocument.Load(Path.Combine(Root(), "src", "RbgCanInsight.App", "MainWindow.xaml"));
         var titles = doc.Descendants().Where(e => e.Name.LocalName == "RadioButton" &&
                 ((string?)e.Attribute("GroupName")) == "Nav")
-            .Select(e => (string?)e.Attribute("Content")).Where(t => !string.IsNullOrEmpty(t)).ToList();
+            .Select(e => UiTextKey.Of((string?)e.Attribute("Content"))).Where(t => !string.IsNullOrEmpty(t)).ToList();
         Assert.NotEmpty(titles);
         foreach (var t in titles) Assert.True(guide.Contains(t!, StringComparison.OrdinalIgnoreCase), $"Guide misses nav item '{t}'");
     }

@@ -32,7 +32,8 @@ public static class AppSettingsStore
         string? PanelLayoutJson = null,
         double TraceGhostSeconds = 2,
         bool NextStepsDismissed = false,
-        string? J1939UdsPgns = null);
+        string? J1939UdsPgns = null,
+        int LanguageIndex = 0);
 
     /// <summary>Bumped when a stored value needs a one-time migration. Files written before 5.0.3 have no marker (0).</summary>
     private const int CurrentSettingsVersion = 1;
@@ -47,6 +48,10 @@ public static class AppSettingsStore
     public static int LoadThemeIndex() => Load().ThemeIndex;
 
     public static void SaveThemeIndex(int themeIndex) => Save(Load() with { ThemeIndex = themeIndex });
+
+    /// <summary>0 = English, 1 = Italian. Read once at startup.</summary>
+    public static int LoadLanguageIndex() => Load().LanguageIndex;
+    public static void SaveLanguageIndex(int languageIndex) => Save(Load() with { LanguageIndex = languageIndex });
 
     /// <summary>True once the first-launch tour has been completed or skipped.</summary>
     public static bool LoadOnboardingShown() => Load().OnboardingShown;

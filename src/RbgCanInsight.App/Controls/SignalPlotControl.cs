@@ -701,10 +701,10 @@ public sealed class SignalPlotControl : FrameworkElement
             _lastSeries = [];
             PublishSwatches(rows);
             _legendHitBoxes.Clear();
-            DrawCenteredText(dc,
+            DrawCenteredText(dc, Localization.UiText.Get(
                 rows.Length == 0
                     ? "No signals plotted.\nTick Plot on a signal in the list below,\nor send signals here from the Change Matrix."
-                    : "The selected signals have no decoded samples in this trace.");
+                    : "The selected signals have no decoded samples in this trace."));
             return;
         }
 

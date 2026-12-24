@@ -331,8 +331,9 @@ public static class DtcRecordDecoder
         {
             // ISO 27145 OBD identifier ranges: the value is decoded with the J1979 tables once its bytes are delimited by
             // other means (never used to guess a width), and is not marked as catalog-defined.
+            var (shown, unit) = WwhObdDecoder.ValueAndUnit(wwh);
             values.Add(new DecodedDtcRecordValue(wwh.Name, UdsServiceDecoder.FormatHex(raw),
-                wwh.IsKnown ? wwh.Text : string.Empty, wwh.Values.Count == 1 ? wwh.Values[0].Unit : string.Empty,
+                wwh.IsKnown ? shown : string.Empty, unit,
                 wwh.IsKnown ? "WWH-OBD identifier decoded with the built-in J1979 tables" : wwh.Issue,
                 did, wwh.Values.Count == 1 ? wwh.Values[0].NumericValue : null,
                 responseDataByteOffset * 8, raw.Length * 8));

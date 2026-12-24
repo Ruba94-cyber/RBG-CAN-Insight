@@ -45,6 +45,7 @@ public sealed class FaultTestsViewModel : ObservableObject, IDisposable
 {
     private readonly MainViewModel _main;
     private FaultTestReport? _report;
+    private string _reportPath = string.Empty;
     private string _summary = "Open the CSV test report of the RBG CANalyzer Suite, or drag it onto the main window.";
     private string _offsetText = "0";
     private FaultTestRowViewModel? _selected;
@@ -88,11 +89,19 @@ public sealed class FaultTestsViewModel : ObservableObject, IDisposable
         if (frame is { } index) _main.OpenTraceFrame(index);
     }
 
+    public bool CanSaveForDitm => _report is not null && Rows.Count > 0 && _main.IsTraceLoaded;
+    public string ReportFolder => Path.GetDirectoryName(_reportPath) ?? string.Empty;
+    public string DitmFileName => _report is null ? string.Empty : FaultVerificationFile.NameFor(_report);
+
+    public string BuildDitmFile(string folder) => FaultVerificationFile.Build(_report!, Rows.Select(row => row.Result).ToArray(),
+        _main.TraceWorkspacePaths, folder, typeof(FaultTestsViewModel).Assembly.GetName().Version?.ToString(3) ?? string.Empty);
+
     public async Task LoadAsync(string path)
     {
         try
         {
             _report = await Task.Run(() => FaultTestReport.Load(path));
+            _reportPath = Path.GetFullPath(path);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
         {

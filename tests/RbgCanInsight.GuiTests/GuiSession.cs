@@ -37,7 +37,7 @@ internal sealed class GuiSession : IDisposable
     /// tests stay exact; ghost-row tests pass <paramref name="ghostSeconds"/>.</summary>
     public GuiSession(bool runOnboarding = false, int themeIndex = 0, bool showAdvancedViews = true,
         int? navProfileVersion = null, string? rawSettingsJson = null, double ghostSeconds = 0,
-        bool showNextSteps = false, params string[] startupFiles)
+        bool showNextSteps = false, int languageIndex = 0, params string[] startupFiles)
     {
         _startupFiles = startupFiles;
         if (!OperatingSystem.IsWindows() || !Environment.UserInteractive)
@@ -53,7 +53,8 @@ internal sealed class GuiSession : IDisposable
             ",\"SelectedNavIndex\":0,\"ShowAdvancedViews\":" + (showAdvancedViews ? "true" : "false") +
             ",\"NavProfileVersion\":" + (navProfileVersion ?? 1) +
             ",\"TraceGhostSeconds\":" + ghostSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture) +
-            ",\"NextStepsDismissed\":" + (showNextSteps ? "false" : "true") + "}");
+            ",\"NextStepsDismissed\":" + (showNextSteps ? "false" : "true") +
+            ",\"LanguageIndex\":" + languageIndex + "}");
         DbcPath = Path.Combine(_root, "fixture.dbc");
         OdxPath = Path.Combine(_root, "fixture.odx");
         CddPath = Path.Combine(_root, "fixture.cdd");
@@ -285,6 +286,13 @@ internal sealed class GuiSession : IDisposable
             }
         }
         catch (Exception) { /* not scrollable, element gone or peer re-created: the caller's wait retries */ }
+    }
+
+    public void ToggleAnalysisTools()
+    {
+        var pattern = Visible("trace.moreTools").Patterns.ExpandCollapse.Pattern;
+        if (pattern.ExpandCollapseState.Value == FlaUI.Core.Definitions.ExpandCollapseState.Expanded) pattern.Collapse();
+        else pattern.Expand();
     }
 
     public void Navigate(string id)

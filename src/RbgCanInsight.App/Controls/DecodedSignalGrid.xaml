@@ -1,6 +1,7 @@
 <UserControl x:Class="RbgCanInsight.App.Controls.DecodedSignalGrid"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:l="clr-namespace:RbgCanInsight.App.Localization"
              xmlns:common="clr-namespace:RbgCanInsight.App.Common"
              x:Name="Root">
   <!--
@@ -10,7 +11,7 @@
     Sorting is deliberately disabled: both hosts refresh this grid every playback tick, and a
     sortable column would reorder rows out from under the operator while replaying.
   -->
-  <DataGrid common:GridEmptyState.Text="No decoded signals to show" AutomationProperties.Name="Signal rows table" ItemsSource="{Binding SignalRows, ElementName=Root}"
+  <DataGrid common:GridEmptyState.Text="{l:T 'No decoded signals to show'}" AutomationProperties.Name="Signal rows table" ItemsSource="{Binding SignalRows, ElementName=Root}"
             IsReadOnly="True"
             CanUserSortColumns="False"
             HeadersVisibility="Column"
@@ -33,20 +34,20 @@
       </Style>
     </DataGrid.RowStyle>
     <DataGrid.Columns>
-      <DataGridTemplateColumn Header="Actions" Width="146" MinWidth="146" CanUserReorder="False">
+      <DataGridTemplateColumn Header="{l:T 'Actions'}" Width="146" MinWidth="146" CanUserReorder="False">
         <DataGridTemplateColumn.CellTemplate>
           <DataTemplate>
             <StackPanel Orientation="Horizontal">
-              <Button Content="⚡" ToolTip="Quick Plot: open this exact recorded CAN signal in a standalone chart"
+              <Button Content="⚡" ToolTip="{l:T 'Quick Plot: open this exact recorded CAN signal in a standalone chart'}"
                       AutomationProperties.Name="Quick plot this signal"
                       AutomationProperties.AutomationId="traceSignal.quickPlot"
                       Click="OnOpenSignalDetailClick" Padding="8,2" Margin="0,0,4,0" />
-              <Button Content="＋" ToolTip="Add only this exact recorded signal to the main chart without changing pages or removing other curves"
+              <Button Content="＋" ToolTip="{l:T 'Add only this exact recorded signal to the main chart without changing pages or removing other curves'}"
                       AutomationProperties.Name="Add this exact signal to the main plot without navigating"
                       AutomationProperties.AutomationId="traceSignal.addToMain"
                       Command="{Binding DataContext.QuickPlotTraceSignalCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                       CommandParameter="{Binding}" Padding="8,2" Margin="0,0,4,0" />
-              <Button Content="★" ToolTip="Pin this signal in the watch list"
+              <Button Content="★" ToolTip="{l:T 'Pin this signal in the watch list'}"
                       AutomationProperties.Name="Pin this signal in the watch list"
                       Command="{Binding DataContext.WatchTraceSignalCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                       CommandParameter="{Binding}" Padding="8,2" Margin="0,0,4,0" />
@@ -56,13 +57,13 @@
       </DataGridTemplateColumn>
       <DataGridTextColumn Header="ECU" Binding="{Binding Ecu, Mode=OneWay}" Width="90" MinWidth="90" />
       <DataGridTextColumn Header="DBC" Binding="{Binding DatabaseName}" Width="95" MinWidth="85" />
-      <DataGridTextColumn Header="Signal" Binding="{Binding Signal}" Width="170" MinWidth="170" />
-      <DataGridTextColumn Header="Previous" Binding="{Binding PreviousPhysical}" Width="120" MinWidth="120" />
-      <DataGridTextColumn Header="Current" Binding="{Binding Physical}" Width="95" MinWidth="95" />
+      <DataGridTextColumn Header="{l:T 'Signal'}" Binding="{Binding Signal}" Width="170" MinWidth="170" />
+      <DataGridTextColumn Header="{l:T 'Previous'}" Binding="{Binding PreviousPhysical}" Width="120" MinWidth="120" />
+      <DataGridTextColumn Header="{l:T 'Current'}" Binding="{Binding Physical}" Width="95" MinWidth="95" />
       <DataGridTextColumn Header="Δ" Binding="{Binding Delta}" Width="75" MinWidth="75" />
-      <DataGridTextColumn Header="Unit" Binding="{Binding Unit}" Width="55" MinWidth="55" />
-      <DataGridTextColumn Header="Raw" Binding="{Binding Raw}" Width="80" MinWidth="80" />
-      <DataGridTextColumn Header="Meaning" Binding="{Binding Meaning}" Width="*" MinWidth="140">
+      <DataGridTextColumn Header="{l:T 'Unit'}" Binding="{Binding Unit}" Width="55" MinWidth="55" />
+      <DataGridTextColumn Header="{l:T 'Raw'}" Binding="{Binding Raw}" Width="80" MinWidth="80" />
+      <DataGridTextColumn Header="{l:T 'Meaning'}" Binding="{Binding Meaning}" Width="*" MinWidth="140">
         <DataGridTextColumn.ElementStyle>
           <Style TargetType="TextBlock">
             <Setter Property="TextTrimming" Value="CharacterEllipsis" />

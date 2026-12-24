@@ -55,6 +55,29 @@ public partial class FaultTestsWindow : Window
         }
     }
 
+    private void OnSaveForDitmClick(object sender, RoutedEventArgs e)
+    {
+        if (!_viewModel.CanSaveForDitm)
+        {
+            MessageBox.Show(this, Localization.UiText.Get("Open the report and the recording of this run first."), Title, MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        var dialog = new SeamSaveFileDialog
+        {
+            Title = Localization.UiText.Get("Save for DITM…"), Filter = "CSV (*.csv)|*.csv", FileName = _viewModel.DitmFileName, InitialDirectory = _viewModel.ReportFolder
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        try
+        {
+            System.IO.File.WriteAllText(dialog.FileName, _viewModel.BuildDitmFile(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(dialog.FileName))!),
+                new System.Text.UTF8Encoding(true));
+        }
+        catch (Exception exception) when (exception is System.IO.IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show(this, exception.Message, "Export failed", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
     private void OnRowDoubleClick(object sender, MouseButtonEventArgs e) => _viewModel.OpenBestFrame();
 
     private void OnCloseClick(object sender, RoutedEventArgs e) => Close();
