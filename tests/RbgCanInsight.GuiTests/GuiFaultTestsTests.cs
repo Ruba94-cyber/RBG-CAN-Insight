@@ -45,4 +45,24 @@ public sealed class GuiFaultTestsTests
         ui.Until(() => window.FindFirstDescendant(cf => cf.ByAutomationId("faultTests.summary"))?.Name
             .Contains("Open the recording of this run") == true ? "ready" : null, "hint for the missing recording");
     }
+
+    [Fact]
+    public void AnEarlierReportShowsWhatGotWorse()
+    {
+        using var ui = new GuiSession(startupFiles: [Report, Fixture("fault_run.asc"), Fixture("fault_run.dbc")]);
+        var window = ui.WindowWithTitle("Fault reaction check");
+        AutomationElement Control(string id) =>
+            ui.Until(() => window.FindFirstDescendant(cf => cf.ByAutomationId(id)), "fault test control " + id);
+        ui.Until(() => Control("faultTests.summary").Name.Contains("5 confirmed") ? "ready" : null, "five confirmed tests");
+
+        // The earlier software reacted after 100 ms and passed the test that is late today.
+        var earlier = Path.Combine(ui.Root, "RBG_Report_20261101_080000.csv");
+        File.WriteAllText(earlier, File.ReadAllText(Report).Replace(";300;500;20;PASS;", ";100;500;20;PASS;").Replace(";110;100;0;FAIL;", ";90;100;0;PASS;"));
+        Control("faultTests.compare").Press();
+        ui.ChooseFile(earlier);
+        ui.Until(() => Control("faultTests.baselineSummary").Name.Contains("1 worse · 1 slower") ? "compared" : null, "comparison with the earlier report");
+        var grid = Control("faultTests.grid");
+        ui.Until(() => grid.FindFirstDescendant(cf => cf.ByName("SLOWER")), "slower test");
+        Assert.NotNull(grid.FindFirstDescendant(cf => cf.ByName("+200")));
+    }
 }

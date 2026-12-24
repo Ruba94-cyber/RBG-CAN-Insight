@@ -17,6 +17,11 @@ public partial class FaultTestsWindow : Window
         InitializeComponent();
         TitleBarTheme.Hook(this);
         DataContext = _viewModel;
+        _viewModel.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != nameof(FaultTestsViewModel.HasBaseline)) return;
+            PreviousColumn.Visibility = ChangeMsColumn.Visibility = ChangeColumn.Visibility = _viewModel.HasBaseline ? Visibility.Visible : Visibility.Collapsed;
+        };
         Closed += (_, _) => _viewModel.Dispose();
     }
 
@@ -26,6 +31,17 @@ public partial class FaultTestsWindow : Window
     {
         var dialog = new SeamOpenFileDialog { Title = UiText.Message("Open fault test report"), Filter = "Fault test report (RBG_Report_*.csv)|*.csv" };
         if (dialog.ShowDialog(this) == true) await _viewModel.LoadAsync(dialog.FileName);
+    }
+
+    private async void OnCompareClick(object sender, RoutedEventArgs e)
+    {
+        if (!_viewModel.HasReport)
+        {
+            MessageBox.Show(this, UiText.Get("Open the report of today's run first."), Title, MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        var dialog = new SeamOpenFileDialog { Title = UiText.Message("Open the earlier report"), Filter = "Fault test report (RBG_Report_*.csv)|*.csv" };
+        if (dialog.ShowDialog(this) == true) await _viewModel.CompareAsync(dialog.FileName);
     }
 
     private void OnExportClick(object sender, RoutedEventArgs e)
@@ -43,6 +59,9 @@ public partial class FaultTestsWindow : Window
             Column("Expected reaction", r => r.Expected), Column("Limit ms", r => r.LimitMs.ToString(System.Globalization.CultureInfo.InvariantCulture)),
             Column("Bench verdict", r => r.BenchVerdict), Column("Bench ms", r => r.BenchMs), Column("Recording verdict", r => r.TraceVerdict),
             Column("Recording ms", r => r.TraceMs), Column("Recovery ms", r => r.RecoveryMs), Column("Comparison", r => r.ComparisonText),
+            .. _viewModel.HasBaseline
+                ? new[] { Column("Earlier report", r => r.PreviousText), Column("Change ms", r => r.ChangeMs), Column("Versus earlier", r => r.ChangeText) }
+                : [],
             Column("Remark", r => r.Remark)
         ];
         try

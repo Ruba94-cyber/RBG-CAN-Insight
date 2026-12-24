@@ -64,8 +64,17 @@ public sealed record FaultTestReport(string Name, bool HasTimes, IReadOnlyList<F
     {
         if (new FileInfo(path).Length > MaxBytes) throw new InvalidDataException("The test report is too large.");
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-        using var reader = new StreamReader(stream);
-        return Parse(Path.GetFileNameWithoutExtension(path), reader.ReadToEnd());
+        using var copy = new MemoryStream();
+        stream.CopyTo(copy);
+        return Parse(Path.GetFileNameWithoutExtension(path), Decode(copy.GetBuffer().AsSpan(0, (int)copy.Length)));
+    }
+
+    /// <summary>CANalyzer writes ANSI text, other tools UTF-8: names with accents must survive both.</summary>
+    private static string Decode(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes.StartsWith("\uFEFF"u8)) bytes = bytes[3..];
+        try { return new System.Text.UTF8Encoding(false, true).GetString(bytes); }
+        catch (System.Text.DecoderFallbackException) { return System.Text.Encoding.Latin1.GetString(bytes); }
     }
 
     public static FaultTestReport Parse(string name, string text)

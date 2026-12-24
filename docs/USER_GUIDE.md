@@ -729,6 +729,15 @@ RBG CAN Insight then looks for the reaction itself in the recorded frames and co
    or later finds it by itself when you import the Excel report and shows it next to the verdict of the test
    bench, which stays as it is. Keep the proposed name and folder.
 
+5. **Compare with earlier report…** opens the report of an earlier run, for example with the previous ECU
+   software, and adds three columns: verdict and time of then, difference in milliseconds, and *WORSE*,
+   *SLOWER*, *Fixed*, *Faster*, *Unchanged* or *New*. Only the two bench reports are needed, no recording.
+
+The comparison matches tests by requirement, disturbed signal, fault and expected reaction, not by their number.
+With several loops the slowest one counts, and one failed loop makes the test fail. *SLOWER* needs more than 20 ms
+(110 ms for DTCs) and more than 10 %, because the bench measures in steps of 10 ms and asks about DTCs every
+100 ms. Tests of the earlier report that were not run now are named above the table.
+
 | Reaction | Evidence in the recording |
 | --- | --- |
 | Signal | First received frame after the fault whose decoded value fulfils the condition |
