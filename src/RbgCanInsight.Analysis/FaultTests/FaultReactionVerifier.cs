@@ -164,11 +164,12 @@ public sealed class FaultReactionVerifier
 
     // ---- signal value and missing message ----
 
+    /// <summary>The suite stores at most 47 characters of a name.</summary>
+    private static bool Same(string stored, string name) =>
+        string.Equals(stored, name, StringComparison.Ordinal) || stored.Length == 47 && name.StartsWith(stored, StringComparison.Ordinal);
+
     private List<SignalSample[]> Samples(Window w, bool wholeMessage = false)
     {
-        // The suite stores at most 47 characters of a name.
-        static bool Same(string stored, string name) =>
-            string.Equals(stored, name, StringComparison.Ordinal) || stored.Length == 47 && name.StartsWith(stored, StringComparison.Ordinal);
         var end = Math.Max(w.SearchEnd, w.Removed + w.What.RecoveryLimitMs * Ms) + (w.What.GapMs + 1000) * Ms;
         var found = _timelines
             .Where(t => Same(w.What.Message, t.Message.Name) && (wholeMessage || Same(w.What.Signal, t.Signal.Name)))
@@ -185,7 +186,7 @@ public sealed class FaultReactionVerifier
         return received.Count > 0 ? received : found;
     }
 
-    private Outcome NoSamples(Window w) => _timelines.Any(t => t.Message.Name.StartsWith(w.What.Message, StringComparison.Ordinal))
+    private Outcome NoSamples(Window w) => _timelines.Any(t => Same(w.What.Message, t.Message.Name))
         ? No($"{w.What.Message}.{w.What.Signal} was not recorded during this test.")
         : No($"{w.What.Message}.{w.What.Signal} is not decoded: load the DBC of the test.");
 
@@ -196,8 +197,7 @@ public sealed class FaultReactionVerifier
         var groups = Samples(w);
         if (groups.Count == 0) return NoSamples(w);
         // Half a raw step of tolerance, as on the bench.
-        var half = Math.Abs(_timelines.First(t => t.Signal.Name.StartsWith(w.What.Signal, StringComparison.Ordinal)
-            && t.Message.Name.StartsWith(w.What.Message, StringComparison.Ordinal)).Signal.Factor) / 2 + 1e-9;
+        var half = Math.Abs(_timelines.First(t => Same(w.What.Signal, t.Signal.Name) && Same(w.What.Message, t.Message.Name)).Signal.Factor) / 2 + 1e-9;
         bool Present(double v) => w.What.Operator switch
         {
             1 => Math.Abs(v - want) > half,

@@ -147,6 +147,19 @@ public sealed class FaultReactionVerifierTests
     }
 
     [Fact]
+    public void ToleranceIsThatOfTheExpectedSignal()
+    {
+        const string dbc = "VERSION \"\"\n\nBU_: A\n\nBO_ 291 Msg: 8 A\n SG_ SpeedMax : 8|8@1+ (100,0) [0|25500] \"\" A\n SG_ Speed : 0|8@1+ (1,0) [0|255] \"\" A\n";
+        // Speed goes from 0 to 20 at 1200 ms; expected: Speed > 10. SpeedMax has steps of 100.
+        var frames = Enumerable.Range(0, 60).Select(i => new CanFrame(1, 291, [(byte)(i >= 24 ? 20 : 0), 5, 0, 0, 0, 0, 0, 0], i * 50_000_000L)).ToArray();
+        var row = "1;1;R;M;1;5;200;500;0;PASS;;;x;500;1000;1500;1500;R;M;;Msg;Speed;0;10;;1;0;1;0;2;0;0;500;0;500;0;0;0;0;1;0;0";
+        var report = FaultTestReport.Parse("t", "loop;test;requirement;message;fault;\n" + row);
+        var timelines = SignalTimelineBuilder.Build(frames, [new DbcDecoder(new DbcParser().Parse("t", new StringReader(dbc)))]);
+        var r = new FaultReactionVerifier(frames, timelines, () => []).Verify(report)[0];
+        Assert.Equal((TraceVerdict.Pass, 200.0), (r.Verdict, r.ReactionMs));
+    }
+
+    [Fact]
     public void ReportIsRecognisedByContent()
     {
         Assert.True(FaultTestReport.IsReport(ReportPath));
