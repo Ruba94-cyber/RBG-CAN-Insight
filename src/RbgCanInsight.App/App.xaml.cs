@@ -1,3 +1,4 @@
+using System.IO;
 using System.Windows;
 using RbgCanInsight.App.Common;
 
@@ -5,8 +6,12 @@ namespace RbgCanInsight.App;
 
 public partial class App : Application
 {
+    /// <summary>Existing files named on the command line; the main window opens them.</summary>
+    internal static IReadOnlyList<string> StartupFiles { get; private set; } = [];
+
     protected override void OnStartup(StartupEventArgs e)
     {
+        StartupFiles = e.Args.Where(File.Exists).Select(Path.GetFullPath).ToArray();
         // One number format everywhere (0.5 s, 50.0 %): the UI mixed culture-formatted and invariant text.
         System.Globalization.CultureInfo.DefaultThreadCurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
         System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
