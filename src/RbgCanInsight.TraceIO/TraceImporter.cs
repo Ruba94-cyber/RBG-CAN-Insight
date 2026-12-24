@@ -53,7 +53,7 @@ public static partial class TraceImporter
         diagnostics?.Start(extension);
         IAsyncEnumerable<CanFrame> source = extension switch
         {
-            ".asc" => ReadTextAsync(path, ParseAsc, extension, diagnostics, cancellationToken),
+            ".asc" => ReadTextAsync(path, _ => null, extension, diagnostics, cancellationToken),
             ".log" or ".txt" => ReadTextAsync(path, ParseCandump, extension, diagnostics, cancellationToken),
             ".csv" => ReadTextAsync(path, ParseCsv, extension, diagnostics, cancellationToken),
             ".trc" => TrcImporter.ReadAsync(path, cancellationToken, diagnostics),
@@ -107,9 +107,11 @@ public static partial class TraceImporter
         using var reader = new StreamReader(stream, bufferSize: 1 << 20);
         long sequence = 0;
         long lineNumber = 0;
-        while (await reader.ReadLineAsync(cancellationToken) is { } line)
+        var asc = extension == ".asc" ? new AscDialect() : null;
+        while (await reader.ReadLineAsync(cancellationToken) is { } sourceLine)
         {
             lineNumber++;
+            var line = asc is null ? sourceLine : asc.Normalize(sourceLine);
             diagnostics?.RecordTextLine();
             if (IsTextMetadata(extension, line, lineNumber))
             {
@@ -130,7 +132,7 @@ public static partial class TraceImporter
             CanFrame? parsed;
             try
             {
-                parsed = parser(line);
+                parsed = asc is null ? parser(line) : ParseAsc(line, asc.Numbers);
             }
             catch (Exception exception) when (
                 exception is FormatException or OverflowException or ArgumentException)
@@ -144,7 +146,7 @@ public static partial class TraceImporter
 
             if (parsed is { } frame)
                 yield return frame with { Sequence = ++sequence };
-            else if (extension == ".asc" && diagnostics is not null && AscLinLines.TryParse(line) is { } linLine)
+            else if (extension == ".asc" && diagnostics is not null && AscLinLines.TryParse(line, asc!.Numbers) is { } linLine)
                 diagnostics.BusFrames.Add(linLine);
             else if (extension == ".asc" && AscOtherBusLine(line) is { } otherBus)
                 diagnostics?.RecordUnsupportedSourceObject("UNSUPPORTED_ASC_" + otherBus.ToUpperInvariant(),
@@ -243,13 +245,13 @@ public static partial class TraceImporter
         return count;
     }
 
-    private static CanFrame? ParseAsc(string line)
+    private static CanFrame? ParseAsc(string line, NumberStyles numbers)
     {
         var span = line.AsSpan();
         Span<Range> cells = stackalloc Range[80];
         var count = Tokenize(span, cells);
         if (count >= 5 && span[cells[1]].Equals("CANFD", StringComparison.OrdinalIgnoreCase))
-            return ParseAscCanFd(span, cells, count);
+            return ParseAscCanFd(span, cells, count, numbers);
         if (count >= 3 &&
             double.TryParse(span[cells[0]], NumberStyles.Float, CultureInfo.InvariantCulture, out var errorSeconds) &&
             int.TryParse(span[cells[1]], NumberStyles.Integer, CultureInfo.InvariantCulture, out var errorChannel) &&
@@ -271,12 +273,14 @@ public static partial class TraceImporter
         }
 
         var idText = span[cells[2]];
-        var extended = idText.EndsWith("x", StringComparison.OrdinalIgnoreCase) || idText.Length > 3;
+        var marked = idText.EndsWith("x", StringComparison.OrdinalIgnoreCase);
+        var longHex = numbers == NumberStyles.HexNumber && idText.Length > 3;
         idText = idText.TrimEnd('x').TrimEnd('X');
-        if (!uint.TryParse(idText, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var identifier))
+        if (!uint.TryParse(idText, numbers, CultureInfo.InvariantCulture, out var identifier))
         {
             return null;
         }
+        var extended = marked || longHex || identifier > 0x7FF;
 
         if (span[cells[4]].Equals("r", StringComparison.OrdinalIgnoreCase))
         {
@@ -324,7 +328,7 @@ public static partial class TraceImporter
         {
             if (!byte.TryParse(
                     span[cells[lengthIndex + 1 + index]],
-                    NumberStyles.HexNumber,
+                    numbers,
                     CultureInfo.InvariantCulture,
                     out data[index]))
             {
@@ -366,7 +370,8 @@ public static partial class TraceImporter
 
     /// <summary>Vector ASC CAN FD record:
     /// <c>time CANFD channel Rx|Tx id[x] [name] BRS ESI dlcCode dataLength data... trailer</c>.</summary>
-    private static CanFrame? ParseAscCanFd(ReadOnlySpan<char> span, Span<Range> cells, int count)
+    private static CanFrame? ParseAscCanFd(
+        ReadOnlySpan<char> span, Span<Range> cells, int count, NumberStyles numbers)
     {
         if (!double.TryParse(span[cells[0]], NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds) ||
             !int.TryParse(span[cells[2]], NumberStyles.Integer, CultureInfo.InvariantCulture, out var channelNumber))
@@ -382,7 +387,7 @@ public static partial class TraceImporter
         var idText = span[cells[4]];
         var extended = idText.EndsWith("x", StringComparison.OrdinalIgnoreCase);
         idText = idText.TrimEnd('x').TrimEnd('X');
-        if (!uint.TryParse(idText, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var identifier))
+        if (!uint.TryParse(idText, numbers, CultureInfo.InvariantCulture, out var identifier))
             return null;
 
         static bool IsBit(ReadOnlySpan<char> token) => token.Length == 1 && (token[0] is '0' or '1');
@@ -402,14 +407,14 @@ public static partial class TraceImporter
                 continue;
 
             var dlcToken = span[cells[i + 4]];
-            if (!TryGetCanFdPayloadLength(dlcToken, out var dlcLength) ||
+            if (!TryGetCanFdPayloadLength(dlcToken, numbers, out var dlcLength) ||
                 !int.TryParse(span[cells[i + 5]], NumberStyles.Integer, CultureInfo.InvariantCulture, out var length) ||
                 length != dlcLength || count - (i + 6) < length)
                 return null;
 
             var labeledData = new byte[length];
             for (var index = 0; index < length; index++)
-                if (!byte.TryParse(span[cells[i + 6 + index]], NumberStyles.HexNumber,
+                if (!byte.TryParse(span[cells[i + 6 + index]], numbers,
                         CultureInfo.InvariantCulture, out labeledData[index]))
                     return null;
 
@@ -428,13 +433,13 @@ public static partial class TraceImporter
         {
             var dlcToken = span[cells[i + 2]];
             if (!IsBit(span[cells[i]]) || !IsBit(span[cells[i + 1]]) ||
-                !TryGetCanFdPayloadLength(dlcToken, out var dlcLength) ||
+                !TryGetCanFdPayloadLength(dlcToken, numbers, out var dlcLength) ||
                 !int.TryParse(span[cells[i + 3]], NumberStyles.Integer, CultureInfo.InvariantCulture, out var length) ||
                 length != dlcLength || count - (i + 4) < length)
                 continue;
             var data = new byte[length];
             for (var index = 0; index < length; index++)
-                if (!byte.TryParse(span[cells[i + 4 + index]], NumberStyles.HexNumber,
+                if (!byte.TryParse(span[cells[i + 4 + index]], numbers,
                         CultureInfo.InvariantCulture, out data[index]))
                     return null;
             var flags = CanFrameFlags.FlexibleDataRate;
@@ -448,11 +453,14 @@ public static partial class TraceImporter
         return null;
     }
 
-    private static bool TryGetCanFdPayloadLength(ReadOnlySpan<char> dlcToken, out int length)
+    private static bool TryGetCanFdPayloadLength(ReadOnlySpan<char> dlcToken, NumberStyles numbers, out int length)
     {
         length = 0;
-        if (dlcToken.Length != 1 ||
-            !byte.TryParse(dlcToken, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var dlc) || dlc > 0xF)
+        // The DLC code is one hexadecimal digit; a decimal file may also spell 10 to 15 with two digits.
+        var twoDigits = dlcToken.Length == 2 && numbers != NumberStyles.HexNumber;
+        if (dlcToken.Length != 1 && !twoDigits ||
+            !byte.TryParse(dlcToken, twoDigits ? NumberStyles.None : NumberStyles.HexNumber,
+                CultureInfo.InvariantCulture, out var dlc) || dlc > 0xF)
             return false;
         length = dlc switch
         {

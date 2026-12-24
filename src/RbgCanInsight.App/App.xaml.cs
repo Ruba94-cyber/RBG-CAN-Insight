@@ -15,6 +15,7 @@ public partial class App : Application
         // One number format everywhere (0.5 s, 50.0 %): the UI mixed culture-formatted and invariant text.
         System.Globalization.CultureInfo.DefaultThreadCurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
         System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
+        Localization.UiText.Use(AppSettingsStore.LoadLanguageIndex());
         // Apply the saved color palette before the main window is constructed so it never
         // flashes with an unthemed/default look.
         ThemeManager.Apply(AppSettingsStore.LoadThemeIndex());

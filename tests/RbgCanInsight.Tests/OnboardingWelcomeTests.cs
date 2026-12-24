@@ -33,7 +33,7 @@ public sealed class OnboardingWelcomeTests
         var code = File.ReadAllText(Path.Combine(root, "src", "RbgCanInsight.App", "OnboardingWindow.xaml.cs"));
 
         // Window metadata & required interactive tour automation IDs.
-        Assert.Contains("Title=\"Welcome — RBG CAN Insight Interactive Guide\"", xaml);
+        Assert.Contains("Title=\"{l:T 'Welcome — RBG CAN Insight Interactive Guide'}\"", xaml);
         Assert.Contains("AutomationProperties.AutomationId=\"welcome.window\"", xaml);
         Assert.Contains("AutomationProperties.AutomationId=\"welcome.title\"", xaml);
         foreach (var id in new[] { "tour.progress", "tour.demoStatus", "tour.loadDemo", "tour.chapters", "tour.tryStep", "tour.back", "tour.next" })
@@ -68,7 +68,7 @@ public sealed class OnboardingWelcomeTests
 
         // MainWindow button updated to Interactive guide while preserving AutomationId.
         var mainXaml = File.ReadAllText(Path.Combine(root, "src", "RbgCanInsight.App", "MainWindow.xaml"));
-        Assert.Contains("Content=\"Interactive guide\" AutomationProperties.AutomationId=\"onboarding.open\"", mainXaml);
+        Assert.Contains("Content=\"{l:T 'Interactive guide'}\" AutomationProperties.AutomationId=\"onboarding.open\"", mainXaml);
         var mainCode = File.ReadAllText(Path.Combine(root, "src", "RbgCanInsight.App", "MainWindow.xaml.cs"));
         Assert.Contains("new OnboardingWindow(_viewModel)", mainCode);
     }

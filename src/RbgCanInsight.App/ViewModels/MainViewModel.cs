@@ -1704,6 +1704,23 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         set => SetProperty(ref _themeIndex, Math.Clamp(value, 0, ThemeChoices.Count - 1));
     }
 
+    public IReadOnlyList<string> LanguageChoices => Localization.UiText.Languages;
+    private int _languageIndex = Common.AppSettingsStore.LoadLanguageIndex();
+
+    /// <summary>Saved at once, used from the next start.</summary>
+    public int LanguageIndex
+    {
+        get => _languageIndex;
+        set
+        {
+            if (!SetProperty(ref _languageIndex, Math.Clamp(value, 0, LanguageChoices.Count - 1))) return;
+            Common.AppSettingsStore.SaveLanguageIndex(_languageIndex);
+            StatusText = _languageIndex == 1
+                ? "Italiano: riavvia RBG CAN Insight per cambiare lingua."
+                : "English: restart RBG CAN Insight to change the language.";
+        }
+    }
+
     /// <summary>Non-blocking banner shared by every feature that needs to tell the user something.</summary>
     public AppNotice Notice { get; } = new();
 

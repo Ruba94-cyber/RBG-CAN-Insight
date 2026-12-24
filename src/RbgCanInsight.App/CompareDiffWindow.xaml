@@ -1,8 +1,9 @@
 <Window x:Class="RbgCanInsight.App.CompareDiffWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:l="clr-namespace:RbgCanInsight.App.Localization"
         xmlns:controls="clr-namespace:RbgCanInsight.App.Controls"
-        Title="Compare signal"
+        Title="{l:T 'Compare signal'}"
         Width="880" Height="560"
         MinWidth="560" MinHeight="380"
         WindowStartupLocation="CenterOwner"
@@ -19,7 +20,7 @@
           <TextBlock x:Name="TitleText" FontSize="20" FontWeight="SemiBold" />
           <TextBlock x:Name="SubtitleText" Style="{StaticResource MutedText}" />
         </StackPanel>
-        <Button Grid.Column="1" Content="Close" Click="OnCloseClick" VerticalAlignment="Top" />
+        <Button Grid.Column="1" Content="{l:T 'Close'}" Click="OnCloseClick" VerticalAlignment="Top" />
       </Grid>
     </Border>
     <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="8" ClipToBounds="True">

@@ -53,7 +53,8 @@ internal sealed class GuiSession : IDisposable
             ",\"SelectedNavIndex\":0,\"ShowAdvancedViews\":" + (showAdvancedViews ? "true" : "false") +
             ",\"NavProfileVersion\":" + (navProfileVersion ?? 1) +
             ",\"TraceGhostSeconds\":" + ghostSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture) +
-            ",\"NextStepsDismissed\":" + (showNextSteps ? "false" : "true") + "}");
+            ",\"NextStepsDismissed\":" + (showNextSteps ? "false" : "true") +
+            ",\"LanguageIndex\":" + (Environment.GetEnvironmentVariable("RBG_GUI_LANGUAGE") == "it" ? "1" : "0") + "}");
         DbcPath = Path.Combine(_root, "fixture.dbc");
         OdxPath = Path.Combine(_root, "fixture.odx");
         CddPath = Path.Combine(_root, "fixture.cdd");
@@ -285,6 +286,13 @@ internal sealed class GuiSession : IDisposable
             }
         }
         catch (Exception) { /* not scrollable, element gone or peer re-created: the caller's wait retries */ }
+    }
+
+    public void ToggleAnalysisTools()
+    {
+        var pattern = Visible("trace.moreTools").Patterns.ExpandCollapse.Pattern;
+        if (pattern.ExpandCollapseState.Value == FlaUI.Core.Definitions.ExpandCollapseState.Expanded) pattern.Collapse();
+        else pattern.Expand();
     }
 
     public void Navigate(string id)

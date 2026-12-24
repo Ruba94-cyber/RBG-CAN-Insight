@@ -557,8 +557,9 @@ public static class UdsServiceDecoder
                 // ISO 27145 OBD identifiers (0xF4xx PID, 0xF5xx-F7xx test results, 0xF8xx info type): same decoders as OBD on CAN.
                 if (!wwh.IsKnown || wwh.Issue.Length > 0) didPayloadFullyDecoded = false;
                 var first = wwh.Values.FirstOrDefault();
+                var (shown, unit) = WwhObdDecoder.ValueAndUnit(wwh);
                 values.Add(new DecodedDiagnosticValue(
-                    $"DID 0x{did:X4}", wwh.Name, FormatHex(raw), wwh.Text, first?.Unit ?? string.Empty,
+                    $"DID 0x{did:X4}", wwh.Name, FormatHex(raw), shown, unit,
                     wwh.Issue.Length > 0 ? wwh.Issue : "WWH-OBD (ISO 27145) identifier", did,
                     wwh.Kind == WwhDidKind.ObdPid && first?.NumericValue is { } wn && double.IsFinite(wn) ? wn : null,
                     ResponseBitOffset: wwhLength is not null ? (offset + 2) * 8 : null,

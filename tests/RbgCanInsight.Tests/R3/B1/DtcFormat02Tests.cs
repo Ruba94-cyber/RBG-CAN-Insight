@@ -134,7 +134,7 @@ public sealed class DtcFormat02Tests
         Assert.Equal(0xF40C, value.Did);
         Assert.Contains("WWH-OBD", value.Meaning);
         Assert.Equal(string.Empty, record.Note);
-        Assert.Equal(WwhObdDecoder.DescribeDid(0xF40C, [0x0F, 0xA0]), $"{value.Name} = {value.Physical}");
+        Assert.Equal(WwhObdDecoder.DescribeDid(0xF40C, [0x0F, 0xA0]), $"{value.Name} = {value.Physical} {value.Unit}");
     }
 
     [Fact]

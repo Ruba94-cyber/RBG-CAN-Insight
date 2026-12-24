@@ -45,8 +45,8 @@ public sealed class GridEmptyStateXamlTests
         foreach (var path in AppXaml())
             foreach (var a in XDocument.Load(path).Descendants().Attributes().Where(a => a.Name.LocalName == "GridEmptyState.Text"))
             {
-                Assert.StartsWith("No ", a.Value);
-                Assert.False(a.Value.EndsWith('.'), a.Value);
+                Assert.StartsWith("No ", UiTextKey.Of(a.Value));
+                Assert.False(UiTextKey.Of(a.Value)!.EndsWith('.'), a.Value);
             }
     }
 

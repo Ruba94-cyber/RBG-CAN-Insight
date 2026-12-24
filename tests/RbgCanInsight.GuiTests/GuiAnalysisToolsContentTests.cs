@@ -98,9 +98,9 @@ public sealed class GuiAnalysisToolsContentTests
         ui.ChooseFile(ui.TracePath);
         ui.AwaitStatus("Trace loaded:");
         Assert.True(ui.Find("tools.j1939") is null or { IsOffscreen: true }, "tools start collapsed");
-        ui.Click("trace.analysisTools");
+        ui.ToggleAnalysisTools();
         Assert.NotNull(ui.Until(() => ui.Find("tools.j1939") is { IsOffscreen: false } b ? b : null, "J1939 button visible"));
-        ui.Click("trace.analysisTools");
+        ui.ToggleAnalysisTools();
         ui.Until(() => ui.Find("tools.j1939") is null or { IsOffscreen: true } ? "hidden" : null, "tools hidden again");
     }
 
@@ -264,7 +264,7 @@ public sealed class GuiAnalysisToolsContentTests
         mode.FindFirstDescendant(cf => cf.ByAutomationId("merge.ok"))!.Patterns.Invoke.Pattern.Invoke();
         ui.AwaitStatus("Trace loaded:");
 
-        ui.Click("trace.analysisTools");
+        ui.ToggleAnalysisTools();
         ui.Until(() => ui.Find("tools.j1939") is { IsOffscreen: false } b ? b : null, "J1939 button visible");
         ui.Click("tools.j1939");
         var window = ui.WindowWithTitle("J1939 messages");

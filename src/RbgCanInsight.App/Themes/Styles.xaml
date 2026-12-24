@@ -1,6 +1,8 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-                    xmlns:common="clr-namespace:RbgCanInsight.App.Common">
+                    xmlns:common="clr-namespace:RbgCanInsight.App.Common"
+                    xmlns:l="clr-namespace:RbgCanInsight.App.Localization"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
 
   <!-- Control styles and templates only — all colors come from the active Palette.*.xaml
        dictionary (see Common/ThemeManager.cs) via DynamicResource, so switching theme at
@@ -184,7 +186,13 @@
     </Setter>
   </Style>
 
+  <l:ChoiceTextConverter x:Key="ChoiceText" />
   <Style TargetType="ComboBox">
+    <Style.Resources>
+      <DataTemplate DataType="{x:Type sys:String}">
+        <TextBlock Text="{Binding Converter={StaticResource ChoiceText}, Mode=OneWay}" />
+      </DataTemplate>
+    </Style.Resources>
     <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
     <Setter Property="Background" Value="{DynamicResource SurfaceInputBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
