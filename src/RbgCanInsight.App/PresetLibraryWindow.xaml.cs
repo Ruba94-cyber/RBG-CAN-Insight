@@ -1,3 +1,4 @@
+using RbgCanInsight.App.Localization;
 using System.Windows;
 using RbgCanInsight.App.Common;
 using RbgCanInsight.App.ViewModels;
@@ -41,7 +42,7 @@ public partial class PresetLibraryWindow : Window
         var dialog = new RbgCanInsight.App.Common.SeamOpenFileDialog
         {
             Filter = "RBG CAN Insight preset (*.rbgpreset)|*.rbgpreset|JSON (*.json)|*.json|All files (*.*)|*.*",
-            Title = "Load workspace preset"
+            Title = UiText.Message("Load workspace preset")
         };
         if (dialog.ShowDialog() != true)
         {

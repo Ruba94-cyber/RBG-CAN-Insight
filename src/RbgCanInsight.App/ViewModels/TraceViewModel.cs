@@ -1,3 +1,4 @@
+using RbgCanInsight.App.Localization;
 using System.Collections;
 using System.Collections.ObjectModel;
 using System.Globalization;
@@ -2133,7 +2134,7 @@ public sealed class TraceViewModel : ObservableObject
             Filter = "Vector ASCII (*.asc)|*.asc|CSV (*.csv)|*.csv|PCAN trace (*.trc)|*.trc|Vector binary log (*.blf)|*.blf|ASAM MDF4 bus log (*.mf4)|*.mf4",
             DefaultExt = ".asc",
             FileName = $"insight-export-{DateTime.Now:yyyyMMdd-HHmmss}.asc",
-            Title = "Export visible frames"
+            Title = UiText.Message("Export visible frames")
         };
         if (dialog.ShowDialog() != true)
         {

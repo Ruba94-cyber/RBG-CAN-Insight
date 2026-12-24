@@ -23,11 +23,11 @@
                      Text="{l:T 'Non-destructive: the merged result is written to a new file and validated by re-parsing. Neither source DBC is modified, and nothing is ever deleted.'}" />
           <TextBlock Margin="0,8,0,0">
             <Run Text="Base:" FontWeight="SemiBold" />
-            <Run Text="{Binding BaseFileName, Mode=OneWay}" AutomationProperties.AutomationId="dbcMerge.basePath" />
+            <Run Text="{Binding BaseFileName, Converter={StaticResource SummaryText}, Mode=OneWay}" AutomationProperties.AutomationId="dbcMerge.basePath" />
           </TextBlock>
           <TextBlock>
             <Run Text="{l:T 'Incoming:'}" FontWeight="SemiBold" />
-            <Run Text="{Binding IncomingFileName, Mode=OneWay}" />
+            <Run Text="{Binding IncomingFileName, Converter={StaticResource SummaryText}, Mode=OneWay}" />
           </TextBlock>
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
@@ -52,11 +52,11 @@
       <Button DockPanel.Dock="Right" Content="{l:T 'Additions only'}" Command="{Binding AcceptAdditionsCommand}" Margin="8,0,0,0"
               AutomationProperties.Name="Select additions only" AutomationProperties.AutomationId="dbcMerge.additionsOnly"
               ToolTip="{l:T 'Select every addition; conflicting changes keep the base definition'}" />
-      <TextBlock Text="{Binding Status}" TextWrapping="Wrap" VerticalAlignment="Center"
+      <TextBlock Text="{Binding Status, Converter={StaticResource SummaryText}}" TextWrapping="Wrap" VerticalAlignment="Center"
                  AutomationProperties.AutomationId="dbcMerge.status" AutomationProperties.LiveSetting="Polite" />
     </DockPanel>
 
-    <TextBlock DockPanel.Dock="Top" Text="{Binding PlanSummary}" Style="{StaticResource MutedText}"
+    <TextBlock DockPanel.Dock="Top" Text="{Binding PlanSummary, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}"
                Margin="2,0,0,6" AutomationProperties.AutomationId="dbcMerge.summary" />
 
     <DataGrid common:GridEmptyState.Text="{l:T 'No differences to show - choose a base and an incoming DBC'}" x:Name="MergeGrid"

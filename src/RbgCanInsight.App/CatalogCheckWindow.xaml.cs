@@ -1,3 +1,4 @@
+using RbgCanInsight.App.Localization;
 using System.IO;
 using System.Text;
 using System.Windows;
@@ -31,7 +32,7 @@ public partial class CatalogCheckWindow : Window
             var catalogs = _catalogs();
             if (catalogs.Count == 0)
             {
-                SummaryText.Text = "No CDD, ODX or PDX file is loaded. Load a diagnostic description first.";
+                SummaryText.Text = UiText.Message("No CDD, ODX or PDX file is loaded. Load a diagnostic description first.");
                 FindingsGrid.ItemsSource = null;
                 ExportButton.IsEnabled = false;
                 return;
@@ -40,12 +41,12 @@ public partial class CatalogCheckWindow : Window
             _report = CatalogConsistencyChecker.Check(catalogs);
             FindingsGrid.ItemsSource = _report.Findings;
             var text = _report.ToSummaryText();
-            SummaryText.Text = text[..text.IndexOf('\n')].Trim();
+            SummaryText.Text = UiText.Message(text[..text.IndexOf('\n')].Trim());
             ExportButton.IsEnabled = true;
         }
         catch (Exception ex)
         {
-            SummaryText.Text = "Catalog check failed: " + ex.Message;
+            SummaryText.Text = UiText.Message("Catalog check failed: " + ex.Message);
         }
     }
 
@@ -60,7 +61,7 @@ public partial class CatalogCheckWindow : Window
         }
         catch (Exception ex)
         {
-            SummaryText.Text = "Export failed: " + ex.Message;
+            SummaryText.Text = UiText.Message("Export failed: " + ex.Message);
         }
     }
 

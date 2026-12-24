@@ -925,9 +925,8 @@ public sealed class UdsAnalysisViewModel : ObservableObject
         _selectedSourceIndex = previousSourcePath is null ? 0 :
             Array.FindIndex(_physicalSourcePaths.ToArray(), path =>
                 string.Equals(path, previousSourcePath, StringComparison.OrdinalIgnoreCase)) + 1;
-        OnPropertyChanged(nameof(PhysicalSourceChoices));
+        RaiseChoices(ref _selectedSourceIndex, _selectedSourceIndex, nameof(PhysicalSourceChoices), nameof(SelectedPhysicalSourceIndex));
         OnPropertyChanged(nameof(HasMultiplePhysicalSources));
-        OnPropertyChanged(nameof(SelectedPhysicalSourceIndex));
         OnPropertyChanged(nameof(PhysicalSourceScopeText));
         _allRows = insight.Transactions
             .Select(transaction => new UdsTransactionRowViewModel(

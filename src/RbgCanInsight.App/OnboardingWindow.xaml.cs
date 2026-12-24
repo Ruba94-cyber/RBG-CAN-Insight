@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using RbgCanInsight.Analysis;
 using RbgCanInsight.App.Common;
+using RbgCanInsight.App.Localization;
 using RbgCanInsight.App.ViewModels;
 
 namespace RbgCanInsight.App;
@@ -31,7 +32,7 @@ public partial class OnboardingWindow : Window
     public OnboardingWindow(MainViewModel? viewModel)
     {
         _viewModel = viewModel;
-        _chapters = BuildChapters();
+        _chapters = InChosenLanguage(BuildChapters());
 
         InitializeComponent();
         TitleBarTheme.Hook(this);
@@ -84,18 +85,18 @@ public partial class OnboardingWindow : Window
     {
         if (_viewModel is null)
         {
-            DemoStatusBadge.Text = "Standalone";
-            DemoStatusText.Text = "Open via main window to load interactively.";
+            DemoStatusBadge.Text = UiText.Message("Standalone");
+            DemoStatusText.Text = UiText.Message("Open via main window to load interactively.");
             LoadDemoTourButton.IsEnabled = false;
             return;
         }
 
         if (_actionBusy || _viewModel.IsBusy)
         {
-            DemoStatusBadge.Text = "Loading";
-            DemoStatusText.Text = string.IsNullOrWhiteSpace(_viewModel.BusyText)
+            DemoStatusBadge.Text = UiText.Message("Loading");
+            DemoStatusText.Text = UiText.Message(string.IsNullOrWhiteSpace(_viewModel.BusyText)
                 ? "Loading demo bundle…"
-                : _viewModel.BusyText;
+                : _viewModel.BusyText);
             LoadDemoTourButton.IsEnabled = false;
             TryStepButton.IsEnabled = false;
             return;
@@ -106,15 +107,15 @@ public partial class OnboardingWindow : Window
 
         if (_viewModel.Frames.Count > 0)
         {
-            DemoStatusBadge.Text = "Loaded";
+            DemoStatusBadge.Text = UiText.Message("Loaded");
             var traceLabel = string.IsNullOrWhiteSpace(_viewModel.TraceName) ? "Trace" : _viewModel.TraceName;
             DemoStatusText.Text =
-                $"{traceLabel} · {_viewModel.Frames.Count:N0} frames · {_viewModel.DbcDatabases.Count} DBC · {_viewModel.Mapping.CatalogCount} CDD/ODX";
+                UiText.Message($"{traceLabel} · {_viewModel.Frames.Count:N0} frames · {_viewModel.DbcDatabases.Count} DBC · {_viewModel.Mapping.CatalogCount} CDD/ODX");
         }
         else
         {
-            DemoStatusBadge.Text = "Ready";
-            DemoStatusText.Text = "Not loaded yet — click below to load all 3 files.";
+            DemoStatusBadge.Text = UiText.Message("Ready");
+            DemoStatusText.Text = UiText.Message("Not loaded yet — click below to load all 3 files.");
         }
     }
 
@@ -138,11 +139,11 @@ public partial class OnboardingWindow : Window
             _syncingSelection = false;
         }
 
-        ProgressText.Text = $"Chapter {index + 1} of {_chapters.Count} · {_visited.Count}/{_chapters.Count} explored";
+        ProgressText.Text = UiText.Message($"Chapter {index + 1} of {_chapters.Count} · {_visited.Count}/{_chapters.Count} explored");
         TourProgressBar.Maximum = _chapters.Count;
         TourProgressBar.Value = index + 1;
 
-        StepKicker.Text = $"CHAPTER {index + 1} OF {_chapters.Count} · {chapter.Section}";
+        StepKicker.Text = UiText.Message($"CHAPTER {index + 1} OF {_chapters.Count} · {chapter.Section}");
         StepTitle.Text = chapter.Title;
         StepBody.Text = chapter.Body;
         ExampleTitle.Text = chapter.ExampleTitle;
@@ -152,7 +153,7 @@ public partial class OnboardingWindow : Window
         TipBody.Text = chapter.Tip;
 
         BackButton.IsEnabled = index > 0;
-        NextButton.Content = index == _chapters.Count - 1 ? "Finish ✓" : "Next ▶";
+        NextButton.Content = UiText.Message(index == _chapters.Count - 1 ? "Finish ✓" : "Next ▶");
         NextButton.SetValue(System.Windows.Automation.AutomationProperties.NameProperty,
             index == _chapters.Count - 1 ? "Finish interactive guide" : "Next chapter");
 
@@ -172,7 +173,7 @@ public partial class OnboardingWindow : Window
     {
         if (_viewModel is null)
         {
-            ActionFeedbackText.Text = "Interactive workspace actions require opening this guide from the main window.";
+            ActionFeedbackText.Text = UiText.Message("Interactive workspace actions require opening this guide from the main window.");
             return false;
         }
 
@@ -185,13 +186,13 @@ public partial class OnboardingWindow : Window
         UpdateDemoStatus();
         try
         {
-            ActionFeedbackText.Text = "Loading bundled demo (demo.asc, demo.dbc, demo.cdd)…";
+            ActionFeedbackText.Text = UiText.Message("Loading bundled demo (demo.asc, demo.dbc, demo.cdd)…");
             await _viewModel.OpenDemoAsync();
             return _viewModel.Frames.Count > 0;
         }
         catch (Exception ex)
         {
-            ActionFeedbackText.Text = $"Could not load demo bundle: {ex.Message}";
+            ActionFeedbackText.Text = UiText.Message($"Could not load demo bundle: {ex.Message}");
             return false;
         }
         finally
@@ -207,7 +208,7 @@ public partial class OnboardingWindow : Window
         if (await EnsureDemoLoadedAsync(forceLoad: true) && _viewModel is not null)
         {
             ActionFeedbackText.Text =
-                $"Loaded {_viewModel.Frames.Count:N0} frames, {_viewModel.DbcDatabases.Count} DBC ({_viewModel.DbcSignals.Count} signals), and {_viewModel.Mapping.CatalogCount} CDD catalog. Guide stays open so you can explore every chapter.";
+                UiText.Message($"Loaded {_viewModel.Frames.Count:N0} frames, {_viewModel.DbcDatabases.Count} DBC ({_viewModel.DbcSignals.Count} signals), and {_viewModel.Mapping.CatalogCount} CDD catalog. Guide stays open so you can explore every chapter.");
         }
     }
 
@@ -224,11 +225,11 @@ public partial class OnboardingWindow : Window
         UpdateDemoStatus();
         try
         {
-            ActionFeedbackText.Text = chapter.Execute(_viewModel);
+            ActionFeedbackText.Text = UiText.Message(chapter.Execute(_viewModel));
         }
         catch (Exception ex)
         {
-            ActionFeedbackText.Text = $"Action could not complete: {ex.Message}";
+            ActionFeedbackText.Text = UiText.Message($"Action could not complete: {ex.Message}");
         }
         finally
         {
@@ -290,15 +291,15 @@ public partial class OnboardingWindow : Window
         private bool _isVisited;
 
         public required int Number { get; init; }
-        public required string Section { get; init; }
-        public required string ShortTitle { get; init; }
-        public required string Title { get; init; }
-        public required string Body { get; init; }
-        public required string ExampleTitle { get; init; }
-        public required string ExampleBody { get; init; }
-        public required string ActionLabel { get; init; }
-        public required string ActionHint { get; init; }
-        public required string Tip { get; init; }
+        public required string Section { get; set; }
+        public required string ShortTitle { get; set; }
+        public required string Title { get; set; }
+        public required string Body { get; set; }
+        public required string ExampleTitle { get; set; }
+        public required string ExampleBody { get; set; }
+        public required string ActionLabel { get; set; }
+        public required string ActionHint { get; set; }
+        public required string Tip { get; set; }
         public required Func<MainViewModel, string> Execute { get; init; }
 
         public string NumberText => Number.ToString();
@@ -312,6 +313,26 @@ public partial class OnboardingWindow : Window
                 OnPropertyChanged(nameof(VisitedGlyph));
             }
         }
+    }
+
+    /// <summary>The Italian guide replaces the texts only: the actions of the chapters are the same.</summary>
+    private static List<GuideChapter> InChosenLanguage(List<GuideChapter> chapters)
+    {
+        if (UiText.ItalianGuide() is not { } italian) return chapters;
+        for (var i = 0; i < chapters.Count && i < italian.Count; i++)
+        {
+            var (chapter, text) = (chapters[i], italian[i]);
+            chapter.Section = text[nameof(GuideChapter.Section)];
+            chapter.ShortTitle = text[nameof(GuideChapter.ShortTitle)];
+            chapter.Title = text[nameof(GuideChapter.Title)];
+            chapter.Body = text[nameof(GuideChapter.Body)];
+            chapter.ExampleTitle = text[nameof(GuideChapter.ExampleTitle)];
+            chapter.ExampleBody = text[nameof(GuideChapter.ExampleBody)];
+            chapter.ActionLabel = text[nameof(GuideChapter.ActionLabel)];
+            chapter.ActionHint = text[nameof(GuideChapter.ActionHint)];
+            chapter.Tip = text[nameof(GuideChapter.Tip)];
+        }
+        return chapters;
     }
 
     private static List<GuideChapter> BuildChapters() =>

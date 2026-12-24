@@ -158,6 +158,7 @@ public static class IsoTpConformanceAnalyzer
     {
         var result = new HashSet<Key>();
         var shapeHits = new Dictionary<Key, int>();
+        var shapeMisses = new Dictionary<Key, int>();
         var all = new HashSet<Key>();
         for (var i = 0; i < frames.Count; i++)
         {
@@ -166,8 +167,12 @@ public static class IsoTpConformanceAnalyzer
             if (f.IsError || f.Flags.HasFlag(CanFrameFlags.Remote)) continue;
             var key = new Key(options.SourceAt?.Invoke(i) ?? 0, f.Channel, f.Identifier, f.IsExtended);
             all.Add(key);
-            if (options.IsIsoTpIdentifier is null && LooksLikeUdsStart(f, PrefixOf(f, options)))
+            if (options.IsIsoTpIdentifier is not null) continue;
+            var prefix = PrefixOf(f, options);
+            if (LooksLikeUdsStart(f, prefix))
                 shapeHits[key] = shapeHits.GetValueOrDefault(key) + 1;
+            else if (f.DataLength <= prefix || f.GetByte(prefix) >> 4 is not (2 or 3))
+                shapeMisses[key] = shapeMisses.GetValueOrDefault(key) + 1;
         }
         foreach (var key in all)
         {
@@ -176,7 +181,9 @@ public static class IsoTpConformanceAnalyzer
                 isIsoTp = options.IsIsoTpIdentifier(key.Channel, key.Id, key.Extended);
             else
                 isIsoTp = DiagnosticIdClassifier.ClassifyId(key.Id, key.Extended) is not null ||
-                          shapeHits.GetValueOrDefault(key) >= 2;
+                          // A cyclic signal frame resembles a UDS start now and then: most frames must have the shape.
+                          shapeHits.GetValueOrDefault(key) >= 2 &&
+                          shapeHits.GetValueOrDefault(key) > shapeMisses.GetValueOrDefault(key);
             if (isIsoTp) result.Add(key);
         }
         return result;

@@ -1,3 +1,4 @@
+using RbgCanInsight.App.Localization;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -48,7 +49,7 @@ public static class ProjectCommands
     {
         var dialog = new RbgCanInsight.App.Common.SeamSaveFileDialog
         {
-            Title = "Save analysis project",
+            Title = UiText.Message("Save analysis project"),
             Filter = FileFilter,
             DefaultExt = ".rbgproj",
             AddExtension = true,
@@ -90,7 +91,7 @@ public static class ProjectCommands
 
     public static async void OpenProject(Window owner, MainViewModel vm)
     {
-        var dialog = new RbgCanInsight.App.Common.SeamOpenFileDialog { Title = "Open analysis project", Filter = FileFilter, CheckFileExists = true };
+        var dialog = new RbgCanInsight.App.Common.SeamOpenFileDialog { Title = UiText.Message("Open analysis project"), Filter = FileFilter, CheckFileExists = true };
         if (dialog.ShowDialog(owner) != true) return;
         await OpenProjectFileAsync(owner, vm, dialog.FileName);
     }
@@ -195,7 +196,7 @@ internal static class ProjectIssuesDialog
         var result = Choice.Cancel;
         var window = new Window
         {
-            Title = "Project files need attention",
+            Title = UiText.Message("Project files need attention"),
             Width = 640, Height = 420, MinWidth = 480, MinHeight = 300,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Owner = owner,

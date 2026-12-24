@@ -1,3 +1,4 @@
+using RbgCanInsight.App.Localization;
 using System.IO;
 using RbgCanInsight.Analysis;
 using RbgCanInsight.Correlation;
@@ -314,9 +315,8 @@ public sealed class DataStudioViewModel : ObservableObject
 
         SelectedDtc = null;
         SelectedMapping = null;
-        OnPropertyChanged(nameof(DiagnosticSourceChoices));
+        RaiseChoices(ref _diagnosticSourceIndex, 0, nameof(DiagnosticSourceChoices), nameof(DiagnosticSourceIndex));
         OnPropertyChanged(nameof(HasMultipleDiagnosticSources));
-        OnPropertyChanged(nameof(DiagnosticSourceIndex));
         RefreshDiagnosticFilters();
         RefreshDtcCanCandidates();
     }
@@ -1007,7 +1007,7 @@ public sealed class DataStudioViewModel : ObservableObject
             }
             var save = new RbgCanInsight.App.Common.SeamSaveFileDialog
             {
-                Title = "Export source-backed CAN summary",
+                Title = UiText.Message("Export source-backed CAN summary"),
                 Filter = "CSV table (*.csv)|*.csv",
                 DefaultExt = ".csv",
                 AddExtension = true,
@@ -1260,9 +1260,8 @@ public sealed class DataStudioViewModel : ObservableObject
         _diagnosticSourceIndex = 0;
         SelectedDtc = null;
         SelectedMapping = null;
-        OnPropertyChanged(nameof(DiagnosticSourceChoices));
+        RaiseChoices(ref _diagnosticSourceIndex, 0, nameof(DiagnosticSourceChoices), nameof(DiagnosticSourceIndex));
         OnPropertyChanged(nameof(HasMultipleDiagnosticSources));
-        OnPropertyChanged(nameof(DiagnosticSourceIndex));
         RefreshDiagnosticFilters();
     }
 

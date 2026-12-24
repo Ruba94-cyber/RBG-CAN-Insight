@@ -286,17 +286,16 @@ public sealed class TraceOverviewControl : FrameworkElement
         ToolTip = null;
     }
 
-    private void DrawText(DrawingContext dc, string text, Point point) =>
-        dc.DrawText(
-            new FormattedText(
-                text,
-                CultureInfo.CurrentUICulture,
-                FlowDirection.LeftToRight,
-                new Typeface("Segoe UI"),
-                11.5,
-                _text,
-                VisualTreeHelper.GetDpi(this).PixelsPerDip),
-            point);
+    /// <summary>The text stands on a plate, so it stays readable over the bars.</summary>
+    private void DrawText(DrawingContext dc, string text, Point point)
+    {
+        var shown = new FormattedText(text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
+            new Typeface("Segoe UI"), 11.5, _text, VisualTreeHelper.GetDpi(this).PixelsPerDip);
+        dc.PushOpacity(0.85);
+        dc.DrawRoundedRectangle(_background, null, new Rect(point.X - 4, point.Y, shown.Width + 8, shown.Height), 3, 3);
+        dc.Pop();
+        dc.DrawText(shown, point);
+    }
 
     private static Brush Frozen(byte r, byte g, byte b)
     {

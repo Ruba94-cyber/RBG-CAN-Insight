@@ -1,3 +1,4 @@
+using RbgCanInsight.App.Localization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
@@ -18,15 +19,15 @@ public partial class FrameDifferenceWindow : Window
     {
         InitializeComponent();
         TitleBarTheme.Hook(this);
-        SubtitleText.Text = $"{result.FrameHeaders.Count} frames compared · {result.DifferingBytes} differing payload byte(s) · " +
-                            $"{result.DifferingSignals} differing decoded signal(s). Highlighted rows differ between frames.";
+        SubtitleText.Text = UiText.Message($"{result.FrameHeaders.Count} frames compared · {result.DifferingBytes} differing payload byte(s) · " +
+                            $"{result.DifferingSignals} differing decoded signal(s). Highlighted rows differ between frames.");
 
-        DiffGrid.Columns.Add(new DataGridTextColumn { Header = "Item", Binding = new Binding(nameof(DiffLine.Label)), Width = 220 });
+        DiffGrid.Columns.Add(new DataGridTextColumn { Header = UiText.Message("Item"), Binding = new Binding(nameof(DiffLine.Label)), Width = 220 });
         for (var index = 0; index < result.FrameHeaders.Count; index++)
         {
             DiffGrid.Columns.Add(new DataGridTextColumn
             {
-                Header = "Frame " + result.FrameHeaders[index],
+                Header = UiText.Message("Frame " + result.FrameHeaders[index]),
                 Binding = new Binding($"Cells[{index}]"),
                 Width = new DataGridLength(1, DataGridLengthUnitType.Auto)
             });
@@ -34,7 +35,7 @@ public partial class FrameDifferenceWindow : Window
 
         DiffGrid.Columns.Add(new DataGridTextColumn
         {
-            Header = "Detail",
+            Header = UiText.Message("Detail"),
             Binding = new Binding(nameof(DiffLine.Summary)),
             Width = new DataGridLength(1, DataGridLengthUnitType.Star)
         });

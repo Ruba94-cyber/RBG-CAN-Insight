@@ -55,7 +55,7 @@ The Welcome never reappears on its own. Reopen it with **Welcome & help** in the
 ### Language
 
 **Language**, below **Theme** at the upper left, switches the interface between English and Italian. The change takes effect at the
-next start. The interactive guide, the reports, several computed messages and some table values stay in English.
+next start. The exported reports and some rare detailed messages stay in English; names that come from your files are never changed.
 
 ### Next steps panel
 
@@ -67,7 +67,7 @@ After a trace has been opened, a small **Next steps** card floats at the lower r
 - **Check N bus error frames** when the recording contains error frames (opens the Trace filtered to error frames).
 - **Explore the Trace view** as a fallback, and **Export for AI** to create a document you can ask an AI assistant about.
 
-The card is an overlay: showing or hiding it never moves what is underneath. **Hide** removes it until you open another file; **Don't show again** turns it off for good (the choice is stored in the app settings). **Show next steps** in the utilities panel brings it back at any time.
+The card is an overlay: showing or hiding it never moves what is underneath. It folds to its title when you open another page; click the title to unfold it. **Hide** removes it until you open another file; **Don't show again** turns it off for good (the choice is stored in the app settings). **Show next steps** in the utilities panel brings it back at any time.
 
 ## 1. Load a Trace
 

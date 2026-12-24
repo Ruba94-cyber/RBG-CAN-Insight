@@ -1,3 +1,4 @@
+using RbgCanInsight.App.Localization;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.IO.Compression;
@@ -183,13 +184,13 @@ public sealed partial class MainViewModel
         var beforeDialog = new RbgCanInsight.App.Common.SeamOpenFileDialog
         {
             Filter = "DBC definitions (*.dbc)|*.dbc|All files (*.*)|*.*",
-            Title = "Compare DBCs — choose BASELINE file"
+            Title = UiText.Message("Compare DBCs — choose BASELINE file")
         };
         if (beforeDialog.ShowDialog() != true) return;
         var afterDialog = new RbgCanInsight.App.Common.SeamOpenFileDialog
         {
             Filter = "DBC definitions (*.dbc)|*.dbc|All files (*.*)|*.*",
-            Title = "Compare DBCs — choose CURRENT file"
+            Title = UiText.Message("Compare DBCs — choose CURRENT file")
         };
         if (afterDialog.ShowDialog() != true) return;
         await CompareDbcFilesAsync(beforeDialog.FileName, afterDialog.FileName);
@@ -205,7 +206,7 @@ public sealed partial class MainViewModel
             FilterIndex = 1,
             DefaultExt = ".xlsx",
             FileName = $"dbc-definition-diff-{DateTime.Now:yyyyMMdd-HHmmss}.xlsx",
-            Title = "Export read-only DBC definition comparison"
+            Title = UiText.Message("Export read-only DBC definition comparison")
         };
         if (save.ShowDialog() != true) return;
         var archive = save.FilterIndex == 2;
@@ -254,7 +255,7 @@ public sealed partial class MainViewModel
                 DefaultExt = ".xlsx",
                 AddExtension = true,
                 FileName = "diagnostic-conditions-" + DateTime.Now.ToString("yyyyMMdd-HHmmss"),
-                Title = "Export diagnostic conditions and access requirements"
+                Title = UiText.Message("Export diagnostic conditions and access requirements")
             };
             if (dialog.ShowDialog() != true) return;
             var csvArchive = dialog.FilterIndex == 2;
@@ -423,13 +424,13 @@ public sealed partial class MainViewModel
         var beforeDialog = new RbgCanInsight.App.Common.SeamOpenFileDialog
         {
             Filter = DidCatalog.FileDialogFilter,
-            Title = "Compare diagnostic descriptions — choose BASELINE CDD/ODX/PDX"
+            Title = UiText.Message("Compare diagnostic descriptions — choose BASELINE CDD/ODX/PDX")
         };
         if (beforeDialog.ShowDialog() != true) return;
         var afterDialog = new RbgCanInsight.App.Common.SeamOpenFileDialog
         {
             Filter = DidCatalog.FileDialogFilter,
-            Title = "Compare diagnostic descriptions — choose CURRENT CDD/ODX/PDX"
+            Title = UiText.Message("Compare diagnostic descriptions — choose CURRENT CDD/ODX/PDX")
         };
         if (afterDialog.ShowDialog() != true) return;
         await CompareDiagnosticFilesAsync(beforeDialog.FileName, afterDialog.FileName);
@@ -446,7 +447,7 @@ public sealed partial class MainViewModel
             FilterIndex = 1,
             DefaultExt = ".xlsx",
             FileName = $"diagnostic-definitions-diff-{DateTime.Now:yyyyMMdd-HHmmss}.xlsx",
-            Title = "Export CDD/ODX/PDX definition changes"
+            Title = UiText.Message("Export CDD/ODX/PDX definition changes")
         };
         if (save.ShowDialog() != true) return;
         var useZip = save.FilterIndex == 2;
@@ -517,10 +518,10 @@ public sealed partial class MainViewModel
             DefaultExt = ".xlsx",
             AddExtension = true,
             FileName = prefix + "-" + DateTime.Now.ToString("yyyyMMdd-HHmmss"),
-            Title = selectedDidOnly ? "Export selected DID, engineering PARs and sub-PARs" :
+            Title = UiText.Message(selectedDidOnly ? "Export selected DID, engineering PARs and sub-PARs" :
                 engineeringOnly ? "Export Engineering Parameters with DID and sub-PAR descriptions" :
                 dbc ? "Export DBC definitions (current search)" :
-                "Export CDD/ODX definitions (current search)"
+                "Export CDD/ODX definitions (current search)")
         };
         if (dialog.ShowDialog() != true) return;
 
@@ -584,7 +585,7 @@ public sealed partial class MainViewModel
         {
             Filter = "CSV (*.csv)|*.csv|Excel workbook (*.xlsx)|*.xlsx",
             FileName = BuildExportBaseName("decoded-signals"),
-            Title = "Export decoded signal samples"
+            Title = UiText.Message("Export decoded signal samples")
         };
         if (dialog.ShowDialog() != true)
         {

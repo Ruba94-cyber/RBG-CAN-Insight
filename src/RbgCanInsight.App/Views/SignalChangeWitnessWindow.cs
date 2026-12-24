@@ -1,3 +1,4 @@
+using RbgCanInsight.App.Localization;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -20,7 +21,7 @@ public sealed class SignalChangeWitnessWindow : Window
     {
         Owner = owner;
         Icon = owner.Icon;
-        Title = "Observed CAN changes — original frame evidence";
+        Title = UiText.Message("Observed CAN changes — original frame evidence");
         WindowStartupLocation = WindowStartupLocation.CenterOwner;
         Width = Math.Min(1090, SystemParameters.WorkArea.Width - 24);
         Height = Math.Min(580, SystemParameters.WorkArea.Height - 24);
@@ -38,17 +39,17 @@ public sealed class SignalChangeWitnessWindow : Window
         var header = new StackPanel { Margin = new Thickness(0, 0, 0, 9) };
         header.Children.Add(new TextBlock
         {
-            Text = $"{report.Reference.Message.Name}.{report.Reference.Signal.Name}" +
+            Text = UiText.Message($"{report.Reference.Message.Name}.{report.Reference.Signal.Name}" +
                    "  ↔  " +
-                   $"{report.Candidate.Message.Name}.{report.Candidate.Signal.Name}",
+                   $"{report.Candidate.Message.Name}.{report.Candidate.Signal.Name}"),
             FontWeight = FontWeights.SemiBold, FontSize = 16,
             TextWrapping = TextWrapping.Wrap
         });
         header.Children.Add(new TextBlock
         {
-            Text = report.Summary + Environment.NewLine +
+            Text = UiText.Message(report.Summary + Environment.NewLine +
                 "Each row pairs TWO separate actual recorded value changes, never interpolated or held values. " +
-                "The observed time order is not proof that one CAN parameter influences the other.",
+                "The observed time order is not proof that one CAN parameter influences the other."),
             Foreground = Brushes.Gray, FontSize = 11.5, TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 4, 0, 0)
         });
@@ -111,7 +112,7 @@ public sealed class SignalChangeWitnessWindow : Window
             witness => witness.CandidateAfter.FrameIndex);
         var close = new Button
         {
-            Content = "Close", Padding = new Thickness(10, 5, 10, 5),
+            Content = UiText.Message("Close"), Padding = new Thickness(10, 5, 10, 5),
             Margin = new Thickness(0, 0, 8, 4)
         };
         close.Click += (_, _) => Close();

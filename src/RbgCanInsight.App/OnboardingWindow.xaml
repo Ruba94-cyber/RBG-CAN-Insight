@@ -164,7 +164,7 @@
                              Foreground="{DynamicResource AccentBrush}"
                              VerticalAlignment="Top" />
                   <TextBlock Grid.Column="1"
-                             Text="{Binding ShortTitle}"
+                             Text="{Binding ShortTitle, Converter={StaticResource SummaryText}}"
                              FontSize="11.5"
                              TextWrapping="Wrap"
                              LineHeight="15"

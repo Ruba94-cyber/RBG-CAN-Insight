@@ -1,3 +1,4 @@
+using RbgCanInsight.App.Localization;
 using RbgCanInsight.App.Common;
 using System.IO;
 using System.Text;
@@ -33,7 +34,7 @@ public partial class E2eCheckWindow : Window
         _ids = E2eCheckLogic.ListIds(frames);
         RefreshIds();
         if (_ids.Count == 0)
-            SummaryHeadline.Text = "No CAN frames are loaded. Open a trace first, then reopen this window.";
+            SummaryHeadline.Text = UiText.Message("No CAN frames are loaded. Open a trace first, then reopen this window.");
     }
 
     private static E2eProfile ProfileOf(ComboBox box) =>
@@ -75,7 +76,7 @@ public partial class E2eCheckWindow : Window
         catch (Exception ex)
         {
             _hint = null;
-            SummaryDetails.Text = "Could not analyse this ID for hints: " + ex.Message;
+            SummaryDetails.Text = UiText.Message("Could not analyse this ID for hints: " + ex.Message);
         }
     }
 
@@ -137,8 +138,8 @@ public partial class E2eCheckWindow : Window
 
     private void ShowResult(E2eChip chip, string headline, string details)
     {
-        SummaryHeadline.Text = headline;
-        SummaryDetails.Text = details;
+        SummaryHeadline.Text = UiText.Message(headline);
+        SummaryDetails.Text = UiText.Message(details);
         var key = chip switch { E2eChip.Green => "TealBrush", E2eChip.Red => "ErrorBrush", _ => "WarningBrush" };
         Chip.BorderBrush = (System.Windows.Media.Brush)FindResource(key);
         SummaryHeadline.Foreground = (System.Windows.Media.Brush)FindResource(key);

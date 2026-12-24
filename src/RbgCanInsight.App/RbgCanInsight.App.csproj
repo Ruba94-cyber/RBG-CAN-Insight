@@ -13,6 +13,7 @@
     <Resource Include="Assets\RbgCanInsight.ico" />
     <Resource Include="Assets\RbgCanInsight.png" />
     <EmbeddedResource Include="Localization\it.json" LogicalName="RbgCanInsight.it.json" />
+    <EmbeddedResource Include="Localization\guide.it.json" LogicalName="RbgCanInsight.guide.it.json" WithCulture="false" />
     <EmbeddedResource Include="..\..\APPLICATION-TERMS.md" LogicalName="RbgCanInsight.ApplicationTerms.md" />
   </ItemGroup>
   <ItemGroup>

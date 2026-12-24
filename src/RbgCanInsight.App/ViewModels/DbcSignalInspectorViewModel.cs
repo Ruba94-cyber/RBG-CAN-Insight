@@ -174,8 +174,7 @@ public sealed class DbcSignalInspectorViewModel : ObservableObject
 
         ChannelChoices = ["All recorded channels",
             .. _matchingTimelines.Select(item => $"CAN {item.Channel + 1} · {item.Samples.Count:N0} {(item.Samples.Count == 1 ? "sample" : "samples")}")];
-        _selectedChannelIndex = 0;
-        OnPropertyChanged(nameof(SelectedChannelIndex));
+        RaiseChoices(ref _selectedChannelIndex, 0, nameof(ChannelChoices), nameof(SelectedChannelIndex));
 
         OnPropertyChanged(nameof(HasSelection));
         OnPropertyChanged(nameof(Header));
@@ -194,7 +193,6 @@ public sealed class DbcSignalInspectorViewModel : ObservableObject
         OnPropertyChanged(nameof(SourceAttributes));
         OnPropertyChanged(nameof(AttributeSummary));
         OnPropertyChanged(nameof(EnumerationSummary));
-        OnPropertyChanged(nameof(ChannelChoices));
         OnPropertyChanged(nameof(SelectedPhysicalChannel));
         RefreshRecordedExample();
     }

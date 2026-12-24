@@ -104,7 +104,7 @@
         <DataGrid.Columns>
           <DataGridTextColumn Header="{l:T 'Message'}" Binding="{Binding Message}" />
           <DataGridTextColumn Header="{l:T 'Time (s)'}" Binding="{Binding Time}" />
-          <DataGridTextColumn Header="{l:T 'Status'}" Binding="{Binding Status}" Width="170" />
+          <DataGridTextColumn Header="{l:T 'Status'}" Binding="{Binding Status, Converter={StaticResource SummaryText}}" Width="170" />
           <DataGridTextColumn Header="{l:T 'Counter'}" Binding="{Binding Counter}" />
           <DataGridTextColumn Header="{l:T 'Received CRC'}" Binding="{Binding ReceivedCrc}" />
           <DataGridTextColumn Header="{l:T 'Expected CRC'}" Binding="{Binding ExpectedCrc}" />

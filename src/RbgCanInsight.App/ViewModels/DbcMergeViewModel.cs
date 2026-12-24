@@ -1,3 +1,4 @@
+using RbgCanInsight.App.Localization;
 using System.Collections.ObjectModel;
 using System.IO;
 using RbgCanInsight.App.Common;
@@ -94,7 +95,7 @@ public sealed class DbcMergeViewModel : ObservableObject
     {
         var dialog = new RbgCanInsight.App.Common.SeamSaveFileDialog
         {
-            Title = "Save merged DBC",
+            Title = UiText.Message("Save merged DBC"),
             Filter = "Vector CAN database (*.dbc)|*.dbc",
             DefaultExt = ".dbc",
             AddExtension = true,

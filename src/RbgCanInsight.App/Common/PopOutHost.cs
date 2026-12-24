@@ -1,3 +1,4 @@
+using RbgCanInsight.App.Localization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -29,7 +30,7 @@ public static class PopOutHost
         Action restore;
         var placeholder = new Button
         {
-            Content = "Open in a separate window — click to dock it back here",
+            Content = UiText.Message("Open in a separate window — click to dock it back here"),
             Margin = panel is FrameworkElement fe ? fe.Margin : default,
             Padding = new Thickness(12),
             VerticalAlignment = VerticalAlignment.Top

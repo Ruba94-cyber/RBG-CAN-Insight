@@ -1,3 +1,4 @@
+using RbgCanInsight.App.Localization;
 using System.ComponentModel;
 using System.IO;
 using System.Text;
@@ -175,9 +176,7 @@ public sealed class DiagnosticInsightViewModel : ObservableObject
             OnPropertyChanged(name);
 
         _catalogChoices = ConformanceRows.CatalogChoices(catalogs);
-        _catalogIndex = 0;
-        OnPropertyChanged(nameof(CatalogChoices));
-        OnPropertyChanged(nameof(SelectedCatalogIndex));
+        RaiseChoices(ref _catalogIndex, 0, nameof(CatalogChoices), nameof(SelectedCatalogIndex));
         OnPropertyChanged(nameof(CanChooseCatalog));
         RebuildConformance();
     }
@@ -486,7 +485,7 @@ public sealed class DiagnosticInsightViewModel : ObservableObject
     {
         var dialog = new SeamSaveFileDialog
         {
-            Title = "Export conformance report",
+            Title = UiText.Message("Export conformance report"),
             Filter = "CSV file (*.csv)|*.csv",
             DefaultExt = ".csv",
             AddExtension = true,
@@ -515,7 +514,7 @@ public sealed class DiagnosticInsightViewModel : ObservableObject
     {
         var dialog = new SeamSaveFileDialog
         {
-            Title = "Export conformance workbook",
+            Title = UiText.Message("Export conformance workbook"),
             Filter = "Excel workbook (*.xlsx)|*.xlsx",
             DefaultExt = ".xlsx",
             AddExtension = true,

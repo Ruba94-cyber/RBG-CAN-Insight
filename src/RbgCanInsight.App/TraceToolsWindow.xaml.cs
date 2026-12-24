@@ -1,3 +1,4 @@
+using RbgCanInsight.App.Localization;
 using System.Globalization;
 using System.IO;
 using System.Windows;
@@ -43,7 +44,7 @@ public partial class TraceToolsWindow : Window
         TitleBarTheme.Hook(this);
         var first = _frames[0].TimestampNanoseconds / 1e9;
         var last = _frames[^1].TimestampNanoseconds / 1e9;
-        SourceText.Text = $"Source: {_frames.Count:N0} frames, {Fmt(first)} s to {Fmt(last)} s.";
+        SourceText.Text = UiText.Message($"Source: {_frames.Count:N0} frames, {Fmt(first)} s to {Fmt(last)} s.");
         FromBox.Text = Fmt(fromSeconds ?? first);
         ToBox.Text = Fmt(toSeconds ?? last);
         _debounce.Tick += (_, _) => { _debounce.Stop(); _ = RecomputeAsync(); };
@@ -106,11 +107,11 @@ public partial class TraceToolsWindow : Window
         _outcome = outcome;
         ResultText.Text = "";
         SaveButton.IsEnabled = outcome is { FrameCount: > 0 };
-        if (outcome is null) { PreviewText.Text = error ?? ""; return; }
-        if (outcome.FrameCount == 0) { PreviewText.Text = "Result: 0 frames. Nothing to save."; return; }
+        if (outcome is null) { PreviewText.Text = UiText.Message(error ?? ""); return; }
+        if (outcome.FrameCount == 0) { PreviewText.Text = UiText.Message("Result: 0 frames. Nothing to save."); return; }
         var text = $"Result: {outcome.FrameCount:N0} frames, {Fmt(outcome.FirstSeconds!.Value)} s to {Fmt(outcome.LastSeconds!.Value)} s";
         if (outcome.Segments.Count > 1) text += $", in {outcome.Segments.Count} files";
-        PreviewText.Text = text + ".";
+        PreviewText.Text = UiText.Message(text + ".");
     }
 
     private async void OnSaveClick(object sender, RoutedEventArgs e)
@@ -131,7 +132,7 @@ public partial class TraceToolsWindow : Window
         if (Path.GetExtension(dialog.FileName).Equals(".blf", StringComparison.OrdinalIgnoreCase) &&
             !CanFdEsiExportPrompt.TryChoose(this, outcome.Segments.SelectMany(segment => segment), out unknownEsiPolicy))
         {
-            ResultText.Text = "Save cancelled; no output was written.";
+            ResultText.Text = UiText.Message("Save cancelled; no output was written.");
             return;
         }
 
@@ -149,11 +150,11 @@ public partial class TraceToolsWindow : Window
                 var note = await WriteAsync(path, outcome.Segments[i], unknownEsiPolicy);
                 report.AppendLine($"Saved {outcome.Segments[i].Count:N0} frames to {path}.{note}");
             }
-            ResultText.Text = report.ToString().TrimEnd() + "\nThe original trace file was not modified.";
+            ResultText.Text = UiText.Message(report.ToString().TrimEnd() + "\nThe original trace file was not modified.");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
         {
-            ResultText.Text = "Save failed: " + ex.Message;
+            ResultText.Text = UiText.Message("Save failed: " + ex.Message);
         }
         finally
         {

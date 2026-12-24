@@ -1,3 +1,4 @@
+using RbgCanInsight.App.Localization;
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
@@ -13,7 +14,7 @@ public partial class LicenseWindow : Window
         using var stream = typeof(LicenseWindow).Assembly.GetManifestResourceStream("RbgCanInsight.ApplicationTerms.md");
         if (stream is null)
         {
-            TermsText.Text = "The application terms could not be loaded. Contact paolo.ruba.1913@gmail.com.";
+            TermsText.Text = UiText.Message("The application terms could not be loaded. Contact paolo.ruba.1913@gmail.com.");
             return;
         }
 

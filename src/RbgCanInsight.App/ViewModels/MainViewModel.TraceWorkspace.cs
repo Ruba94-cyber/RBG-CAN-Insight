@@ -1,3 +1,4 @@
+using RbgCanInsight.App.Localization;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.IO.Compression;
@@ -231,7 +232,7 @@ public sealed partial class MainViewModel
         var dialog = new RbgCanInsight.App.Common.SeamOpenFileDialog
         {
             Filter = TraceImporter.FileDialogFilter,
-            Title = "Open CAN trace (select several files to open them as one session)",
+            Title = UiText.Message("Open CAN trace (select several files to open them as one session)"),
             Multiselect = true
         };
         if (dialog.ShowDialog() == true)
@@ -254,7 +255,7 @@ public sealed partial class MainViewModel
         var dialog = new RbgCanInsight.App.Common.SeamOpenFileDialog
         {
             Filter = TraceImporter.FileDialogFilter,
-            Title = "Open CAN trace (time window only)"
+            Title = UiText.Message("Open CAN trace (time window only)")
         };
         if (dialog.ShowDialog() != true) return;
         if (TraceWindowDialog.Ask(System.Windows.Application.Current?.MainWindow) is not { } window) return;
@@ -269,7 +270,7 @@ public sealed partial class MainViewModel
         if (_traceImportRunning) return;
         var dialog = new RbgCanInsight.App.Common.SeamOpenFileDialog
         {
-            Title = "Add CAN traces to the current workspace",
+            Title = UiText.Message("Add CAN traces to the current workspace"),
             Filter = TraceImporter.FileDialogFilter,
             Multiselect = true
         };
@@ -833,7 +834,7 @@ public sealed partial class MainViewModel
         {
             Filter = "CAN databases (*.dbc;*.arxml)|*.dbc;*.arxml|DBC (*.dbc)|*.dbc|AUTOSAR ARXML (*.arxml)|*.arxml|All files (*.*)|*.*",
             Multiselect = true,
-            Title = "Load CAN database"
+            Title = UiText.Message("Load CAN database")
         };
         if (dialog.ShowDialog() == true)
         {

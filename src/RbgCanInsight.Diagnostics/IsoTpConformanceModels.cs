@@ -101,7 +101,7 @@ public sealed class IsoTpConformanceOptions
     /// <summary>Physical recording of a frame (same meaning as in <see cref="IsoTpReassembler"/>).</summary>
     public Func<int, int>? SourceAt { get; init; }
     /// <summary>When set, decides which identifiers carry ISO-TP. By default diagnostic identifiers
-    /// (0x700-0x7FF, 0x18DAxxyy/0x18DBxxyy) and identifiers with at least two single/first frames carrying a known
-    /// UDS service are analysed, so cyclic signal frames are not mistaken for transport frames.</summary>
+    /// (0x700-0x7FF, 0x18DAxxyy/0x18DBxxyy) and identifiers whose frames mostly are single/first frames carrying a known
+    /// UDS service (at least two) are analysed, so cyclic signal frames are not mistaken for transport frames.</summary>
     public Func<int, uint, bool, bool>? IsIsoTpIdentifier { get; init; }
 }

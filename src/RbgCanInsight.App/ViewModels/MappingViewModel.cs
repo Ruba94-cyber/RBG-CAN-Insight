@@ -1,3 +1,4 @@
+using RbgCanInsight.App.Localization;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.IO;
@@ -534,7 +535,7 @@ public sealed class MappingViewModel : ObservableObject
         {
             Filter = DidCatalog.FileDialogFilter,
             Multiselect = true,
-            Title = "Load diagnostic CDD/ODX/PDX or DTC table (CSV/TSV/XLSX)"
+            Title = UiText.Message("Load diagnostic CDD/ODX/PDX or DTC table (CSV/TSV/XLSX)")
         };
         if (dialog.ShowDialog() != true)
         {
@@ -897,7 +898,7 @@ public sealed class MappingViewModel : ObservableObject
             Filter = MappingDocument.FileDialogFilter,
             DefaultExt = MappingDocument.FileExtension,
             FileName = $"did-can-map-{DateTime.Now:yyyyMMdd-HHmmss}{MappingDocument.FileExtension}",
-            Title = "Save DID ↔ CAN map"
+            Title = UiText.Message("Save DID ↔ CAN map")
         };
         if (dialog.ShowDialog() != true)
         {
@@ -915,7 +916,7 @@ public sealed class MappingViewModel : ObservableObject
         var dialog = new RbgCanInsight.App.Common.SeamOpenFileDialog
         {
             Filter = MappingDocument.FileDialogFilter,
-            Title = "Load DID ↔ CAN map"
+            Title = UiText.Message("Load DID ↔ CAN map")
         };
         if (dialog.ShowDialog() != true)
         {
@@ -1001,7 +1002,7 @@ public sealed class MappingViewModel : ObservableObject
         var baselineDialog = new RbgCanInsight.App.Common.SeamOpenFileDialog
         {
             Filter = MappingDocument.FileDialogFilter,
-            Title = "Compare maps — choose BASELINE .rbgmap.json"
+            Title = UiText.Message("Compare maps — choose BASELINE .rbgmap.json")
         };
         if (baselineDialog.ShowDialog() != true) return;
         var baselinePath = baselineDialog.FileName;
@@ -1009,7 +1010,7 @@ public sealed class MappingViewModel : ObservableObject
         var currentDialog = new RbgCanInsight.App.Common.SeamOpenFileDialog
         {
             Filter = MappingDocument.FileDialogFilter,
-            Title = "Compare maps — choose CURRENT .rbgmap.json"
+            Title = UiText.Message("Compare maps — choose CURRENT .rbgmap.json")
         };
         if (currentDialog.ShowDialog() != true) return;
         var currentPath = currentDialog.FileName;
@@ -1064,7 +1065,7 @@ public sealed class MappingViewModel : ObservableObject
             FilterIndex = 1,
             DefaultExt = ".xlsx",
             FileName = $"did-can-map-diff-{DateTime.Now:yyyyMMdd-HHmmss}.xlsx",
-            Title = "Export DID-CAN map comparison (read-only)"
+            Title = UiText.Message("Export DID-CAN map comparison (read-only)")
         };
         if (save.ShowDialog() != true) return;
 
@@ -1105,7 +1106,7 @@ public sealed class MappingViewModel : ObservableObject
             Filter = "CSV (*.csv)|*.csv|Excel workbook (*.xlsx)|*.xlsx",
             DefaultExt = ".csv",
             FileName = $"did-can-map-{DateTime.Now:yyyyMMdd-HHmmss}.csv",
-            Title = "Export DID ↔ CAN map"
+            Title = UiText.Message("Export DID ↔ CAN map")
         };
         if (dialog.ShowDialog() != true)
         {

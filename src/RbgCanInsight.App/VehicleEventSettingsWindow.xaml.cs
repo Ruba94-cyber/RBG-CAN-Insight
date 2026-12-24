@@ -1,3 +1,4 @@
+using RbgCanInsight.App.Localization;
 using System.Windows;
 using System.Windows.Controls;
 using RbgCanInsight.Analysis.Events;
@@ -25,9 +26,9 @@ public partial class VehicleEventSettingsWindow : Window
         RulesGrid.ItemsSource = _form.LevelRules;
         E2eGrid.ItemsSource = _form.E2eConfigs;
         GatewayGrid.ItemsSource = _form.GatewayRoutes;
-        PreservedText.Text = _form.PreservedRuleCount > 0
+        PreservedText.Text = UiText.Message(_form.PreservedRuleCount > 0
             ? $"{_form.PreservedRuleCount} other signal rule(s) from the project are kept unchanged."
-            : "";
+            : "");
         PreservedText.Visibility = _form.PreservedRuleCount > 0 ? Visibility.Visible : Visibility.Collapsed;
         J1939UdsPgnsBox.Text = RbgCanInsight.Analysis.J1939UdsPgnList.Format(viewModel.J1939UdsPgns);
         Loaded += (_, _) => Revalidate();
@@ -40,11 +41,11 @@ public partial class VehicleEventSettingsWindow : Window
         var frames = _viewModel.Frames;
         if (frames.Count == 0)
         {
-            J1939UdsStatus.Text = "Open a trace first: candidates are detected from the loaded frames.";
+            J1939UdsStatus.Text = UiText.Message("Open a trace first: candidates are detected from the loaded frames.");
             return;
         }
         DetectJ1939UdsButton.IsEnabled = false;
-        J1939UdsStatus.Text = "Looking for J1939 transport sessions that look like UDS…";
+        J1939UdsStatus.Text = UiText.Message("Looking for J1939 transport sessions that look like UDS…");
         try
         {
             var configured = RbgCanInsight.Analysis.J1939UdsPgnList.Parse(J1939UdsPgnsBox.Text).Pgns;
@@ -60,7 +61,7 @@ public partial class VehicleEventSettingsWindow : Window
         }
         catch (Exception ex)
         {
-            J1939UdsStatus.Text = "Detection failed: " + ex.Message;
+            J1939UdsStatus.Text = UiText.Message("Detection failed: " + ex.Message);
         }
         finally
         {
@@ -151,24 +152,24 @@ public partial class VehicleEventSettingsWindow : Window
         var frames = _viewModel.Frames;
         if (frames.Count == 0)
         {
-            SuggestStatus.Text = "Open a trace first: routes are suggested from the loaded frames.";
+            SuggestStatus.Text = UiText.Message("Open a trace first: routes are suggested from the loaded frames.");
             return;
         }
         SuggestRoutesButton.IsEnabled = false;
-        SuggestStatus.Text = "Looking for streams that reappear on another channel…";
+        SuggestStatus.Text = UiText.Message("Looking for streams that reappear on another channel…");
         try
         {
             var suggestions = await Task.Run(() => RbgCanInsight.Analysis.Gateway.GatewayLatencyAnalyzer.SuggestRoutes(frames));
             var added = _form.AddSuggestedRoutes(suggestions);
             GatewayGrid.Items.Refresh();
-            SuggestStatus.Text = suggestions.Count == 0
+            SuggestStatus.Text = UiText.Message(suggestions.Count == 0
                 ? "No stream with an identical payload sequence on another channel was found."
-                : $"{added} route(s) added from {suggestions.Count} suggestion(s); they are inferred from identical payloads, not confirmed.";
+                : $"{added} route(s) added from {suggestions.Count} suggestion(s); they are inferred from identical payloads, not confirmed.");
             Revalidate();
         }
         catch (Exception ex)
         {
-            SuggestStatus.Text = "Route suggestion failed: " + ex.Message;
+            SuggestStatus.Text = UiText.Message("Route suggestion failed: " + ex.Message);
         }
         finally
         {
@@ -182,7 +183,7 @@ public partial class VehicleEventSettingsWindow : Window
         CycleFields.IsEnabled = _form.CycleEnabled;
         var errors = _form.Validate().ToList();
         errors.AddRange(RbgCanInsight.Analysis.J1939UdsPgnList.Parse(J1939UdsPgnsBox.Text).Errors);
-        ErrorsText.Text = errors.Count == 0 ? "" : string.Join(Environment.NewLine, errors);
+        ErrorsText.Text = UiText.Message(errors.Count == 0 ? "" : string.Join(Environment.NewLine, errors));
         ApplyButton.IsEnabled = errors.Count == 0;
     }
 

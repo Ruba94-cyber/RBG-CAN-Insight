@@ -53,7 +53,7 @@ public sealed class SignalSourceAgeAtPlotCursorConverter : IMultiValueConverter
             timestamp = series.Samples[^1].TimestampNanoseconds;
 
         var (age, provenance) = series.EvidenceAt(timestamp);
-        return parameter is "provenance" ? provenance : age;
+        return Localization.UiText.Message(parameter is "provenance" ? provenance : age);
     }
 
     public object[] ConvertBack(object value, Type[] targetTypes, object? parameter, CultureInfo culture) =>
@@ -69,6 +69,37 @@ public sealed class IntEqualsToVisibilityConverter : IValueConverter
             : Visibility.Collapsed;
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}
+
+/// <summary>Shows recorded nanoseconds as seconds, like every other time in the program.</summary>
+public sealed class SecondsConverter : IValueConverter
+{
+    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is long nanoseconds ? (nanoseconds / 1e9).ToString("F6", CultureInfo.InvariantCulture) : value;
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+}
+
+/// <summary>Set once on the panel that holds the view buttons of a page; the buttons inherit it.</summary>
+public static class ViewButtons
+{
+    public static readonly DependencyProperty SelectedProperty = DependencyProperty.RegisterAttached("Selected",
+        typeof(int), typeof(ViewButtons), new FrameworkPropertyMetadata(-1, FrameworkPropertyMetadataOptions.Inherits));
+
+    public static int GetSelected(DependencyObject element) => (int)element.GetValue(SelectedProperty);
+    public static void SetSelected(DependencyObject element, int value) => element.SetValue(SelectedProperty, value);
+}
+
+/// <summary>True when the open view is the one of this button (its Tag).</summary>
+public sealed class SameIndexConverter : IMultiValueConverter
+{
+    public object Convert(object[] values, Type targetType, object? parameter, CultureInfo culture) =>
+        values is [int selected, string tag] &&
+        int.TryParse(tag, NumberStyles.None, CultureInfo.InvariantCulture, out var own) && own == selected;
+
+    public object[] ConvertBack(object value, Type[] targetTypes, object? parameter, CultureInfo culture) =>
         throw new NotSupportedException();
 }
 

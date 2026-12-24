@@ -1,3 +1,4 @@
+using RbgCanInsight.App.Localization;
 using System.IO;
 using RbgCanInsight.App.Common;
 using RbgCanInsight.DiagData;
@@ -51,7 +52,7 @@ public sealed class DiagnosticEditViewModel : ObservableObject
         var extension = Path.GetExtension(suggested);
         var dialog = new RbgCanInsight.App.Common.SeamSaveFileDialog
         {
-            Title = "Save edited diagnostic description copy",
+            Title = UiText.Message("Save edited diagnostic description copy"),
             Filter = $"{extension.TrimStart('.').ToUpperInvariant()} description (*{extension})|*{extension}",
             DefaultExt = extension,
             AddExtension = true,

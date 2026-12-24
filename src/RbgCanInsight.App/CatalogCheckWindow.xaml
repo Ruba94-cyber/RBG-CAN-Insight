@@ -45,12 +45,12 @@
               AutomationProperties.AutomationId="catalogCheck.grid"
               AutomationProperties.Name="Catalog consistency check findings">
       <DataGrid.Columns>
-        <DataGridTextColumn Header="{l:T 'Severity'}" Binding="{Binding Severity}" Width="75" />
+        <DataGridTextColumn Header="{l:T 'Severity'}" Binding="{Binding Severity, Converter={StaticResource SummaryText}}" Width="75" />
         <DataGridTextColumn Header="{l:T 'Rule'}" Binding="{Binding Rule.Id}" Width="70" />
-        <DataGridTextColumn Header="{l:T 'Check'}" Binding="{Binding Rule.Title}" Width="210" />
+        <DataGridTextColumn Header="{l:T 'Check'}" Binding="{Binding Rule.Title, Converter={StaticResource SummaryText}}" Width="210" />
         <DataGridTextColumn Header="ECU" Binding="{Binding Ecu}" Width="100" />
-        <DataGridTextColumn Header="{l:T 'Object'}" Binding="{Binding Subject}" Width="230" />
-        <DataGridTextColumn Header="{l:T 'Detail'}" Binding="{Binding Detail}" Width="*" />
+        <DataGridTextColumn Header="{l:T 'Object'}" Binding="{Binding Subject, Converter={StaticResource SummaryText}}" Width="230" />
+        <DataGridTextColumn Header="{l:T 'Detail'}" Binding="{Binding Detail, Converter={StaticResource SummaryText}}" Width="*" />
       </DataGrid.Columns>
     </DataGrid>
   </DockPanel>

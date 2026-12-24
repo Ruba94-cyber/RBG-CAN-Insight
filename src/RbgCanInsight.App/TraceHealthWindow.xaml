@@ -19,7 +19,7 @@
         </Grid.ColumnDefinitions>
         <StackPanel>
           <TextBlock Text="{l:T 'Trace health'}" FontSize="20" FontWeight="SemiBold" />
-          <TextBlock Text="{Binding TraceHealthSummary}" Style="{StaticResource MutedText}" />
+          <TextBlock Text="{Binding TraceHealthSummary, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}" />
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
           <Button Content="{l:T 'Open selected'}" Click="OnOpenLargestGapClick" Margin="0,0,8,0"
@@ -55,7 +55,7 @@
               FontSize="12.5">
       <DataGrid.Columns>
         <DataGridTextColumn Header="{l:T 'Time [s]'}" Binding="{Binding TimeText}" Width="90" MinWidth="90" />
-        <DataGridTextColumn Header="{l:T 'Sev'}" Binding="{Binding Severity}" Width="60" MinWidth="60" />
+        <DataGridTextColumn Header="{l:T 'Sev'}" Binding="{Binding Severity, Converter={StaticResource SummaryText}}" Width="78" MinWidth="78" />
         <DataGridTextColumn Header="Ch" Binding="{Binding Channel}" Width="45" MinWidth="45" />
         <DataGridTextColumn Header="ID" Binding="{Binding Identifier}" Width="95" MinWidth="95" />
         <DataGridTextColumn Header="ECU/TX" Binding="{Binding Ecu}" Width="105" MinWidth="105" />
@@ -64,7 +64,7 @@
         <DataGridTextColumn Header="{l:T 'Avg ms'}" Binding="{Binding AveragePeriodText}" Width="85" MinWidth="85" />
         <DataGridTextColumn Header="{l:T 'Ratio'}" Binding="{Binding GapRatioText}" Width="70" MinWidth="70" />
         <DataGridTextColumn Header="{l:T 'Missing'}" Binding="{Binding EstimatedMissingFrames}" Width="70" MinWidth="70" />
-        <DataGridTextColumn Header="{l:T 'Finding'}" Binding="{Binding Finding}" Width="1.7*" MinWidth="320" />
+        <DataGridTextColumn Header="{l:T 'Finding'}" Binding="{Binding Finding, Converter={StaticResource SummaryText}}" Width="1.7*" MinWidth="320" />
       </DataGrid.Columns>
     </DataGrid>
   </DockPanel>

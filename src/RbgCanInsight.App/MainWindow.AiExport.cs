@@ -1,3 +1,4 @@
+using RbgCanInsight.App.Localization;
 using System.IO;
 using System.Windows;
 using RbgCanInsight.Analysis;
@@ -23,7 +24,7 @@ public partial class MainWindow
         if (string.IsNullOrWhiteSpace(baseName)) baseName = "trace";
         var dialog = new RbgCanInsight.App.Common.SeamSaveFileDialog
         {
-            Title = "Export for AI",
+            Title = UiText.Message("Export for AI"),
             Filter = "Markdown (*.md)|*.md",
             DefaultExt = ".md",
             FileName = baseName + "-ai-context.md"

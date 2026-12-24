@@ -1,3 +1,4 @@
+using RbgCanInsight.App.Localization;
 using System.IO;
 using System.Windows;
 using RbgCanInsight.App.Common;
@@ -62,7 +63,7 @@ public partial class DerivedSignalsWindow : Window
 
         var dialog = new RbgCanInsight.App.Common.SeamSaveFileDialog
         {
-            Title = "Export derived signal",
+            Title = UiText.Message("Export derived signal"),
             Filter = "CSV files (*.csv)|*.csv",
             FileName = "derived-signal.csv"
         };

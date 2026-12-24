@@ -1,3 +1,4 @@
+using RbgCanInsight.App.Localization;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -137,7 +138,7 @@ public partial class MainWindow
             Content = Localization.UiText.Get("Reset layout"),
             Style = (Style)FindResource("SubtleButton"),
             Padding = new Thickness(6, 0, 6, 0), MinHeight = 0, MinWidth = 0, FontSize = 10, Height = 16,
-            ToolTip = "Restore the default panel order and sizes of this view"
+            ToolTip = UiText.Message("Restore the default panel order and sizes of this view")
         };
         AutomationProperties.SetAutomationId(view.ResetButton, $"layout.reset.{viewId}");
         AutomationProperties.SetName(view.ResetButton, "Reset layout");
@@ -178,7 +179,7 @@ public partial class MainWindow
             Text = "\u22EE\u22EE", FontSize = 11, Margin = new Thickness(2, 0, 6, 0), VerticalAlignment = VerticalAlignment.Center,
             Cursor = Cursors.SizeAll, Foreground = (Brush)FindResource("TextSecondaryBrush"),
             Focusable = true,
-            ToolTip = "Drag to reorder this panel (Alt+Up / Alt+Down with keyboard, or use Move up / Move down)"
+            ToolTip = UiText.Message("Drag to reorder this panel (Alt+Up / Alt+Down with keyboard, or use Move up / Move down)")
         };
         AutomationProperties.SetAutomationId(handle, $"layout.handle.{view.Id}.{panel.Id}");
         AutomationProperties.SetName(handle, $"Drag handle {panel.Title}");
@@ -234,8 +235,8 @@ public partial class MainWindow
         dock.Children.Add(title);
 
         var menu = new ContextMenu();
-        var up = new MenuItem { Header = "Move up" };
-        var down = new MenuItem { Header = "Move down" };
+        var up = new MenuItem { Header = UiText.Message("Move up") };
+        var down = new MenuItem { Header = UiText.Message("Move down") };
         var reset = new MenuItem { Header = Localization.UiText.Get("Reset layout") };
         AutomationProperties.SetAutomationId(up, $"layout.menu.moveUp.{view.Id}.{panel.Id}");
         AutomationProperties.SetAutomationId(down, $"layout.menu.moveDown.{view.Id}.{panel.Id}");

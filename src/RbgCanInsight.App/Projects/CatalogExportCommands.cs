@@ -1,3 +1,4 @@
+using RbgCanInsight.App.Localization;
 using System.IO;
 using System.Windows;
 using Microsoft.Win32;
@@ -15,7 +16,7 @@ public static class CatalogExportCommands
         ArgumentNullException.ThrowIfNull(catalog);
         var dialog = new RbgCanInsight.App.Common.SeamSaveFileDialog
         {
-            Title = "Export catalog as ODX-D",
+            Title = UiText.Message("Export catalog as ODX-D"),
             Filter = "ODX diagnostic layer (*.odx-d)|*.odx-d",
             DefaultExt = ".odx-d",
             AddExtension = true,

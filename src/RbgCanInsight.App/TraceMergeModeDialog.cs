@@ -1,3 +1,4 @@
+using RbgCanInsight.App.Localization;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -17,7 +18,7 @@ public sealed class TraceMergeModeDialog : Window
 
     private TraceMergeModeDialog(int fileCount)
     {
-        Title = "Merge mode";
+        Title = UiText.Message("Merge mode");
         SizeToContent = SizeToContent.Height;
         Width = 520;
         MinWidth = 440;
@@ -26,8 +27,8 @@ public sealed class TraceMergeModeDialog : Window
         SetResourceReference(BackgroundProperty, "BackgroundBrush");
         TitleBarTheme.Hook(this);
         _byTime.IsChecked = true;
-        var ok = new Button { Content = "OK", IsDefault = true, Width = 80, Margin = new Thickness(0, 12, 8, 0) };
-        var cancel = new Button { Content = "Cancel", IsCancel = true, Width = 80, Margin = new Thickness(0, 12, 0, 0) };
+        var ok = new Button { Content = UiText.Message("OK"), IsDefault = true, Width = 80, Margin = new Thickness(0, 12, 8, 0) };
+        var cancel = new Button { Content = UiText.Message("Cancel"), IsCancel = true, Width = 80, Margin = new Thickness(0, 12, 0, 0) };
         AutomationProperties.SetAutomationId(ok, "merge.ok");
         ok.Click += (_, _) => DialogResult = true;
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
@@ -36,7 +37,7 @@ public sealed class TraceMergeModeDialog : Window
         var panel = new StackPanel { Margin = new Thickness(16) };
         panel.Children.Add(new TextBlock
         {
-            Text = $"How should the {fileCount} selected logs be combined?",
+            Text = UiText.Message($"How should the {fileCount} selected logs be combined?"),
             Margin = new Thickness(0, 0, 0, 8),
             TextWrapping = TextWrapping.Wrap
         });

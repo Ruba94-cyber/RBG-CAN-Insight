@@ -19,9 +19,9 @@
         </Grid.ColumnDefinitions>
         <StackPanel>
           <TextBlock Text="{l:T 'Spec vs trace'}" FontSize="20" FontWeight="SemiBold" />
-          <TextBlock Text="{Binding Summary}" Style="{StaticResource MutedText}" TextWrapping="Wrap"
+          <TextBlock Text="{Binding Summary, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}" TextWrapping="Wrap"
                      AutomationProperties.AutomationId="specTrace.summary" />
-          <TextBlock Text="{Binding Limitations}" Style="{StaticResource MutedText}" TextWrapping="Wrap"
+          <TextBlock Text="{Binding Limitations, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}" TextWrapping="Wrap"
                      FontSize="11" Margin="0,6,0,0" AutomationProperties.AutomationId="specTrace.limitations" />
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
@@ -47,12 +47,12 @@
               AutomationProperties.AutomationId="specTrace.grid"
               AutomationProperties.Name="Declared versus observed diagnostic findings">
       <DataGrid.Columns>
-        <DataGridTextColumn Header="{l:T 'Finding'}" Binding="{Binding KindText}" Width="210" />
+        <DataGridTextColumn Header="{l:T 'Finding'}" Binding="{Binding KindText, Converter={StaticResource SummaryText}}" Width="210" />
         <DataGridTextColumn Header="{l:T 'Identifier'}" Binding="{Binding Identifier}" Width="170" />
         <DataGridTextColumn Header="{l:T 'Count'}" Binding="{Binding CountText}" Width="70" />
         <DataGridTextColumn Header="{l:T 'Source frames'}" Binding="{Binding FramesText}" Width="170" />
-        <DataGridTextColumn Header="{l:T 'Description'}" Binding="{Binding Description}" Width="*" />
-        <DataGridTextColumn Header="{l:T 'Caveat'}" Binding="{Binding Caveat}" Width="*" />
+        <DataGridTextColumn Header="{l:T 'Description'}" Binding="{Binding Description, Converter={StaticResource SummaryText}}" Width="*" />
+        <DataGridTextColumn Header="{l:T 'Caveat'}" Binding="{Binding Caveat, Converter={StaticResource SummaryText}}" Width="*" />
       </DataGrid.Columns>
     </DataGrid>
   </DockPanel>

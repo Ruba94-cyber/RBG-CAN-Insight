@@ -42,6 +42,28 @@ public sealed class ItalianUiTests
         foreach (var (english, text) in Italian())
             Assert.Equal(term.Matches(english).Select(m => m.Value).Order(), term.Matches(text).Select(m => m.Value).Order());
     }
+
+    [Fact]
+    public void EverySentenceKeepsItsPartsInItalian()
+    {
+        static string Parts(string text) => string.Join(",",
+            Regex.Matches(text, @"\{\d\}").Select(m => m.Value).Distinct().Order());
+        var wrong = Italian().Where(pair => pair.Key.StartsWith("msg:", StringComparison.Ordinal) && Parts(pair.Key) != Parts(pair.Value))
+            .Select(pair => pair.Key).ToArray();
+        Assert.True(wrong.Length == 0, string.Join(Environment.NewLine, wrong));
+    }
+
+    [Fact]
+    public void TheItalianGuideHasEveryChapterAndEveryText()
+    {
+        var guide = JsonSerializer.Deserialize<List<Dictionary<string, string>>>(
+            File.ReadAllText(Path.Combine(AppDirectory(), "Localization", "guide.it.json")))!;
+        var chapters = Regex.Count(
+            File.ReadAllText(Path.Combine(AppDirectory(), "OnboardingWindow.xaml.cs")), @"ShortTitle = """);
+        Assert.Equal(chapters, guide.Count);
+        string[] texts = ["Section", "ShortTitle", "Title", "Body", "ExampleTitle", "ExampleBody", "ActionLabel", "ActionHint", "Tip"];
+        Assert.All(guide, chapter => Assert.All(texts, text => Assert.False(string.IsNullOrWhiteSpace(chapter[text]))));
+    }
 }
 
 /// <summary>The English text inside <c>{l:T '…'}</c>, or the value itself when it is a plain text.</summary>
