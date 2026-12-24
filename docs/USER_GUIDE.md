@@ -52,6 +52,11 @@ The first time the app starts it shows a short **Welcome** window with three cho
 
 The Welcome never reappears on its own. Reopen it with **Welcome & help** in the navigation rail (or the **Welcome** button in the utilities panel), or press **F1**. The Dashboard also has an **Open demo** button on the trace card, at any time. If the demo files are missing from an installation, the app says so instead of failing silently.
 
+### Language
+
+**Language**, below **Theme** at the upper left, switches the interface between English and Italian. The change takes effect at the
+next start. The interactive guide, the reports, several computed messages and some table values stay in English.
+
 ### Next steps panel
 
 After a trace has been opened, a small **Next steps** card floats at the lower right of the window and suggests what to do with *this* file:
@@ -69,7 +74,8 @@ The card is an overlay: showing or hiding it never moves what is underneath. **H
 Use **Open trace...** or drag a supported trace file into the window.
 
 Supported trace inputs include ASC, BLF, TRC, CSV, LOG/TXT, MDF4/MF4 and SocketCAN
-captures in PCAP and PCAPNG format (imported from 4.2.0). A PCAN-View TRC 2.x file with a
+captures in PCAP and PCAPNG format (imported from 4.2.0). ASC files may use hexadecimal or decimal
+numbers and absolute or relative timestamps, as stated in their header (from 6.2.0). A PCAN-View TRC 2.x file with a
 `;$COLUMNS=` header is read by column (fixed in 4.1.0).
 
 MF4 files are read as a stream (DT, DL, HL and zlib DZ blocks), so there is no file-size limit any more;
@@ -718,6 +724,10 @@ RBG CAN Insight then looks for the reaction itself in the recorded frames and co
    of the suite does that.
 3. Read the **Comparison** column: *Confirmed* means the recording gives the same verdict, *DIFFERENT*
    means it does not. Double-click a row to open the frame of the reaction in the Trace view.
+
+4. **Save for DITM** writes `<report>_CANInsight.csv` beside the report, with one line per test. RBG - DITM 7.12
+   or later finds it by itself when you import the Excel report and shows it next to the verdict of the test
+   bench, which stays as it is. Keep the proposed name and folder.
 
 | Reaction | Evidence in the recording |
 | --- | --- |
