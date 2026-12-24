@@ -47,7 +47,7 @@ public sealed class FaultReactionVerifier
     private readonly Lazy<List<DtcAnswer>> _dtcs;
 
     private readonly record struct Observation(long Time, int Frame, (int Channel, byte Source) Ecu, IReadOnlyList<J1939Dtc> Dtcs);
-    private readonly record struct DtcAnswer(long Asked, long Answered, int Frame, bool Kwp, IReadOnlyList<DecodedDtc> Dtcs);
+    private readonly record struct DtcAnswer(long Asked, long Answered, int Frame, (int Channel, uint Id, bool Extended) Ecu, bool Kwp, IReadOnlyList<(int Code, byte Status)> Dtcs);
     private readonly record struct Outcome(TraceVerdict Verdict, double? ReactionMs, double? RecoveryMs, int? Frame, string Remark);
     /// <summary>The times of one test on the time base of the recording.</summary>
     private readonly record struct Window(long Start, long Fault, long Removed, FaultReactionDefinition What)
@@ -164,17 +164,21 @@ public sealed class FaultReactionVerifier
 
     // ---- signal value and missing message ----
 
-    private List<SignalSample[]> Samples(Window w)
+    private List<SignalSample[]> Samples(Window w, bool wholeMessage = false)
     {
         // The suite stores at most 47 characters of a name.
         static bool Same(string stored, string name) =>
             string.Equals(stored, name, StringComparison.Ordinal) || stored.Length == 47 && name.StartsWith(stored, StringComparison.Ordinal);
         var end = Math.Max(w.SearchEnd, w.Removed + w.What.RecoveryLimitMs * Ms) + (w.What.GapMs + 1000) * Ms;
         var found = _timelines
-            .Where(t => Same(w.What.Message, t.Message.Name) && Same(w.What.Signal, t.Signal.Name))
-            .Select(t => t.Samples.SkipWhile(s => s.TimestampNanoseconds < w.Start - (w.What.GapMs + 1000) * Ms)
-                .TakeWhile(s => s.TimestampNanoseconds <= end).ToArray())
-            .Where(s => s.Length > 0).ToList();
+            .Where(t => Same(w.What.Message, t.Message.Name) && (wholeMessage || Same(w.What.Signal, t.Signal.Name)))
+            .Select(t => (Key: (t.Channel, t.SourceIdentifier), Samples: t.Samples.SkipWhile(s => s.TimestampNanoseconds < w.Start - (w.What.GapMs + 1000) * Ms)
+                .TakeWhile(s => s.TimestampNanoseconds <= end).ToArray()))
+            .Where(t => t.Samples.Length > 0)
+            // A multiplexed signal is not in every frame, so a missing message is judged by all its signals.
+            .GroupBy(t => t.Key).SelectMany(g => wholeMessage
+                ? [g.SelectMany(t => t.Samples).DistinctBy(x => x.FrameIndex).OrderBy(x => x.TimestampNanoseconds).ToArray()]
+                : g.Select(t => t.Samples)).ToList();
         // Frames sent by CANalyzer itself (bridge, simulation) are no reaction of the ECU when received ones exist.
         var received = found.Select(s => s.Where(x => !_frames[x.FrameIndex].Flags.HasFlag(CanFrameFlags.Transmit)).ToArray())
             .Where(s => s.Length > 0).ToList();
@@ -216,9 +220,9 @@ public sealed class FaultReactionVerifier
             return Judge(w, s.TimestampNanoseconds, s.FrameIndex, () =>
             {
                 var after = samples.Where(x => x.TimestampNanoseconds >= w.Removed).ToArray();
-                if (after.Length == 0) return (0, false);
                 foreach (var x in after) if (!present(x.Value)) return (x.TimestampNanoseconds, true);
-                return null;
+                // Still present counts only when the signal was sent until the recovery limit.
+                return after.Length == 0 || after[^1].TimestampNanoseconds < w.Removed + w.What.RecoveryLimitMs * Ms ? (0, false) : null;
             });
         }
         // No reaction: only a verdict when the signal kept arriving until the limit.
@@ -232,7 +236,7 @@ public sealed class FaultReactionVerifier
 
     private Outcome Missing(Window w)
     {
-        var groups = Samples(w);
+        var groups = Samples(w, wholeMessage: true);
         if (groups.Count == 0) return NoSamples(w);
         return Combine(groups.ConvertAll(samples => MissingOf(w, samples)));
     }
@@ -304,11 +308,17 @@ public sealed class FaultReactionVerifier
         var list = new List<DtcAnswer>();
         foreach (var t in transactions)
         {
-            if (t.Outcome != DiagnosticOutcome.Positive || t.Request?.Payload is not { Length: > 1 } request || t.Responses.Count == 0) continue;
+            if (t.Request?.Payload is not { Length: > 1 } request) continue;
             var kwp = request[0] == 0x18;
             if (!kwp && !(request[0] == 0x19 && (request[1] & 0x7F) == 0x02)) continue;
-            var response = t.Responses[^1];
-            list.Add(new(t.StartTimestampNanoseconds, response.EndTimestampNanoseconds, response.FrameIndices[^1], kwp, t.Decoded.Dtcs));
+            // Read from the bytes, as the bench does: the decoder lists no DTCs for KWP2000.
+            var response = t.Responses.LastOrDefault(r => r.IsComplete && r.Payload.Length >= (kwp ? 2 : 3) && r.Payload[0] == (kwp ? 0x58 : 0x59));
+            if (response is null) continue;
+            var dtcs = new List<(int, byte)>();
+            var p = response.Payload;
+            if (kwp) for (var i = 2; i + 2 < p.Length; i += 3) dtcs.Add((p[i] << 8 | p[i + 1], p[i + 2]));
+            else for (var i = 3; i + 3 < p.Length; i += 4) dtcs.Add((p[i] << 16 | p[i + 1] << 8 | p[i + 2], p[i + 3]));
+            list.Add(new(t.StartTimestampNanoseconds, response.EndTimestampNanoseconds, response.FrameIndices[^1], (response.Channel, response.Identifier, response.IsExtended), kwp, dtcs));
         }
         list.Sort((a, b) => a.Asked.CompareTo(b.Asked));
         return list;
@@ -319,8 +329,16 @@ public sealed class FaultReactionVerifier
         var digits = string.Concat(w.What.Dtc.Where(Uri.IsHexDigit));
         if (!int.TryParse(digits, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var want)) return No($"The expected DTC '{w.What.Dtc}' is not a number.");
         bool Has(DtcAnswer a) => a.Dtcs.Any(d => (d.Code == want || want <= 0xFFFF && !a.Kwp && d.Code >> 8 == want) &&
-                                                 (a.Kwp || d.Status is null || (d.Status & 1) != 0));
-        var answers = _dtcs.Value;
+                                                 (a.Kwp || (d.Status & 1) != 0));
+        // Each ECU on its own: the answer of another ECU says nothing about this DTC.
+        var all = _dtcs.Value.GroupBy(a => a.Ecu).Select(g => DtcOf(w, g.ToArray(), Has)).ToList();
+        if (all.Count == 0) return No("No DTC reading was recorded or recognised. For KWP2000 load the diagnostic description.");
+        var seen = all.Where(o => o.Frame is not null).ToList();
+        return Combine(seen.Count > 0 ? seen : all);
+    }
+
+    private Outcome DtcOf(Window w, DtcAnswer[] answers, Func<DtcAnswer, bool> Has)
+    {
         var before = answers.LastOrDefault(a => a.Answered >= w.Start && a.Answered < w.Fault);
         if (before.Dtcs is null) return No("No DTC reading before the fault was recorded or recognised.");
         if (answers.Any(a => a.Answered >= w.Start && a.Answered < w.Fault && Has(a))) return Open("The DTC was already active before the fault.");

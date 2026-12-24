@@ -2,6 +2,7 @@ using RbgCanInsight.Analysis;
 using RbgCanInsight.Analysis.FaultTests;
 using RbgCanInsight.Cli;
 using RbgCanInsight.Dbc;
+using RbgCanInsight.DiagData;
 using RbgCanInsight.Diagnostics;
 using RbgCanInsight.Domain;
 using RbgCanInsight.TraceIO;
@@ -84,6 +85,65 @@ public sealed class FaultReactionVerifierTests
         var old = Edit(t => string.Join('\n', t.Split('\n').Select(l => string.Join(';', l.Split(';').Take(13)))));
         Assert.False(old.HasTimes);
         Assert.All(Verify(await FramesAsync(), old), r => Assert.Equal(VerdictComparison.NotComparable, r.Comparison));
+    }
+
+    private static readonly DidCatalog KwpCatalog = new("K", "ECU", "k.cdd", [],
+        Services: [new DiagnosticServiceDefinition(0x21, null, null, "Read", "Read", "", "ECU", "k.cdd")]);
+
+    /// <summary>One DTC test: fault at 1000 ms, limit 500 ms, removed at 1600 ms; one reading every 100 ms.</summary>
+    private static FaultReactionResult DtcRun(string dtc, params (uint Response, byte[] Before, byte[] After, int From)[] ecus)
+    {
+        var row = $"1;1;R;M;1;5;300;500;0;PASS;;;DTC;500;1000;1600;1600;R;M;;;;0;0;{dtc};1;0;1;1;0;0;0;500;0;500;0;0;0;0;1;0;0";
+        var report = FaultTestReport.Parse("dtc", "loop;test;requirement;message;fault;\n" + row);
+        var frames = new List<CanFrame>();
+        for (var ms = 0; ms <= 2000; ms += 100)
+            foreach (var (id, before, after, from) in ecus)
+            {
+                var at = (ms + (id - 0x7E8) * 20) * 1_000_000L;
+                frames.Add(new(1, id - 8, before[0] == 0x58 ? [4, 0x18, 0, 0xFF, 0, 0, 0, 0] : [3, 0x19, 2, 0xFF, 0, 0, 0, 0], at));
+                var a = ms >= from ? after : before;
+                frames.Add(new(1, id, [(byte)a.Length, .. a, .. new byte[7 - a.Length]], at + 5_000_000));
+            }
+        var kwp = ecus[0].Before[0] == 0x58;
+        return new FaultReactionVerifier(frames, [], () => UdsTransactionAnalyzer.Analyze(frames, kwp ? [KwpCatalog] : [])).Verify(report)[0];
+    }
+
+    [Fact]
+    public void DtcOfAKwp2000EcuIsFound()
+    {
+        var r = DtcRun("0123", (0x7E8, [0x58, 0], [0x58, 1, 0x01, 0x23, 0x60], 1300));
+        Assert.Equal((TraceVerdict.Pass, 305.0), (r.Verdict, r.ReactionMs));
+        Assert.Equal(TraceVerdict.Fail, DtcRun("0124", (0x7E8, [0x58, 0], [0x58, 1, 0x01, 0x23, 0x60], 1300)).Verdict);
+    }
+
+    [Fact]
+    public void AnotherEcuWithoutTheDtcDoesNotDecide()
+    {
+        byte[] none = [0x59, 2, 0xFF], active = [0x59, 2, 0xFF, 0x01, 0x23, 0x11, 0x09], stored = [0x59, 2, 0xFF, 0x01, 0x23, 0x11, 0x08];
+        var r = DtcRun("012311", (0x7E8, none, none, 0), (0x7E9, none, active, 1300));
+        Assert.Equal((TraceVerdict.Pass, 325.0), (r.Verdict, r.ReactionMs));
+        // Stored but not active is no reaction, as on the bench.
+        Assert.Equal(TraceVerdict.Fail, DtcRun("012311", (0x7E8, none, stored, 1300)).Verdict);
+        // Read as active only after the limit, although readings without it covered the limit.
+        Assert.Equal(TraceVerdict.Fail, DtcRun("012311", (0x7E8, none, active, 1600)).Verdict);
+        Assert.Equal(TraceVerdict.Inconclusive, DtcRun("012311", (0x7E8, active, active, 0)).Verdict);
+    }
+
+    [Fact]
+    public void MultiplexedSignalDoesNotMakeTheMessageMissing()
+    {
+        const string dbc = "VERSION \"\"\n\nBU_: A\n\nBO_ 291 Msg: 8 A\n SG_ Mux M : 0|8@1+ (1,0) [0|255] \"\" A\n SG_ Sig m1 : 8|8@1+ (1,0) [0|255] \"\" A\n";
+        // Msg every 50 ms, page 1 with Sig only every 400 ms; expected: silence of 200 ms.
+        var frames = Enumerable.Range(0, 60).Select(i => new CanFrame(1, 291, [(byte)(i % 8 == 0 ? 1 : 0), 5, 0, 0, 0, 0, 0, 0], i * 50_000_000L)).ToArray();
+        var row = "1;1;R;M;1;5;0;500;0;FAIL;;;x;500;1000;1500;1500;R;M;;Msg;Sig;0;0;;1;0;1;3;0;0;0;500;0;500;200;0;0;0;1;0;0";
+        var report = FaultTestReport.Parse("mux", "loop;test;requirement;message;fault;\n" + row);
+        FaultReactionResult Run(CanFrame[] f) => new FaultReactionVerifier(f,
+            SignalTimelineBuilder.Build(f, [new DbcDecoder(new DbcParser().Parse("mux", new StringReader(dbc)))]), () => []).Verify(report)[0];
+
+        Assert.Equal(TraceVerdict.Fail, Run(frames).Verdict);
+        var silent = Run(frames.Where(f => f.TimestampNanoseconds is < 1_100_000_000 or > 1_450_000_000).ToArray());
+        Assert.Equal(TraceVerdict.Pass, silent.Verdict);
+        Assert.Equal(250, silent.ReactionMs);
     }
 
     [Fact]

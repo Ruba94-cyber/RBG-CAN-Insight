@@ -722,7 +722,7 @@ RBG CAN Insight then looks for the reaction itself in the recorded frames and co
 | Reaction | Evidence in the recording |
 | --- | --- |
 | Signal | First received frame after the fault whose decoded value fulfils the condition |
-| DTC | Positive answer to `0x19 02` or `0x18` that contains the DTC with an active status |
+| DTC | Positive answer to `0x19 02` with the DTC and its test-failed bit, or to KWP2000 `0x18` with the DTC (load the CDD/ODX of a KWP2000 ECU). Each ECU is judged on its own |
 | DM1 | First DM1 (single frame or BAM/RTS-CTS) with the SPN and FMI |
 | Message missing | Silence of the message for the stated time |
 
@@ -1367,7 +1367,7 @@ Usage: rbgcan <command> [arguments]
   import-vector <in> [--out project.rbgproj] [--report summary.json]   non-destructively import Vector snapshot/XVP/sysvar/CFG folder metadata
   report timing <trace> <out.csv> [--p2-ms <n>] [--p2star-ms <n>] [--s3-ms <n>] [--nbs-ms <n>] [--ncr-ms <n>]   UDS/ISO-TP timing findings (P2, P2*, NRC 0x78, S3, N_Bs, N_Cr, STmin); exit 1 on errors
   report faults <trace> <out.csv> [--catalog <cdd|odx>]...  per-ECU fault memory table with status bits and decoded snapshot / extended data (DTC text and layouts from the catalogs)
-  fault-check <trace> <report.csv> <out|->  --dbc a.dbc [--dbc ...] [--offset-ms <n>]   check the fault reactions of an RBG CANalyzer Suite test report
+  fault-check <trace> <report.csv> <out|->  --dbc a.dbc [--dbc ...] [--catalog c.cdd ...] [--offset-ms <n>]   check the fault reactions of an RBG CANalyzer Suite test report
                                              against the recording; exit 1 when a verdict differs or the recording shows a failure
   report html|pdf <trace> <out> [--dbc a.dbc ...] [--catalog c.odx ...] [--project p.rbgproj] [--redact] [--stamp <text>] [--max-rows <n>] [--title <text>]
                                              self-contained diagnostic report (summary, ECU identity, conversations, DTC stories, events, conformance, transfers, security, annotations); --redact masks VIN, serial numbers, paths and authors; no timestamp unless --stamp is given, so repeated runs are byte-identical

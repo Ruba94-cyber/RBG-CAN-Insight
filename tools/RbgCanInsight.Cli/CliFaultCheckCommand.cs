@@ -11,19 +11,19 @@ public static partial class CliCommands
     /// <summary>Fault reactions of a bench report, measured again from the recording.</summary>
     private static async Task<int> FaultCheckAsync(string[] rest, TextWriter o, CancellationToken ct)
     {
-        var (pos, opts) = Parse(rest, 3, 3, ["--dbc", "--offset-ms"], multi: ["--dbc"], flags: []);
+        var (pos, opts) = Parse(rest, 3, 3, ["--dbc", "--catalog", "--offset-ms"], multi: ["--dbc", "--catalog"], flags: []);
         var offset = 0.0;
         if (opts.TryGetValue("--offset-ms", out var text) &&
             (!double.TryParse(text[0], NumberStyles.Float, Inv, out offset) || !double.IsFinite(offset) || Math.Abs(offset) > 1e10))
             throw new UsageException("--offset-ms needs a number.");
         var report = FaultTestReport.Load(pos[1]);
-        var trace = await LoadTraceAsync(pos[0], opts.GetValueOrDefault("--dbc"), null, null, ct);
+        var trace = await LoadTraceAsync(pos[0], opts.GetValueOrDefault("--dbc"), opts.GetValueOrDefault("--catalog"), null, ct);
         // Exact identifiers first; J1939 databases usually name another source address, so the PGN decides there.
         var seen = trace.Frames.Where(f => !f.IsError).Select(f => (f.Identifier, f.IsExtended)).Distinct().ToArray();
         var decoders = trace.Databases.Select(d => new DbcDecoder(d, new DbcDecoderOptions(
             !seen.Any(id => id.IsExtended && d.TryGetMessage(id.Identifier, true, out _))))).ToArray();
         var timelines = SignalTimelineBuilder.Build(trace.Frames, decoders, ct);
-        var results = new FaultReactionVerifier(trace.Frames, timelines, () => UdsTransactionAnalyzer.Analyze(trace.Frames), ct)
+        var results = new FaultReactionVerifier(trace.Frames, timelines, () => UdsTransactionAnalyzer.Analyze(trace.Frames, trace.Catalogs), ct)
             .Verify(report, offset, ct);
         var table = new ReportTable("Loop", "Test", "Requirement", "Fault", "Expected", "Limit [ms]", "Bench", "Bench [ms]",
             "Recording", "Recording [ms]", "Recovery [ms]", "Comparison", "Fault frame", "Reaction frame", "Remark");
