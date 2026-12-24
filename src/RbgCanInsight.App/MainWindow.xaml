@@ -3905,6 +3905,8 @@
                       Tag="3" Click="OnUdsQuickViewClick" AutomationProperties.Name="Show decoded DID values" />
               <Button Content="{l:T 'Fault memory'}" Style="{StaticResource ToolButton}" Margin="0,0,5,0"
                       Tag="4" Click="OnUdsQuickViewClick" AutomationProperties.Name="Show DTC fault memory" />
+              <Button Content="{l:T 'UDS ↔ CAN'}" Style="{StaticResource ToolButton}" Margin="0,0,5,0"
+                      Tag="6" Click="OnUdsQuickViewClick" AutomationProperties.Name="Show UDS to CAN signal correlation" AutomationProperties.AutomationId="uds.viewCorrelation" />
               <Button Content="{l:T 'Findings'}" Style="{StaticResource ToolButton}" Margin="0,0,5,0"
                       Tag="8" Click="OnUdsQuickViewClick" AutomationProperties.Name="Show offline diagnostic findings" AutomationProperties.AutomationId="uds.viewFindings" />
               <Button Content="{l:T 'Spec vs trace'}" Style="{StaticResource ToolButton}" Margin="0,0,5,0"
