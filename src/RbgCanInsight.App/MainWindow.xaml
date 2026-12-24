@@ -318,7 +318,7 @@
                 <Button Content="{l:T 'Load CDD / ODX / DTC…'}" HorizontalAlignment="Left" Command="{Binding Mapping.LoadCatalogCommand}" />
                 <Button Content="{l:T 'Fault test report…'}" Style="{StaticResource SubtleButton}" HorizontalAlignment="Left" Margin="0,8,0,0"
                         Click="OnFaultTestsClick" AutomationProperties.AutomationId="dashboard.faultTests"
-                        ToolTip="{l:T 'Open a test report of the RBG CANalyzer Suite and check every fault reaction against the recording'}" />
+                        ToolTip="{l:T 'Open a fault test report (CSV) and check every fault reaction against the recording'}" />
                 <TextBlock Text="{l:T 'Then correlate DIDs to CAN signals in the Mapping view.'}" Style="{StaticResource MutedText}" FontSize="10" Margin="0,8,0,0" TextWrapping="Wrap" />
               </StackPanel>
             </Border>

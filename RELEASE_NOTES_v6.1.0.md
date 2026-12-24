@@ -2,7 +2,7 @@
 
 ## Fault reaction check
 
-- New **Fault reaction check** window (Dashboard and UDS page): opens the test report of the RBG CANalyzer Suite 1.0.0-rc.5 or later and measures every fault reaction again from the recorded frames: signal value, DTC, J1939 DM1 and missing message, with the recovery when the test asks for it.
+- New **Fault reaction check** window (Dashboard and UDS page): opens the test report of a fault injection run (CSV) and measures every fault reaction again from the recorded frames: signal value, DTC, J1939 DM1 and missing message, with the recovery when the test asks for it.
 - The verdict of the test bench is compared with the verdict of the recording. When the evidence is not sufficient the row says so and gives the reason; it is never counted as passed or failed.
 - Double-click opens the frame of the reaction in the Trace view. The table is exported as Excel or CSV.
 - CLI: `rbgcan fault-check <trace> <report.csv> <out|-> --dbc a.dbc [--catalog c.cdd]`.

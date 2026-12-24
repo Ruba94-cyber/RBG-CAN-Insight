@@ -48,6 +48,19 @@ public sealed class FaultBaselineComparerTests
         Assert.Single(c.NotRun);
     }
 
+    [Fact]
+    public void TheExampleReportIsCompleteForEveryKindOfReaction()
+    {
+        var report = FaultTestReport.Parse("example", FaultTestReport.Example);
+        Assert.Equal((4, 0, true), (report.Runs.Count, report.SkippedLines, report.HasTimes));
+        Assert.All(FaultTestReport.Example.Split("\r\n", StringSplitOptions.RemoveEmptyEntries), line => Assert.Equal(42, line.Split(';').Length));
+        Assert.Equal([FaultReactionKind.Signal, FaultReactionKind.Dtc, FaultReactionKind.Dm1, FaultReactionKind.MessageMissing], report.Runs.Select(r => r.Definition!.Kind));
+        Assert.Equal(("ParkingBrake", "1", 500L, 800L), (report.Runs[0].Definition!.Signal, report.Runs[0].Definition!.Value, report.Runs[0].Definition!.LimitMs, report.Runs[0].Definition!.RecoveryLimitMs));
+        Assert.Equal("0123", report.Runs[1].Definition!.Dtc);
+        Assert.Equal((110, 3), (report.Runs[2].Definition!.Spn, report.Runs[2].Definition!.Fmi));
+        Assert.Equal(("CCVS1", 150L), (report.Runs[3].Definition!.Message, report.Runs[3].Definition!.GapMs));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

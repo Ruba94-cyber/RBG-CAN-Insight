@@ -9,9 +9,9 @@
 - The interface is available in Italian: **Language**, below Theme at the upper left, active at the next start. Menus, windows, tables, buttons and the main summaries are translated.
 - Still in English: the 12-chapter guide, the reports, several computed status messages and some values inside tables.
 
-## Fault reaction check and DITM
+## Fault reaction check
 
-- **Save for DITM** writes `RBG_Report_..._CANInsight.csv` beside the test report: one line per test with the result of the check, the reaction time and the recording. DITM 7.12 adds it to the imported test; the verdict of the test bench is never changed.
+- The result can be saved: it writes `RBG_Report_..._CANInsight.csv` beside the test report: one line per test with the result of the check, the reaction time and the recording. The verdict of the test bench is never changed.
 
 ## Interface
 
@@ -19,4 +19,4 @@
 
 ## Limits
 
-- The path from the CANalyzer suite to DITM was tested with a synthetic run, not with a recording from a vehicle or test bench.
+- The fault reaction check was tested with a synthetic run, not with a recording from a vehicle or test bench.

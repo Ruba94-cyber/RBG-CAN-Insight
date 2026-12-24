@@ -75,22 +75,39 @@ public partial class FaultTestsWindow : Window
         }
     }
 
-    private void OnSaveForDitmClick(object sender, RoutedEventArgs e)
+    private void OnSaveResultClick(object sender, RoutedEventArgs e)
     {
-        if (!_viewModel.CanSaveForDitm)
+        if (!_viewModel.CanSaveResult)
         {
             MessageBox.Show(this, Localization.UiText.Get("Open the report and the recording of this run first."), Title, MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
         var dialog = new SeamSaveFileDialog
         {
-            Title = Localization.UiText.Get("Save for DITM…"), Filter = "CSV (*.csv)|*.csv", FileName = _viewModel.DitmFileName, InitialDirectory = _viewModel.ReportFolder
+            Title = Localization.UiText.Get("Save check result…"), Filter = "CSV (*.csv)|*.csv", FileName = _viewModel.ResultFileName, InitialDirectory = _viewModel.ReportFolder
         };
         if (dialog.ShowDialog(this) != true) return;
         try
         {
-            System.IO.File.WriteAllText(dialog.FileName, _viewModel.BuildDitmFile(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(dialog.FileName))!),
+            System.IO.File.WriteAllText(dialog.FileName, _viewModel.BuildResultFile(System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(dialog.FileName))!),
                 new System.Text.UTF8Encoding(true));
+        }
+        catch (Exception exception) when (exception is System.IO.IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show(this, exception.Message, "Export failed", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void OnSaveExampleClick(object sender, RoutedEventArgs e)
+    {
+        var dialog = new SeamSaveFileDialog
+        {
+            Title = Localization.UiText.Get("Save example report…"), Filter = "CSV (*.csv)|*.csv", FileName = "Fault_test_report_example.csv"
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        try
+        {
+            System.IO.File.WriteAllText(dialog.FileName, Analysis.FaultTests.FaultTestReport.Example, new System.Text.UTF8Encoding(false));
         }
         catch (Exception exception) when (exception is System.IO.IOException or UnauthorizedAccessException)
         {

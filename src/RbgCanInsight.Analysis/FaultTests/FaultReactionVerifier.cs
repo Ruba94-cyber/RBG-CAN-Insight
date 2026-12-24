@@ -90,7 +90,7 @@ public sealed class FaultReactionVerifier
     {
         FaultReactionResult No(string why, int? frame = null) => new(run, TraceVerdict.NotVerifiable, null, null, frame, null, why);
         if (run.Definition is not { } what)
-            return No("The report has no times. Use the RBG CANalyzer Suite 1.0.0-rc.5 or later.");
+            return No("The report has no times.");
         if (run.FaultMs <= 0) return No("No frame was changed on the bench, so there is no fault to look at.");
         if (run.BenchVerdict == "ABORTED") return No("The test was aborted on the bench.");
         var w = new Window(run.StartMs * Ms + offset, run.FaultMs * Ms + offset, run.RemovedMs * Ms + offset, what);

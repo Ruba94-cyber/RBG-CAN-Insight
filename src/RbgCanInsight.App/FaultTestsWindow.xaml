@@ -33,8 +33,10 @@
                   AutomationProperties.AutomationId="faultTests.openFault" />
           <Button Content="{l:T 'Show reaction in Trace'}" Command="{Binding OpenReactionCommand}" Margin="0,0,8,6"
                   AutomationProperties.AutomationId="faultTests.openReaction" />
-          <Button Content="{l:T 'Save for DITM…'}" Click="OnSaveForDitmClick" Margin="0,0,8,6" AutomationProperties.AutomationId="faultTests.saveForDitm"
-                  ToolTip="{l:T 'Save the result next to the Excel report: DITM adds it to the tests, with the recording, when it imports that report.'}" />
+          <Button Content="{l:T 'Save check result…'}" Click="OnSaveResultClick" Margin="0,0,8,6" AutomationProperties.AutomationId="faultTests.saveResult"
+                  ToolTip="{l:T 'Save one line per test as CSV: result of the check, reaction time and recording. Other tools can read this file.'}" />
+          <Button Content="{l:T 'Save example report…'}" Click="OnSaveExampleClick" Margin="0,0,8,6" AutomationProperties.AutomationId="faultTests.saveExample"
+                  ToolTip="{l:T 'Save a report with one test for each kind of reaction: fill it in with the runs of your test bench.'}" />
           <Button Content="{l:T 'Export…'}" Click="OnExportClick" Margin="0,0,16,6" AutomationProperties.AutomationId="faultTests.export" />
           <TextBlock Text="{l:T 'Time offset [s]:'}" VerticalAlignment="Center" Margin="0,0,6,6" />
           <TextBox Text="{Binding OffsetText, UpdateSourceTrigger=PropertyChanged}" Width="80" Margin="0,0,8,6" VerticalAlignment="Center"

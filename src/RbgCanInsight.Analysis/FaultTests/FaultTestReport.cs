@@ -35,7 +35,7 @@ public sealed record FaultTestRun(
     };
 }
 
-/// <summary>The CSV report of the fault reaction tests written by the RBG CANalyzer Suite.</summary>
+/// <summary>The CSV report of the fault reaction tests; the columns are described in docs/USER_GUIDE.md.</summary>
 public sealed record FaultTestReport(string Name, bool HasTimes, IReadOnlyList<FaultTestRun> Runs, int SkippedLines)
 {
     private const string HeaderStart = "loop;test;requirement;message;fault;";
@@ -60,6 +60,16 @@ public sealed record FaultTestReport(string Name, bool HasTimes, IReadOnlyList<F
         }
     }
 
+    /// <summary>A report to copy and fill in: one test for each kind of reaction, all columns named.</summary>
+    public const string Example =
+        "loop;test;requirement;message;fault;changed_frames;reaction_ms;limit_ms;recovery_ms;verdict;remark;signal;expected;start_ms;fault_ms;removed_ms;end_ms;" +
+        "test_requirement;test_message;test_signal;reaction_message;reaction_signal;forced_value;expected_value;dtc;fault_type;from_byte;every_nth;reaction_kind;" +
+        "comparison;spn;fmi;reaction_limit_ms;recovery_limit_ms;before_ms;silence_ms;delay_ms;on_frames;off_frames;loops;checksum;checksum_byte\r\n" +
+        "1;1;REQ-SIGNAL;EEC1;2;20;300;500;50;PASS;;EngineSpeed;ParkingBrake = 1;1000;1250;1560;1610;REQ-SIGNAL;EEC1;EngineSpeed;CCVS1;ParkingBrake;0;1;;2;1;1;0;0;;;500;800;;;;;;;;\r\n" +
+        "1;2;REQ-DTC;EEC1;1;20;410;600;0;PASS;;;DTC 0123;3000;3250;3700;3700;REQ-DTC;EEC1;;;;;;0123;1;1;1;1;;;;600;0;;;;;;;;\r\n" +
+        "1;3;REQ-DM1;EEC1;1;20;390;600;100;PASS;;;DM1 SPN 110 FMI 3;5000;5250;5700;5800;REQ-DM1;EEC1;;;;;;;1;1;1;2;;110;3;600;800;;;;;;;;\r\n" +
+        "1;4;REQ-MISSING;EEC1;1;20;440;600;10;PASS;;;CCVS1: no frame for 150 ms;7000;7250;7750;7760;REQ-MISSING;EEC1;;CCVS1;;;;;1;1;1;3;;;;600;500;;150;;;;;;\r\n";
+
     public static FaultTestReport Load(string path)
     {
         if (new FileInfo(path).Length > MaxBytes) throw new InvalidDataException("The test report is too large.");
@@ -81,7 +91,7 @@ public sealed record FaultTestReport(string Name, bool HasTimes, IReadOnlyList<F
     {
         var lines = text.Split('\n');
         if (!lines[0].StartsWith(HeaderStart, StringComparison.Ordinal))
-            throw new InvalidDataException("This file is not a test report of the RBG CANalyzer Suite.");
+            throw new InvalidDataException("This file is not a fault test report: the header line is different.");
         var runs = new List<FaultTestRun>();
         var skipped = 0;
         var times = false;

@@ -4,7 +4,7 @@ using Xunit;
 
 namespace RbgCanInsight.GuiTests;
 
-/// <summary>Bench report against the recording, started the way the CANalyzer suite starts the application.</summary>
+/// <summary>Bench report against the recording, with the files named on the command line.</summary>
 [Trait("Category", "WindowsFlaUI")]
 public sealed class GuiFaultTestsTests
 {
@@ -23,10 +23,10 @@ public sealed class GuiFaultTestsTests
         var row = ui.Until(() => Control("faultTests.grid").FindAllDescendants(cf => cf.ByControlType(ControlType.DataItem))
             .FirstOrDefault(item => item.FindAllDescendants(cf => cf.ByName("REQ-DM1")).Length > 0), "row of the DM1 test");
         Assert.NotEmpty(row.FindAllDescendants(cf => cf.ByName("Confirmed")));
-        Control("faultTests.saveForDitm").Press();
+        Control("faultTests.saveResult").Press();
         var saved = Path.Combine(ui.Root, "RBG_Report_20261224_132010_CANInsight.csv");
         ui.ChooseFile(saved);
-        ui.Until(() => File.Exists(saved) ? "saved" : null, "file for DITM");
+        ui.Until(() => File.Exists(saved) ? "saved" : null, "file with the check result");
         Assert.Contains("RBG:RBG_Report_20261224_132010#1;CONFIRMED", File.ReadAllText(saved));
         row.Press();
         ui.Until(() => Control("faultTests.openReaction").IsEnabled ? "enabled" : null, "reaction frame");

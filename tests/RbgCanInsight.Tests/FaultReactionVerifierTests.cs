@@ -10,7 +10,7 @@ using Xunit;
 
 namespace RbgCanInsight.Tests;
 
-/// <summary>The fixture was produced by the CAPL code of the RBG CANalyzer Suite in its offline interpreter, not on a vehicle.</summary>
+/// <summary>The fixture was produced offline by simulated bench code, not on a vehicle.</summary>
 public sealed class FaultReactionVerifierTests
 {
     private static string Fixture(string name) => Path.Combine(AppContext.BaseDirectory, "fixtures", "fault_tests", name);

@@ -3,15 +3,15 @@ using System.Text;
 
 namespace RbgCanInsight.Analysis.FaultTests;
 
-/// <summary>The result of the check for DITM: one line per test, all loops together, found again by the "Unique ID" that the CANalyzer
-/// Suite writes in the sheet DITM_Import. The file is the whole contract; see docs/USER_GUIDE.md.</summary>
+/// <summary>The result of the check as a file for other tools: one line per test, all loops together. The columns are described in
+/// docs/USER_GUIDE.md.</summary>
 public static class FaultVerificationFile
 {
     public const string Suffix = "_CANInsight.csv";
     public const string Header =
         "RBG CAN Insight Verification;Unique ID;Result;Reaction ms;Recovery ms;Runs;Confirmed;Different;Not comparable;Recording;Tool Version;Remark";
 
-    /// <summary>The name DITM looks for next to the Excel report.</summary>
+    /// <summary>The proposed name: the name of the report with a fixed ending.</summary>
     public static string NameFor(FaultTestReport report) => report.Name + Suffix;
 
     /// <param name="folder">Where the file will be saved: recordings are written relative to it, so the folder can be moved.</param>

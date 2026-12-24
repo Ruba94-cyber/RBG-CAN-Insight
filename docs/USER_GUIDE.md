@@ -713,21 +713,20 @@ available in the library.
 
 ### Fault reaction check
 
-Checks a fault injection run of the **RBG CANalyzer Suite** (1.0.0-rc.5 or later) against the recording
-of the same measurement. The bench report supplies the time of each fault and the expected reaction;
+Checks a fault injection run on a test bench against the recording of the same measurement. The bench
+report is a CSV file that any tool can write (see *Format of the fault test report* below); it supplies the time of each fault and the expected reaction;
 RBG CAN Insight then looks for the reaction itself in the recorded frames and compares both verdicts.
 
 1. Open the recording and the DBC of the test (needed for signal reactions and missing messages).
 2. Choose **Fault test report…** on the Dashboard or **Fault reaction check** on the UDS page and open
    `RBG_Report_*.csv`. You can also drop the recording, DBC, CDD/ODX and report on the main window
-   together, or name them on the command line of `RbgCanInsight.exe`; the button **Analyse recording**
-   of the suite does that.
+   together, or name them on the command line of `RbgCanInsight.exe`.
 3. Read the **Comparison** column: *Confirmed* means the recording gives the same verdict, *DIFFERENT*
    means it does not. Double-click a row to open the frame of the reaction in the Trace view.
 
-4. **Save for DITM** writes `<report>_CANInsight.csv` beside the report, with one line per test. RBG - DITM 7.12
-   or later finds it by itself when you import the Excel report and shows it next to the verdict of the test
-   bench, which stays as it is. Keep the proposed name and folder.
+4. **Save check result…** writes `<report>_CANInsight.csv` with one line per test: result of the check
+   (`CONFIRMED`, `DIFFERENT`, `PARTIAL`, `NOT VERIFIABLE`), slowest reaction and recovery, number of runs and
+   the recording. Other tools can read it; the verdict of the test bench is not changed.
 
 5. **Compare with earlier report…** opens the report of an earlier run, for example with the previous ECU
    software, and adds three columns: verdict and time of then, difference in milliseconds, and *WORSE*,
@@ -749,9 +748,34 @@ A verdict is given only when the recording proves it. *INCONCLUSIVE* and *Not ve
 reason: reaction already present before the fault, recording ending too early, DBC missing, different
 values on two channels, or a time within 1 ms of the limit (the report has whole milliseconds).
 A DTC time is the time of the answer that showed it, so it depends on how often the DTCs were read.
-**Time offset** is only for recordings that were cut or shifted. Reports of older suite versions have
-no times and are listed without a verdict. The check was tested with synthetic runs of the suite's
-code, not yet with a recording from a vehicle.
+**Time offset** is only for recordings that were cut or shifted. Reports without the
+time columns are listed without a verdict. The check was tested with synthetic runs, not yet with a
+recording from a vehicle.
+
+**Format of the fault test report.** **Save example report…** writes a file with one test for each kind of
+reaction and all columns named: use it as a pattern for the output of your test bench. Text file (ANSI or UTF-8), `;` as separator, one line per run, no quotation
+marks. The header line must begin with the first eleven names of this table; the other columns are optional,
+but without them only the comparison of two reports is possible.
+
+| Column | Name | Content |
+| --- | --- | --- |
+| 1-2 | `loop`, `test` | Numbers from 1 |
+| 3-4 | `requirement`, `message` | Requirement and disturbed message, as text |
+| 5 | `fault` | 1 blocked, 2 forced value, 3 offset, 4 wrong length, 5 inverted bits, 6 frozen data, 7 duplicated |
+| 6 | `changed_frames` | Number of disturbed frames |
+| 7-9 | `reaction_ms`, `limit_ms`, `recovery_ms` | Whole milliseconds; 0 = did not happen |
+| 10-11 | `verdict`, `remark` | `PASS`, `FAIL` or `INCONCLUSIVE`; free text |
+| 12-13 | `signal`, `expected` | Disturbed signal; expected reaction as text |
+| 14-17 | | Start, fault, fault removed, end: milliseconds since the start of the measurement, 0 = did not happen |
+| 21-22, 24 | | Signal reaction: message, signal, value |
+| 25 | | DTC reaction: DTC in hexadecimal |
+| 29 | | Kind of reaction: 0 signal, 1 DTC, 2 DM1, 3 message missing |
+| 30 | | Signal comparison: 0 equal, 1 different, 2 greater, 3 smaller |
+| 31-32 | | DM1 reaction: SPN and FMI (above 31 = any) |
+| 33-34, 36 | | Limits in milliseconds: reaction, recovery, silence of a missing message |
+
+A complete line has at least 42 columns; columns that are not named here may be empty. Without columns 18 to 42
+the run is listed, but its reaction cannot be checked against the recording.
 
 ### Catalog consistency check (CDD / ODX / PDX)
 
@@ -1386,7 +1410,7 @@ Usage: rbgcan <command> [arguments]
   import-vector <in> [--out project.rbgproj] [--report summary.json]   non-destructively import Vector snapshot/XVP/sysvar/CFG folder metadata
   report timing <trace> <out.csv> [--p2-ms <n>] [--p2star-ms <n>] [--s3-ms <n>] [--nbs-ms <n>] [--ncr-ms <n>]   UDS/ISO-TP timing findings (P2, P2*, NRC 0x78, S3, N_Bs, N_Cr, STmin); exit 1 on errors
   report faults <trace> <out.csv> [--catalog <cdd|odx>]...  per-ECU fault memory table with status bits and decoded snapshot / extended data (DTC text and layouts from the catalogs)
-  fault-check <trace> <report.csv> <out|->  --dbc a.dbc [--dbc ...] [--catalog c.cdd ...] [--offset-ms <n>]   check the fault reactions of an RBG CANalyzer Suite test report
+  fault-check <trace> <report.csv> <out|->  --dbc a.dbc [--dbc ...] [--catalog c.cdd ...] [--offset-ms <n>]   check the fault reactions of a fault test report (CSV)
                                              against the recording; exit 1 when a verdict differs or the recording shows a failure
   report html|pdf <trace> <out> [--dbc a.dbc ...] [--catalog c.odx ...] [--project p.rbgproj] [--redact] [--stamp <text>] [--max-rows <n>] [--title <text>]
                                              self-contained diagnostic report (summary, ECU identity, conversations, DTC stories, events, conformance, transfers, security, annotations); --redact masks VIN, serial numbers, paths and authors; no timestamp unless --stamp is given, so repeated runs are byte-identical
