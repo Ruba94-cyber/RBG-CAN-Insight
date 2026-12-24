@@ -1095,11 +1095,16 @@ public sealed partial class MainViewModel
         if (!CanShowPerLoggerStatistics && _statisticsScope == "Per logger")
             StatisticsScope = "Combined";
 
+        var spans = _statistics.GroupBy(row => row.Channel).ToDictionary(g => g.Key,
+            g => (Start: g.Min(row => row.FirstTimestampNanoseconds), End: g.Max(row => row.LastTimestampNanoseconds)));
         _combinedStatisticsRows = _statistics
             .Select(row =>
             {
                 var (messageName, ecu) = ResolveStatisticsMessage(row);
-                return new StatisticsRowViewModel(row, messageName, ecu);
+                return new StatisticsRowViewModel(row, messageName, ecu)
+                {
+                    PresenceText = TraceStatistics.Presence(row, spans[row.Channel].Start, spans[row.Channel].End)
+                };
             })
             .ToList();
         RebuildTraceHealthRows();
@@ -1152,12 +1157,18 @@ public sealed partial class MainViewModel
                 !ReferenceEquals(sourceIndex, _traceSourceIndex) || _statisticsScope != "Per logger")
                 return;
 
+            var loggerSpans = results.GroupBy(item => (item.SourceIndex, item.Row.Channel)).ToDictionary(g => g.Key,
+                g => (Start: g.Min(item => item.Row.FirstTimestampNanoseconds), End: g.Max(item => item.Row.LastTimestampNanoseconds)));
             _sourceStatisticsRows = results.Select(item =>
             {
                 var (messageName, ecu) = ResolveStatisticsMessage(item.Row);
                 var fileName = SourceDisplayName.Label(sourceIndex.Paths[item.SourceIndex]);
                 return new StatisticsRowViewModel(item.Row, messageName, ecu, item.SourceIndex,
-                    $"Logger {item.SourceIndex + 1} · {fileName}");
+                    $"Logger {item.SourceIndex + 1} · {fileName}")
+                {
+                    PresenceText = TraceStatistics.Presence(item.Row, loggerSpans[(item.SourceIndex, item.Row.Channel)].Start,
+                        loggerSpans[(item.SourceIndex, item.Row.Channel)].End)
+                };
             }).ToList();
             _sourceStatisticsSnapshot = frames;
             _sourceStatisticsIndex = sourceIndex;

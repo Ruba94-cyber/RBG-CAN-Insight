@@ -8,7 +8,9 @@ public enum DtcProtocol
 {
     Uds,
     Obd,
-    J1939
+    J1939,
+    /// <summary>KWP2000 (ISO 14230-3); its status byte is shown as recorded and never interpreted.</summary>
+    Kwp
 }
 
 /// <summary>What a single observation says about a DTC (or about a clear command).</summary>
@@ -97,7 +99,7 @@ public sealed record DtcStory(
     {
         get
         {
-            var parts = new List<string> { $"{Protocol} {CodeText} on {Ecu}" };
+            var parts = new List<string> { $"{(Protocol == DtcProtocol.Kwp ? "KWP2000" : Protocol.ToString())} {CodeText} on {Ecu}" };
             parts.Add(string.Create(CultureInfo.InvariantCulture, $"{Steps.Count} step(s)"));
             if (ClearCount > 0) parts.Add(string.Create(CultureInfo.InvariantCulture, $"cleared {ClearCount}x"));
             if (ReappearCount > 0) parts.Add(string.Create(CultureInfo.InvariantCulture, $"reappeared {ReappearCount}x"));
@@ -211,8 +213,9 @@ public static class DtcLifecycleBuilder
             return;
         }
 
-        var present = o.Kind == DtcObservationKind.Active || o.Status is { } s && (s & PresentMask) != 0 ||
-                      o.Protocol == DtcProtocol.Obd && o.Kind == DtcObservationKind.Reported;
+        var present = o.Kind == DtcObservationKind.Active || o.Protocol == DtcProtocol.Uds && o.Status is { } s && (s & PresentMask) != 0 ||
+                      o.Protocol == DtcProtocol.J1939 && o.Status is { } j && (j & PresentMask) != 0 ||
+                      o.Protocol is DtcProtocol.Obd or DtcProtocol.Kwp && o.Kind == DtcObservationKind.Reported;
         var first = !b.Seen;
         if (first)
         {
@@ -239,7 +242,9 @@ public static class DtcLifecycleBuilder
         else if (o.Status is { } status && b.LastStatus is { } previous && status != previous)
         {
             b.Steps.Add(new DtcStoryStep(o.TimestampNanoseconds, DtcStoryStepKind.StatusChanged, status,
-                DescribeStatusChange(previous, status), frames));
+                o.Protocol == DtcProtocol.Kwp
+                    ? string.Create(CultureInfo.InvariantCulture, $"Status 0x{previous:X2} -> 0x{status:X2} (KWP2000, not interpreted)")
+                    : DescribeStatusChange(previous, status), frames));
         }
         else if (o.Status is null && !string.IsNullOrEmpty(o.Memory) && o.Memory != b.LastMemory && b.LastMemory.Length > 0)
         {
@@ -271,6 +276,10 @@ public static class DtcLifecycleBuilder
         var broadcast = clear.Ecu.Length == 0 || string.Equals(clear.Ecu, BroadcastEcu, StringComparison.Ordinal);
         if (!broadcast && !string.Equals(clear.Ecu, b.Ecu, StringComparison.OrdinalIgnoreCase)) return ClearCoverage.None;
         if (clear.Code is -1 or 0xFFFFFF || clear.Code == b.Code) return ClearCoverage.Certain;
+        // ISO 14230-3 names one group per system (top two bits of the code); what any other group holds is up to the ECU.
+        if (b.Protocol == DtcProtocol.Kwp)
+            return clear.Code is 0x0000 or 0x4000 or 0x8000 or 0xC000 && (b.Code & 0xC000) != clear.Code
+                ? ClearCoverage.None : ClearCoverage.Possible;
         if (b.Protocol != DtcProtocol.Uds) return ClearCoverage.None;
         // 0xFFFF33 / 0xFFFFD0 are the named functional groups; any other 0xFFFF00..0xFFFFFE value is a group this
         // trace cannot resolve, so it possibly covers every DTC (never proven, never ruled out).
@@ -360,6 +369,11 @@ public static class DtcObservationSources
         {
             var ecu = t.Endpoint.Ecu;
             var sid = t.Decoded.ServiceId;
+            if (t.Recognition?.Protocol == RecognitionProtocol.Kwp)
+            {
+                AddKwp(result, t);
+                continue;
+            }
             if (sid == 0x19)
             {
                 var response = t.Responses.LastOrDefault(r => r.Payload.Length > 0 && r.Payload[0] == 0x59);
@@ -404,6 +418,54 @@ public static class DtcObservationSources
             }
         }
         return result;
+    }
+
+    /// <summary>KWP2000 (ISO 14230-3) 0x18 and 0x13 code lists, 0x17 single code and 0x14 clear. Only layouts the
+    /// standard fixes are read: anything of another length is left to the conversation list.</summary>
+    private static void AddKwp(List<DtcObservation> result, DiagnosticTransaction t)
+    {
+        if (t.Request?.Payload is not { Length: > 0 } request) return;
+        var sid = request[0];
+        if (sid == 0x14)
+        {
+            if (request.Length < 3) return;
+            var group = (request[1] << 8) | request[2];
+            var kind = t.Outcome switch
+            {
+                DiagnosticOutcome.Positive => DtcObservationKind.ClearAcknowledged,
+                DiagnosticOutcome.Negative => DtcObservationKind.ClearRejected,
+                _ => DtcObservationKind.ClearUnanswered
+            };
+            var text = string.Create(CultureInfo.InvariantCulture, $"KWP2000 ClearDiagnosticInformation group 0x{group:X4}");
+            if (kind == DtcObservationKind.ClearRejected && t.Decoded.NegativeResponseText.Length > 0)
+                text += " · " + t.Decoded.NegativeResponseText;
+            // 0xFF00 is "all DTCs".
+            result.Add(new DtcObservation(t.EndTimestampNanoseconds, DtcProtocol.Kwp, t.Endpoint.Ecu, kind,
+                group == 0xFF00 ? -1 : group, $"0x{group:X4}", null, text, t.FrameIndices, t.Sequence));
+            return;
+        }
+        if (sid is not (0x13 or 0x17 or 0x18) || t.Outcome != DiagnosticOutcome.Positive) return;
+        var p = t.Responses.LastOrDefault(r => r.IsComplete && r.Payload.Length >= 2 && r.Payload[0] == sid + 0x40)?.Payload;
+        if (p is null) return;
+        int count = p[1];
+        // 0x13 lists codes alone, 0x18 code and status; 0x17 answers one code, then data only the maker defines.
+        var size = sid == 0x13 ? 2 : 3;
+        if (sid == 0x17)
+        {
+            if (count != 1 || p.Length < 5 || request.Length < 3 || p[2] != request[1] || p[3] != request[2]) return;
+        }
+        else if (p.Length != 2 + count * size) return;
+        for (var i = 0; i < count; i++)
+        {
+            var at = 2 + i * size;
+            var code = (p[at] << 8) | p[at + 1];
+            byte? status = size == 3 ? p[at + 2] : null;
+            var detail = status is { } s
+                ? string.Create(CultureInfo.InvariantCulture, $"KWP2000 service 0x{sid:X2} · status 0x{s:X2} (not interpreted)")
+                : string.Create(CultureInfo.InvariantCulture, $"KWP2000 service 0x{sid:X2} · listed without a status byte");
+            result.Add(new DtcObservation(t.EndTimestampNanoseconds, DtcProtocol.Kwp, t.Endpoint.Ecu,
+                DtcObservationKind.Reported, code, $"0x{code:X4}", status, detail, t.FrameIndices, t.Sequence));
+        }
     }
 
     /// <summary>OBD mode 03 (stored), 07 (pending), 0A (permanent) lists and mode 04 clears. Mode 04 does not

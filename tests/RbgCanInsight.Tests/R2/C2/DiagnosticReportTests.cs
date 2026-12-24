@@ -181,6 +181,7 @@ public sealed class DiagnosticReportTests
     [Fact]
     public void PdfAsciiHandlesTypographicCharacters()
     {
-        Assert.Equal("a - b ... ?", PdfReportWriter.Ascii("a \u00B7 b \u2026 \u00E4"));
+        // Latin-1 letters print as they are (the fonts use WinAnsiEncoding); anything else cannot and becomes "?".
+        Assert.Equal("a - b ... \u00E4 ?", PdfReportWriter.Ascii("a \u00B7 b \u2026 \u00E4 \u0107"));
     }
 }

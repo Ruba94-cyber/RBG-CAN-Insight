@@ -36,6 +36,11 @@ public sealed class DiagnosticConversationRowViewModel
         get
         {
             var parts = new List<string>();
+            // The explanation comes first: the strip is short and this is what a technician reads.
+            var meaning = DiagnosticConversationRows.NrcMeaning(Row.Conversation);
+            if (meaning.Length > 0) parts.Add("Meaning: " + meaning);
+            var pending = DiagnosticConversationRows.PendingText(Row.Conversation);
+            if (pending.Length > 0) parts.Add(pending);
             if (!string.IsNullOrWhiteSpace(Row.RequestText)) parts.Add("Request: " + Row.RequestText);
             parts.Add("Response: " + (string.IsNullOrWhiteSpace(Row.ResponseText) ? "none" : Row.ResponseText));
             if (Row.NrcText.Length > 0) parts.Add("Negative response code: " + Row.NrcText);

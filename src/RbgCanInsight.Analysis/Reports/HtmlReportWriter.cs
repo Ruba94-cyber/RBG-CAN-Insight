@@ -17,14 +17,14 @@ public static class HtmlReportWriter
     {
         ArgumentNullException.ThrowIfNull(model);
         var sb = new StringBuilder(16 * 1024);
-        sb.Append("<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\n");
+        sb.Append("<!doctype html>\n<html lang=\"").Append(model.Words.Language).Append("\"><head><meta charset=\"utf-8\">\n");
         sb.Append("<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'\">\n");
         sb.Append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n");
         sb.Append("<title>").Append(E(model.Title)).Append("</title>\n<style>").Append(Css).Append("</style></head><body>\n");
         sb.Append("<h1>").Append(E(model.Title)).Append("</h1>\n");
         sb.Append("<div class=\"muted\">")
-            .Append(model.GeneratedText.Length > 0 ? "Generated " + E(model.GeneratedText) : "Generation time not stamped")
-            .Append(model.Redacted ? " &middot; identifiers redacted" : "").Append("</div>\n");
+            .Append(E(model.GeneratedText.Length > 0 ? string.Format(model.Words.Generated, model.GeneratedText) : model.Words.NotStamped))
+            .Append(model.Redacted ? " &middot; " + E(model.Words.Redacted) : "").Append("</div>\n");
         sb.Append("<nav><ul>\n");
         foreach (var s in model.Sections)
             sb.Append("<li><a href=\"#").Append(E(s.Id)).Append("\">").Append(E(s.Title)).Append("</a></li>\n");
@@ -46,8 +46,9 @@ public static class HtmlReportWriter
                 }
                 sb.Append("</tbody></table>\n");
                 if (t.IsTruncated)
-                    sb.Append("<p class=\"muted\">Showing ").Append(t.Rows.Count.ToString("N0", System.Globalization.CultureInfo.InvariantCulture))
-                        .Append(" of ").Append(t.TotalRows.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)).Append(" rows.</p>\n");
+                    sb.Append("<p class=\"muted\">").Append(E(string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                        model.Words.Showing, t.Rows.Count.ToString("N0", System.Globalization.CultureInfo.InvariantCulture),
+                        t.TotalRows.ToString("N0", System.Globalization.CultureInfo.InvariantCulture)))).Append("</p>\n");
             }
             sb.Append("</section>\n");
         }

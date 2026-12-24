@@ -28,7 +28,7 @@ public sealed partial class MainViewModel
     /// <summary>Both decoded results and raw Trace rows must belong to
     /// the same object-identical capture; neither CAN IDs nor frame
     /// numbers establish provenance across a trace reload.</summary>
-    private bool IsDiagnosticSourceCurrent() =>
+    internal bool IsDiagnosticSourceCurrent() =>
         Uds.IsAnalysisForFrames(_framesSnapshot) &&
         Trace.IsSessionFrames(_framesSnapshot);
 

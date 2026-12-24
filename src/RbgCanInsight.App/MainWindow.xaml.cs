@@ -41,6 +41,8 @@ public partial class MainWindow : Window
         var navProfile = AppSettingsStore.LoadNavProfile();
         _announceEssentialUpgrade = navProfile.AnnounceUpgrade;
         _viewModel = new MainViewModel();
+        _viewModel.Insight.SignalsAroundRequested += (_, row) => ShowSignalsAround(row.Story.FirstSeenNanoseconds,
+            row.FirstFrameIndex, $"first report of {row.Code} on {row.Ecu}");
         _viewModel.InitializeNavProfile(navProfile.ShowAdvanced);
         _viewModel.ThemeIndex = AppSettingsStore.LoadThemeIndex();
         _viewModel.SelectedNavIndex = NavigationProfile.CoerceStartIndex(
@@ -1644,7 +1646,7 @@ public partial class MainWindow : Window
     /// <summary>Discover changes recorded in the SAME physical logger around the
     /// selected signal/time. Background scan reads immutable source timelines; the
     /// UI never labels temporal proximity as a diagnosed cause of a DTC.</summary>
-    private async void OnFindNearbySignalChangesClick(object sender, RoutedEventArgs e)
+    private void OnFindNearbySignalChangesClick(object sender, RoutedEventArgs e)
     {
         var focus = _viewModel.Signals.SelectedSeries;
         if (focus is null || focus.Samples.Count == 0)
@@ -1656,8 +1658,37 @@ public partial class MainWindow : Window
         var instant = _viewModel.PlotCursorNanoseconds;
         if (instant < 0 || instant < focus.Samples[0].TimestampNanoseconds)
             instant = focus.Samples[^1].TimestampNanoseconds;
+        ShowNearbyChanges(instant, $"{focus.MessageName}.{focus.SignalName}", focus, -1);
+    }
 
-        var timeAtSelection = instant;
+    private void OnUdsConversationSignalsClick(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel.Uds.SelectedConversationRow is not { FirstFrameIndex: >= 0 } row)
+        {
+            _viewModel.StatusText = "Select a conversation recorded on CAN first.";
+            return;
+        }
+        ShowSignalsAround(row.Row.TimestampNanoseconds, row.FirstFrameIndex, $"{row.Service} on {row.Ecu}");
+    }
+
+    /// <summary>The decoded signals that changed around an instant of the diagnostics (a DTC, a conversation).</summary>
+    private void ShowSignalsAround(long instant, int frameIndex, string subject)
+    {
+        if (!_viewModel.IsDiagnosticSourceCurrent() || (uint)frameIndex >= (uint)_viewModel.Frames.Count)
+        {
+            _viewModel.StatusText = "The events belong to a different trace. Wait for the analysis to finish before opening frames.";
+            return;
+        }
+        ShowNearbyChanges(instant, subject, null, frameIndex);
+    }
+
+    /// <summary>One window for both entries: around a plotted signal (<paramref name="focus"/>) or around a
+    /// diagnostic frame (<paramref name="sourceFrame"/>).</summary>
+    private async void ShowNearbyChanges(long timeAtSelection, string subject, PlotSeriesViewModel? focus, int sourceFrame)
+    {
+        var frames = _viewModel.Frames;
+        int? sourceIndex = sourceFrame < 0 ? null : _viewModel.CurrentTraceSourceIndex?.SourceAt(sourceFrame);
+        var channel = sourceFrame < 0 ? -1 : frames[sourceFrame].Channel;
         var seriesSnapshot = _viewModel.Signals.AllSeries.ToArray();
         // Reject duplicate source keys instead of guessing which ambiguous
         // DBC series should be plotted (and never crash a UI callback).
@@ -1691,7 +1722,7 @@ public partial class MainWindow : Window
 
         var heading = new TextBlock
         {
-            Text = UiText.Message($"Changes near t={timeAtSelection / 1e9:F6}s · {focus.MessageName}.{focus.SignalName}"),
+            Text = UiText.Message($"Changes near t={timeAtSelection / 1e9:F6}s · {subject}"),
             FontSize = 15,
             FontWeight = FontWeights.SemiBold,
             TextWrapping = TextWrapping.Wrap,
@@ -1701,13 +1732,21 @@ public partial class MainWindow : Window
         surface.Children.Add(heading);
         var explanation = new TextBlock
         {
-            Text = UiText.Message("Searching ±5 s, matching the original physical logger. " +
-                "Ranked by distance from the cursor; timing alone does NOT prove causality, ECU failure or DID/DTC identity."),
+            Text = UiText.Message(focus is null
+                ? "Searching ±5 s around the moment the recording first shows this. The fault may be older; a change close in time is not a proven cause."
+                : "Searching ±5 s, matching the original physical logger. " +
+                  "Ranked by distance from the cursor; timing alone does NOT prove causality, ECU failure or DID/DTC identity."),
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 0, 0, 10)
         };
         Grid.SetRow(explanation, 1);
         surface.Children.Add(explanation);
+
+        void CentrePlotOnIt()
+        {
+            _viewModel.Signals.SeekToTimestamp(timeAtSelection);
+            _viewModel.PlotCursorNanoseconds = timeAtSelection;
+        }
 
         var resultsGrid = new DataGrid
         {
@@ -1721,12 +1760,12 @@ public partial class MainWindow : Window
         resultsGrid.SetValue(System.Windows.Automation.AutomationProperties.AutomationIdProperty,
             "investigation.nearbyChangeGrid");
         static DataGridTextColumn Column(string header, string property, double width) =>
-            new() { Header = header, Binding = new System.Windows.Data.Binding(property),
+            new() { Header = UiText.Message(header), Binding = new System.Windows.Data.Binding(property),
                     Width = new DataGridLength(width), IsReadOnly = true };
         resultsGrid.Columns.Add(Column("Observed signal", nameof(NearbySignalCandidateRow.Signal), 190));
         resultsGrid.Columns.Add(Column("Recording / exact source", nameof(NearbySignalCandidateRow.Source), 250));
         resultsGrid.Columns.Add(Column("Time [s]", nameof(NearbySignalCandidateRow.TransitionTime), 98));
-        resultsGrid.Columns.Add(Column("Offset from cursor", nameof(NearbySignalCandidateRow.RelativeTime), 120));
+        resultsGrid.Columns.Add(Column(focus is null ? "Offset" : "Offset from cursor", nameof(NearbySignalCandidateRow.RelativeTime), 120));
         resultsGrid.Columns.Add(Column("Recorded change", nameof(NearbySignalCandidateRow.Values), 145));
         resultsGrid.Columns.Add(Column("Trace frame evidence", nameof(NearbySignalCandidateRow.OriginalFrames), 135));
         Grid.SetRow(resultsGrid, 2);
@@ -1745,6 +1784,7 @@ public partial class MainWindow : Window
         {
             if (resultsGrid.SelectedItem is not NearbySignalCandidateRow picked) return;
             picked.Series.IsPlotted = true;
+            CentrePlotOnIt();
             _viewModel.StatusText = $"Added {picked.Signal} from the recorded source to the main plot. Temporal proximity is not causality.";
         };
         actions.Children.Add(addSelected);
@@ -1756,11 +1796,38 @@ public partial class MainWindow : Window
             if (resultsGrid.ItemsSource is not IReadOnlyList<NearbySignalCandidateRow> results) return;
             foreach (var candidate in results.Take(5))
                 candidate.Series.IsPlotted = true;
+            CentrePlotOnIt();
             _viewModel.StatusText = $"Added {Math.Min(5, results.Count)} temporally nearby signals. Review original frame evidence before conclusions.";
         };
         actions.Children.Add(addTopFive);
         resultsGrid.SelectionChanged += (_, _) => addSelected.IsEnabled =
             resultsGrid.SelectedItem is NearbySignalCandidateRow;
+        void OpenInTrace(int frameIndex)
+        {
+            if (!ReferenceEquals(_viewModel.Frames, frames) || (uint)frameIndex >= (uint)frames.Count)
+                _viewModel.StatusText = "The decoded trace changed while searching. Reopen this analysis on the current source.";
+            else
+                _viewModel.OpenTraceFrame(frameIndex);
+        }
+
+        var openChange = new Button { Content = UiText.Message("Open the change in Trace"), Padding = new Thickness(12, 5, 12, 5),
+            Margin = new Thickness(8, 0, 0, 0), IsEnabled = false };
+        openChange.SetValue(System.Windows.Automation.AutomationProperties.AutomationIdProperty, "investigation.nearbyOpenChange");
+        openChange.Click += (_, _) =>
+        {
+            if (resultsGrid.SelectedItem is NearbySignalCandidateRow row) OpenInTrace(row.Evidence.After.FrameIndex);
+        };
+        resultsGrid.SelectionChanged += (_, _) => openChange.IsEnabled = resultsGrid.SelectedItem is NearbySignalCandidateRow;
+        actions.Children.Add(openChange);
+        if (sourceFrame >= 0)
+        {
+            var openSource = new Button { Content = UiText.Message("Open the diagnostic frame"), Padding = new Thickness(12, 5, 12, 5),
+                Margin = new Thickness(8, 0, 0, 0) };
+            openSource.SetValue(System.Windows.Automation.AutomationProperties.AutomationIdProperty, "investigation.nearbyOpenSource");
+            openSource.Click += (_, _) => OpenInTrace(sourceFrame);
+            actions.Children.Add(openSource);
+        }
+        actions.LastChildFill = false;
         Grid.SetRow(actions, 3);
         surface.Children.Add(actions);
         popup.Content = surface;
@@ -1774,14 +1841,20 @@ public partial class MainWindow : Window
 
         try
         {
-            var findings = await Task.Run(() => RbgCanInsight.Analysis.NearbySignalChangeFinder.Find(
-                seriesSnapshot.Select(item => item.Timeline).ToArray(),
-                focus.Timeline, timeAtSelection, cancellationToken: cancellation.Token),
-                cancellation.Token);
+            var findings = await Task.Run(() =>
+            {
+                var timelines = seriesSnapshot.Select(item => item.Timeline).ToArray();
+                return focus is null
+                    ? RbgCanInsight.Analysis.NearbySignalChangeFinder.FindAround(timelines, sourceIndex, channel,
+                        timeAtSelection, cancellationToken: cancellation.Token)
+                    : RbgCanInsight.Analysis.NearbySignalChangeFinder.Find(timelines, focus.Timeline, timeAtSelection,
+                        cancellationToken: cancellation.Token);
+            }, cancellation.Token);
             if (closed) return;
             // Never show results from a replaced trace or silently match new
             // series that merely reuse the same name/source identifier.
-            if (!_viewModel.Signals.AllSeries.Any(item => ReferenceEquals(item, focus)))
+            if (!ReferenceEquals(_viewModel.Frames, frames) || seriesSnapshot.Length > 0 &&
+                !_viewModel.Signals.AllSeries.Any(item => ReferenceEquals(item, focus ?? seriesSnapshot[0])))
             {
                 explanation.Text = UiText.Message("The decoded trace changed while searching. Reopen this analysis on the current source.");
                 return;
@@ -1791,7 +1864,9 @@ public partial class MainWindow : Window
                 .ToArray();
             resultsGrid.ItemsSource = rows;
             addTopFive.IsEnabled = rows.Length > 0;
-            explanation.Text = UiText.Message(rows.Length == 0
+            explanation.Text = UiText.Message(seriesSnapshot.Length == 0
+                ? "No decoded signals yet. Load the DBC of this bus and open this again to see what changed."
+                : rows.Length == 0
                 ? "No other decoded signal made a recorded value transition within ±5 s on this logger. This does not rule out an intermittent fault or missing DBC evidence."
                 : $"{rows.Length} source-backed nearby signal transitions (best match per signal). " +
                   "Click a row to add that exact signal, or add the first five. Temporal proximity is NOT proof of fault causality.");

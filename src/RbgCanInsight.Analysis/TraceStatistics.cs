@@ -55,6 +55,23 @@ public static class TraceStatistics
     /// sends) rather than unusually slow.</summary>
     private const double BurstRatioThreshold = 0.4;
 
+    /// <summary>Says when a periodic identifier was silent at the start or the end of its channel's recording: at
+    /// least 1 s, 5 average periods and twice its longest gap, so slow or event messages are not flagged. Empty when
+    /// it was there throughout or has fewer than 5 frames.</summary>
+    public static string Presence(MessageStatisticsRow row, long channelStartNanoseconds, long channelEndNanoseconds)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        if (row.FrameCount < 5 || row.AveragePeriodMilliseconds <= 0) return string.Empty;
+        var quiet = 1e6 * Math.Max(1000, Math.Max(5 * row.AveragePeriodMilliseconds, 2 * row.MaxPeriodMilliseconds));
+        var late = row.FirstTimestampNanoseconds - channelStartNanoseconds > quiet;
+        var early = channelEndNanoseconds - row.LastTimestampNanoseconds > quiet;
+        string S(long ns) => (ns / 1e9).ToString("F3", System.Globalization.CultureInfo.InvariantCulture);
+        return late && early ? $"Only from {S(row.FirstTimestampNanoseconds)} s to {S(row.LastTimestampNanoseconds)} s"
+            : late ? $"Starts at {S(row.FirstTimestampNanoseconds)} s"
+            : early ? $"Stops at {S(row.LastTimestampNanoseconds)} s"
+            : string.Empty;
+    }
+
     /// <summary>
     /// Computes legacy channel/ID statistics. This signature has no original-logger identity,
     /// so same-ID frames from merged sources remain in one group; use <see cref="ComputeBySource"/>

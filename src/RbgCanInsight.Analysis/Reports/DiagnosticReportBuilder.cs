@@ -33,7 +33,16 @@ public static class DiagnosticReportBuilder
             return new ReportTableModel(caption, headers, shown, all.Count);
         }
 
-        var sections = new List<ReportSection>
+        var redacted = options.Redact || options.Redactor is not null;
+        var sections = options.DtcOnly ? new List<ReportSection>
+        {
+            Summary(input, data, options, Table, r),
+            Identity(data, Table, r),
+            DtcStories(data, Table, compact: true),
+            SignalsAroundDtcs(input, data, Table, cancellationToken),
+            DtcExchanges(data, Table),
+            Appendix(input, options, Table, r)
+        } : new List<ReportSection>
         {
             Summary(input, data, options, Table, r),
             Identity(data, Table, r),
@@ -46,7 +55,7 @@ public static class DiagnosticReportBuilder
             Annotations(input, Table, r),
             Appendix(input, options, Table, r)
         };
-        return new DiagnosticReportModel(r.Redact(options.Title), options.GeneratedText ?? "", options.Redact || options.Redactor is not null, sections);
+        return new DiagnosticReportModel(r.Redact(options.Title), options.GeneratedText ?? "", redacted, sections);
     }
 
     private delegate ReportTableModel TableFactory(string caption, string[] headers, IEnumerable<string[]> rows);
@@ -149,9 +158,9 @@ public static class DiagnosticReportBuilder
                 N(g.Count(x => x.OutcomeKind == ConversationOutcomeKind.NoResponse)),
                 N(g.Count(x => x.OutcomeKind is not (ConversationOutcomeKind.Ok or ConversationOutcomeKind.Negative or ConversationOutcomeKind.NoResponse)))
             }));
-        var notable = table("Conversations that were not OK", ["Time [s]", "ECU", "Service", "Subject", "Outcome", "Frame"],
+        var notable = table("Conversations that were not OK", ["Time [s]", "ECU", "Service", "Subject", "Outcome", "What it means", "Frame"],
             list.Where(x => x.OutcomeKind != ConversationOutcomeKind.Ok).OrderBy(x => x.TimestampNanoseconds).ThenBy(x => x.Sequence)
-                .Select(x => new[] { Sec(x.TimestampNanoseconds), x.Ecu, x.Service, x.Subject, x.OutcomeText, Frame(x.FrameIndices.Count > 0 ? x.FrameIndices[0] : -1) }));
+                .Select(x => new[] { Sec(x.TimestampNanoseconds), x.Ecu, x.Service, x.Subject, x.OutcomeText, Explanation(x), Frame(x.FrameIndices.Count > 0 ? x.FrameIndices[0] : -1) }));
         var readings = list.Where(x => x.CatalogText.Length > 0)
             .GroupBy(x => AiTraceContextExport.CatalogReading(x, redact), StringComparer.Ordinal)
             .OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal).ToList();
@@ -165,30 +174,91 @@ public static class DiagnosticReportBuilder
             [$"{N(list.Count)} conversations (a request with its response, or a broadcast message)."], summary, notable, catalogTable);
     }
 
+    private const int MaxDtcsWithSignals = 30;
+    private const int MaxSignalsPerDtc = 10;
+
+    private static ReportSection SignalsAroundDtcs(DiagnosticReportInput input, DiagnosticReportData data, TableFactory table,
+        CancellationToken cancellationToken)
+    {
+        const string title = "Signals around the first report of each DTC";
+        if (data.Insight.DtcStories.Count == 0)
+            return Section("dtc-signals", title, ["No diagnostic trouble codes, so there is nothing to compare."]);
+        if (input.Signals.Count == 0)
+            return Section("dtc-signals", title, ["No signals were decoded (no DBC loaded), so changes cannot be listed."]);
+        var stories = data.Insight.DtcStories.OrderBy(s => s.FirstSeenNanoseconds).ThenBy(s => s.CodeText, StringComparer.Ordinal).ToList();
+        var rows = new List<string[]>();
+        foreach (var story in stories.Take(MaxDtcsWithSignals))
+        {
+            var frame = DtcStoryRow.Build([story])[0].FirstFrameIndex;
+            if (frame < 0 || frame >= input.Frames.Count) continue;
+            foreach (var hit in NearbySignalChangeFinder.FindAround(input.Signals, input.SourceAt?.Invoke(frame),
+                         input.Frames[frame].Channel, story.FirstSeenNanoseconds, maximumResults: MaxSignalsPerDtc,
+                         cancellationToken: cancellationToken))
+                rows.Add([story.CodeText, story.Ecu, Sec(story.FirstSeenNanoseconds),
+                    $"CAN {hit.Timeline.Channel + 1} · {hit.Timeline.Message.Name}.{hit.Timeline.Signal.Name}",
+                    $"{hit.Before.Value.ToString("G6", Inv)} -> {hit.After.Value.ToString("G6", Inv)} {hit.Timeline.Signal.Unit}".TrimEnd(),
+                    (hit.OffsetNanoseconds / 1e9).ToString("+0.000;-0.000;0.000", Inv), Frame(hit.After.FrameIndex)]);
+        }
+        var paragraphs = new List<string>
+        {
+            "Decoded signals that changed value within 5 s of the first report, nearest first. The first report is when the recording first shows the code, which may be later than the fault. A change close in time is not a proven cause."
+        };
+        if (stories.Count > MaxDtcsWithSignals)
+            paragraphs.Add($"Only the first {MaxDtcsWithSignals} of {stories.Count} DTCs are listed.");
+        return Section("dtc-signals", title, paragraphs.ToArray(),
+            table("Signal changes", ["DTC", "ECU", "First report [s]", "Signal", "Change", "Offset [s]", "Frame"], rows));
+    }
+
+    private static ReportSection DtcExchanges(DiagnosticReportData data, TableFactory table)
+    {
+        const string title = "Diagnostic exchanges about DTCs";
+        // J1939 DM broadcasts repeat every second; their history is in the DTC section.
+        var list = data.Conversations.Where(c => c.Protocol != RecognitionProtocol.J1939Dm &&
+                (c.Service.Contains("DTC", StringComparison.OrdinalIgnoreCase) ||
+                 c.Service.Contains("TroubleCodes", StringComparison.OrdinalIgnoreCase) ||
+                 c.Service.Contains("DiagnosticInformation", StringComparison.OrdinalIgnoreCase)))
+            .OrderBy(c => c.TimestampNanoseconds).ThenBy(c => c.Sequence).ToList();
+        if (list.Count == 0)
+            return Section("dtc-exchanges", title, ["No request to read or clear DTCs was recorded."]);
+        return Section("dtc-exchanges", title, ["Requests to read or clear trouble codes and their answers."],
+            table("DTC requests", ["Time [s]", "ECU", "Service", "Subject", "Outcome", "What it means", "Frame"],
+                list.Select(c => new[] { Sec(c.TimestampNanoseconds), c.Ecu, c.Service, c.Subject, c.OutcomeText, Explanation(c),
+                    Frame(c.FrameIndices.Count > 0 ? c.FrameIndices[0] : -1) })));
+    }
+
+    private static string Explanation(DiagnosticConversation c) => string.Join(". ",
+        new[] { DiagnosticConversationRows.NrcMeaning(c), DiagnosticConversationRows.PendingText(c) }.Where(t => t.Length > 0));
+
     // ---------------------------------------------------------------------------------------------- DTC stories
 
-    private static ReportSection DtcStories(DiagnosticReportData data, TableFactory table)
+    private static ReportSection DtcStories(DiagnosticReportData data, TableFactory table, bool compact = false)
     {
         var stories = data.Insight.DtcStories;
         if (stories.Count == 0)
             return Section("dtc", "DTC stories", ["No diagnostic trouble codes were read or cleared."]);
         var ordered = stories.OrderBy(s => s.FirstSeenNanoseconds).ThenBy(s => s.Ecu, StringComparer.Ordinal)
             .ThenBy(s => s.CodeText, StringComparer.Ordinal).ThenBy(s => s.Protocol).ToList();
-        var catalog = !data.Insight.Catalog.IsEmpty;
-        var overview = table("DTCs",
-            catalog
-                ? ["ECU", "DTC", "Protocol", "First seen [s]", "Last seen [s]", "Clears", "Reappeared", "Last status", "Summary", "Catalog description"]
-                : ["ECU", "DTC", "Protocol", "First seen [s]", "Last seen [s]", "Clears", "Reappeared", "Last status", "Summary"],
-            ordered.Select(s =>
+        // Catalog text, or the J1939-73 failure mode of a J1939 code.
+        var descriptions = DtcStoryRow.Build(ordered, null, data.Insight.Catalog)
+            .ToDictionary(row => row.Story, row => row.DescriptionText, ReferenceEqualityComparer.Instance as IEqualityComparer<DtcStory>);
+        var catalog = descriptions.Values.Any(text => text.Length > 0);
+        var description = data.Insight.Catalog.IsEmpty ? "Description" : "Catalog description";
+        // The DTC report keeps the table narrow enough to print: long texts get a table of their own.
+        var headers = new List<string> { "ECU", "DTC", "Protocol", "First seen [s]", "Last seen [s]", "Clears", "Reappeared", "Last status" };
+        if (!compact) headers.Add("Summary");
+        if (!compact && catalog) headers.Add(description);
+        var overview = table("DTCs", headers.ToArray(), ordered.Select(s =>
+        {
+            var cells = new List<string>
             {
-                var cells = new List<string>
-                {
-                    s.Ecu, s.CodeText, s.Protocol.ToString(), Sec(s.FirstSeenNanoseconds), Sec(s.LastSeenNanoseconds), N(s.ClearCount),
-                    N(s.ReappearCount), s.LastStatus is { } st ? "0x" + st.ToString("X2", Inv) : "n/a", s.Summary
-                };
-                if (catalog) cells.Add(s.Protocol == DtcProtocol.Uds ? data.Insight.Catalog.DtcText(s.Code) : "");
-                return cells.ToArray();
-            }));
+                s.Ecu, s.CodeText, s.Protocol == DtcProtocol.Kwp ? "KWP2000" : s.Protocol.ToString(), Sec(s.FirstSeenNanoseconds),
+                Sec(s.LastSeenNanoseconds), N(s.ClearCount), N(s.ReappearCount),
+                s.LastStatus is { } st ? "0x" + st.ToString("X2", Inv) : "n/a"
+            };
+            if (!compact) cells.Add(s.Summary);
+            if (!compact && catalog) cells.Add(descriptions[s]);
+            return cells.ToArray();
+        }));
         var steps = table("DTC lifecycle steps", ["DTC", "ECU", "Time [s]", "Step", "Detail", "Frame"],
             ordered.SelectMany(s => s.Steps.OrderBy(x => x.TimestampNanoseconds).Select(x => new[]
             {
@@ -196,7 +266,10 @@ public static class DiagnosticReportBuilder
             })));
         return Section("dtc", "DTC stories",
             ["What the trace shows about each DTC of each ECU. \"Cleared\" means a clear command was acknowledged, not that the fault is gone."],
-            overview, steps);
+            compact && catalog
+                ? [overview, table("DTC descriptions", ["DTC", "ECU", description],
+                    ordered.Where(s => descriptions[s].Length > 0).Select(s => new[] { s.CodeText, s.Ecu, descriptions[s] })), steps]
+                : [overview, steps]);
     }
 
     // ---------------------------------------------------------------------------------------------- events

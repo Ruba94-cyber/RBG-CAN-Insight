@@ -64,6 +64,7 @@ public static class DiagnosticInsightBuilder
 
         var observations = new List<DtcObservation>(DtcObservationSources.FromUds(transactions));
         observations.AddRange(DtcObservationSources.FromObd(obdTransactions ?? ObdDecoder.Decode(frames, cancellationToken: cancellationToken)));
+        observations.AddRange(J1939DmLifecycle.StoryObservations(frames, null, cancellationToken));
         var stories = DtcLifecycleBuilder.Build(observations, cancellationToken).Stories;
         cancellationToken.ThrowIfCancellationRequested();
 

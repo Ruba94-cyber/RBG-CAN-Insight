@@ -343,6 +343,21 @@ public static class J1939DmLifecycle
         return new J1939DmLifecycleResult(events, dtcs, observations);
     }
 
+    /// <summary>The DM1/DM2/DM4/DM12/DM23 and clear observations for the DTC history. When diagnostic messages were
+    /// recorded on more than one CAN channel the ECU name carries the channel: the same source address on two buses
+    /// is not the same ECU.</summary>
+    public static IReadOnlyList<DtcObservation> StoryObservations(
+        IReadOnlyList<CanFrame> frames, Func<int, int>? sourceAt = null, CancellationToken cancellationToken = default)
+    {
+        var observations = Analyze(frames, sourceAt, cancellationToken).Observations;
+        int? ChannelOf(DtcObservation o) => o.Ecu.Length > 0 && o.FrameIndices.Count > 0 &&
+            (uint)o.FrameIndices[0] < (uint)frames.Count ? frames[o.FrameIndices[0]].Channel : null;
+        if (observations.Select(ChannelOf).Where(c => c is not null).Distinct().Count() < 2) return observations;
+        return observations.Select(o => ChannelOf(o) is { } channel
+            ? o with { Ecu = string.Create(CultureInfo.InvariantCulture, $"{o.Ecu} (CAN {channel + 1})") }
+            : o).ToArray();
+    }
+
     public static string EcuLabel(byte sourceAddress) =>
         string.Create(CultureInfo.InvariantCulture, $"SA 0x{sourceAddress:X2}");
 

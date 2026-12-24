@@ -55,7 +55,7 @@ The Welcome never reappears on its own. Reopen it with **Welcome & help** in the
 ### Language
 
 **Language**, below **Theme** at the upper left, switches the interface between English and Italian. The change takes effect at the
-next start. The exported reports and some rare detailed messages stay in English; names that come from your files are never changed.
+next start. The exported reports (except the DTC report, which follows the interface language) and some rare detailed messages stay in English; names that come from your files are never changed.
 
 ### Next steps panel
 
@@ -270,6 +270,7 @@ Conversations lists every diagnostic exchange in plain language, one row per req
 
 - The filter offers **All**, **Problems** (negative, missing or malformed), **DTC** and **DID reads**. Two more drop-downs narrow by protocol and by certainty, the search box matches ECU, service, DID, DTC or outcome, and every column header sorts.
 - Hover a row for the reason behind its certainty badge. The detail strip below the list shows the request and response details.
+- The detail strip explains a UDS negative response code in plain words and says how many times the ECU asked to wait (response pending, 0x78) and after how long the final answer came. **Signals around** lists the decoded signals that changed within 5 s of the selected conversation.
 - **Open raw frames** (or a double-click on the row) jumps to the first raw CAN frame of the selected conversation in the Trace. The event strip above the plot uses the same conversations.
 
 #### Overview
@@ -493,7 +494,7 @@ between workstations or portable folders.
 An advanced view (turn on **Show advanced views**) that gathers what the trace and its diagnostic conversations say about the vehicle. A row of tabs switches between five panes; nothing shifts when you change tab.
 
 - **Events**: every vehicle event in one grid (time, category, detector, severity, ECU/source, description) with category and severity filters and a search box. Double-click a row, or press **Open frame**, to jump to its first frame in the Trace. Clicking an event in the plot event strip selects the same event here.
-- **DTC stories**: one row per DTC with its occurrences and status transitions, in time order. The detail text lists each transition.
+- **DTC stories**: one row per DTC with its occurrences and status transitions, in time order. The detail text lists each transition. UDS, OBD-II and J1939 (DM1, DM2, DM4, DM12, DM23 and the DM3 / DM11 clears) are listed together; a J1939 code shows the failure mode that SAE J1939-73 gives for its FMI. When J1939 messages were recorded on more than one CAN channel, the ECU name carries the channel. KWP2000 codes (0x18, 0x13, 0x17, clear 0x14) are listed too, marked KWP2000, when a loaded CDD or ODX describes a KWP2000 ECU; their status byte is shown as recorded and not interpreted, and a clear of one group only is never counted as confirmed. **Signals around first report** lists the decoded signals that changed within 5 s of the first report (a DBC must be loaded), lets you add them to the plot and open the frames. The first report is when the recording first shows the code; the fault can be older, and a change close in time is not a proven cause. **Export DTC report…** saves one HTML or PDF file for a colleague: ECU identity, DTC history, the signals around each first report (up to 30 DTCs, 10 signals each) and the requests that read or cleared trouble codes. Identity masking applies. With the interface in Italian the report is in Italian; names from your files and official code names stay as they are.
 - **ECU identity**: one card per ECU (VIN, part and software numbers, calibration identifiers...) built from the recorded identification reads. **Mask VINs** is on by default.
 - **Flash, security and state**: transfer sessions (blocks, throughput, outcome), the SecurityAccess timeline and the ECU state lanes (session and security level over time). Seeds and keys are never shown; only their lengths and the outcome are listed.
 - **Conformance**: UDS, ISO-TP and declared-versus-observed findings in one grid grouped by rule, with a severity filter, a source filter, a search box and a catalog selector (it lists the catalogs you already loaded). The detail text shows the caveat of the rule and the first frames involved. **Export CSV...** saves the filtered list.
@@ -1103,6 +1104,11 @@ position. From there you can plot, watch or open a dedicated quick plot for each
 The Statistics workspace lists per-identifier figures computed from the loaded trace:
 frame count, average rate, min/avg/max period, jitter and DLC range. Columns are sortable;
 the search box filters by ID, message name or channel.
+
+Without a database a 29-bit identifier shows the PGN and source address as SAE J1939 would read them,
+marked with "?" because the bus may use another protocol. **Presence** says when a periodic identifier
+(at least 5 frames) was silent at the start or at the end of its channel's recording for more than 1 s,
+5 average periods and twice its longest gap.
 
 Use **Compare trace...** to load a second offline trace and compare frame counts and
 message rates per bus/ID. The comparison table marks IDs as added, missing, changed or

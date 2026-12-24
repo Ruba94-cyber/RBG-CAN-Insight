@@ -16,7 +16,10 @@ public sealed record ReportTableModel(string Caption, IReadOnlyList<string> Head
 public sealed record ReportSection(string Id, string Title, IReadOnlyList<string> Paragraphs, IReadOnlyList<ReportTableModel> Tables);
 
 /// <summary>Format-independent diagnostic report: every writer (HTML, PDF) renders exactly this model.</summary>
-public sealed record DiagnosticReportModel(string Title, string GeneratedText, bool Redacted, IReadOnlyList<ReportSection> Sections);
+public sealed record DiagnosticReportModel(string Title, string GeneratedText, bool Redacted, IReadOnlyList<ReportSection> Sections)
+{
+    public ReportWords Words { get; init; } = ReportWords.English;
+}
 
 public sealed record DiagnosticReportOptions
 {
@@ -26,6 +29,9 @@ public sealed record DiagnosticReportOptions
     public bool Redact { get; init; }
     public int VinVisibleCharacters { get; init; } = 4;
     public int MaxRowsPerTable { get; init; } = 200;
+    /// <summary>Only what a colleague needs about the trouble codes: identity, DTC history, the signals around each
+    /// first report and the diagnostic exchanges about DTCs.</summary>
+    public bool DtcOnly { get; init; }
     public IRedactor? Redactor { get; init; }
 
     internal IRedactor EffectiveRedactor => Redactor ?? (Redact ? new DefaultRedactor(VinVisibleCharacters) : NullRedactor.Instance);
@@ -68,4 +74,10 @@ public sealed record DiagnosticReportInput(
     IReadOnlyList<KeyValuePair<string, string>>? ImportHealth = null,
     IReadOnlyList<ProjectMarker>? Markers = null,
     IReadOnlyList<ProjectAnnotation>? Annotations = null,
-    IReadOnlyList<KeyValuePair<string, string>>? Settings = null);
+    IReadOnlyList<KeyValuePair<string, string>>? Settings = null)
+{
+    /// <summary>Decoded signals of the recording, for "what changed around the first report" of a DTC report.</summary>
+    public IReadOnlyList<SignalTimeline> Signals { get; init; } = [];
+    /// <summary>Logger of a frame in a recording merged from several; null when there is one source.</summary>
+    public Func<int, int>? SourceAt { get; init; }
+}
