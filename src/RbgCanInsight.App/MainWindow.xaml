@@ -277,8 +277,8 @@
               <StackPanel>
                 <TextBlock Text="{l:T '1 · CAN TRACE'}" Style="{StaticResource MutedText}" FontSize="11" FontWeight="Bold" />
                 <TextBlock Text="{Binding TraceName, TargetNullValue='—', FallbackValue='—'}" FontSize="15" FontWeight="SemiBold" Margin="0,6,0,2" TextTrimming="CharacterEllipsis" />
-                <TextBlock Text="{Binding TraceSummary}" Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,0,0,4" />
-                <TextBlock Text="{Binding TraceWorkspaceSummary}" Style="{StaticResource MutedText}" TextTrimming="CharacterEllipsis" Margin="0,0,0,8" />
+                <TextBlock Text="{Binding TraceSummary, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,0,0,4" />
+                <TextBlock Text="{Binding TraceWorkspaceSummary, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}" TextTrimming="CharacterEllipsis" Margin="0,0,0,8" />
                 <Button Content="{l:T 'Open trace…'}" Style="{StaticResource AccentButton}" HorizontalAlignment="Left"
                         Command="{Binding OpenTraceCommand}" />
                 <Button Content="{l:T 'Open session folder…'}" HorizontalAlignment="Left" Margin="0,6,0,0"
@@ -295,8 +295,8 @@
             <Border Style="{StaticResource Card}" Margin="0,0,12,0">
               <StackPanel>
                 <TextBlock Text="{l:T '2 · DBC DATABASES'}" Style="{StaticResource MutedText}" FontSize="11" FontWeight="Bold" />
-                <TextBlock Text="{Binding DbcSummary}" FontSize="15" FontWeight="SemiBold" Margin="0,6,0,2" TextWrapping="Wrap" />
-                <TextBlock Text="{Binding DecodeCoverageSummary}" Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,0,0,10" />
+                <TextBlock Text="{Binding DbcSummary, Converter={StaticResource SummaryText}}" FontSize="15" FontWeight="SemiBold" Margin="0,6,0,2" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding DecodeCoverageSummary, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,0,0,10" />
                 <StackPanel Orientation="Horizontal">
                   <Button Content="{l:T 'Load DBC…'}" Style="{StaticResource AccentButton}" HorizontalAlignment="Left" Command="{Binding LoadDbcCommand}" Margin="0,0,8,0" />
                   <Button Content="{l:T 'Manage →'}" HorizontalAlignment="Left"
@@ -313,7 +313,7 @@
             <Border Style="{StaticResource Card}">
               <StackPanel>
                 <TextBlock Text="{l:T '3 · DIAGNOSTIC DATA'}" Style="{StaticResource MutedText}" FontSize="11" FontWeight="Bold" />
-                <TextBlock Text="{Binding Mapping.CatalogSummary}" FontSize="13" Margin="0,6,0,10" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding Mapping.CatalogSummary, Converter={StaticResource SummaryText}}" FontSize="13" Margin="0,6,0,10" TextWrapping="Wrap" />
                 <Button Content="{l:T 'Load CDD / ODX / DTC…'}" HorizontalAlignment="Left" Command="{Binding Mapping.LoadCatalogCommand}" />
                 <Button Content="{l:T 'Fault test report…'}" Style="{StaticResource SubtleButton}" HorizontalAlignment="Left" Margin="0,8,0,0"
                         Click="OnFaultTestsClick" AutomationProperties.AutomationId="dashboard.faultTests"
@@ -710,7 +710,7 @@
                     ToolTip="{l:T 'Show frames from every source in the combined trace without importing again'}"
                     Padding="8,3"/>
           </WrapPanel>
-          <Expander x:Name="TraceFilesExpander" Header="{Binding TraceWorkspaceSummary}" IsEnabled="{Binding HasTraceWorkspace}"
+          <Expander x:Name="TraceFilesExpander" Header="{Binding TraceWorkspaceSummary, Converter={StaticResource SummaryText}}" IsEnabled="{Binding HasTraceWorkspace}"
                     IsExpanded="False" Margin="0,0,0,6"
                     AutomationProperties.AutomationId="trace.workspaceFiles"
                     ToolTip="{l:T 'Manage all source files in this analysis. View one trace or all traces without removing other sources.'}">
@@ -846,7 +846,7 @@
             <Button Grid.Column="3" Content="✕" Command="{Binding Trace.ClearFilterCommand}" Margin="4,0,0,0" Padding="8,6"
                     ToolTip="{l:T 'Clear search and filter (Esc)'}" AutomationProperties.Name="Clear search and filter" AutomationProperties.AutomationId="trace.clearFilter" />
           </Grid>
-          <TextBlock DockPanel.Dock="Right" Text="{Binding Trace.RowCountText}" Style="{StaticResource MutedText}"
+          <TextBlock DockPanel.Dock="Right" Text="{Binding Trace.RowCountText, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}"
                      VerticalAlignment="Center" Margin="10,0,0,0" />
           <TextBlock Text="{Binding Trace.NavigationText}" Style="{StaticResource MutedText}"
                      VerticalAlignment="Center" Margin="10,0,0,0" MaxWidth="220"
@@ -1595,7 +1595,7 @@
                     VerticalAlignment="Center" Margin="0,0,12,0"
                     AutomationProperties.AutomationId="dbc.observedOnly"
                     ToolTip="{l:T 'Requires a loaded CAN Trace. Show only DBC messages and signals with recorded decoded samples; all source definitions remain intact.'}" />
-          <TextBlock Text="{Binding DecodeCoverageSummary}" Style="{StaticResource MutedText}"
+          <TextBlock Text="{Binding DecodeCoverageSummary, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}"
                      TextWrapping="Wrap" VerticalAlignment="Center" />
         </DockPanel>
 
@@ -1900,7 +1900,7 @@
           <Button Content="{l:T 'Next'}" Command="{Binding Signals.NextCommand}" Margin="0,0,4,0" />
           <Button Content="{l:T 'Tail'}" Command="{Binding Signals.TailCommand}" Margin="0,0,8,0"
                   AutomationProperties.AutomationId="signals.tail" />
-          <TextBlock Text="{Binding Signals.SummaryText}" Style="{StaticResource MutedText}" VerticalAlignment="Center"
+          <TextBlock Text="{Binding Signals.SummaryText, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}" VerticalAlignment="Center"
                      AutomationProperties.AutomationId="signals.summary" />
           </WrapPanel>
         </ScrollViewer>
@@ -1929,7 +1929,7 @@
                     AutomationProperties.AutomationId="signals.clearFilters"
                     Command="{Binding Signals.ResetSignalFiltersCommand}"
                     ToolTip="{l:T 'Show signals from all original recordings, preserving plotted curve selections and watch list'}" />
-            <TextBlock Text="{Binding Signals.StatusText}" Style="{StaticResource MutedText}"
+            <TextBlock Text="{Binding Signals.StatusText, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}"
                        MaxWidth="185" TextTrimming="CharacterEllipsis"
                        ToolTip="{Binding Signals.StatusText}" VerticalAlignment="Center" Margin="0,0,12,0" />
             <Button Content="Zoom +" Command="{Binding Signals.ZoomInCommand}" Click="OnPlotWindowControlClick"
@@ -2117,7 +2117,7 @@
                         AutomationProperties.AutomationId="signals.chartLabels"
                         ToolTip="{l:T 'Floating chart labels; signal rows always contain the curve colors'}"
                         Margin="0,0,10,0" VerticalAlignment="Center" />
-              <TextBlock Text="{Binding Signals.VisibleSeriesSummary}" Style="{StaticResource MutedText}"
+              <TextBlock Text="{Binding Signals.VisibleSeriesSummary, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}"
                          AutomationProperties.AutomationId="signals.visibleCount"
                          Margin="0,0,12,0" VerticalAlignment="Center" />
               <TextBlock Text="{Binding Signals.SelectedSeriesText}" Style="{StaticResource MutedText}"
@@ -3428,7 +3428,7 @@
                   <Border Style="{StaticResource Pill}" HorizontalAlignment="Left">
                     <StackPanel Orientation="Horizontal">
                       <Ellipse Width="7" Height="7" Fill="{Binding Status, Converter={StaticResource StatusBrush}}" Margin="0,0,5,0" VerticalAlignment="Center" />
-                      <TextBlock Text="{Binding StatusText}" FontSize="11" />
+                      <TextBlock Text="{Binding StatusText, Converter={StaticResource SummaryText}}" FontSize="11" />
                     </StackPanel>
                   </Border>
                 </DataTemplate>
@@ -3743,7 +3743,7 @@
                       AutomationProperties.AutomationId="investigation.simpleMode"
                       Margin="0,0,6,3"
                       ToolTip="{l:T 'Restore the uncluttered CANalyzer-style signal list and plot'}"/>
-              <TextBlock Text="{Binding Signals.SummaryText}" Style="{StaticResource MutedText}"
+              <TextBlock Text="{Binding Signals.SummaryText, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}"
                          VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="340"
                          Margin="0,0,8,3"/>
             </WrapPanel>
@@ -3836,7 +3836,7 @@
                     SelectedIndex="{Binding Uds.SelectedViewIndex}" Margin="0,0,10,0"
                     ToolTip="{l:T 'Choose an offline diagnostic analysis view'}"
                     AutomationProperties.Name="UDS analysis view" AutomationProperties.AutomationId="uds.viewSelector" />
-          <TextBlock DockPanel.Dock="Right" Text="{Binding Uds.InsightSummary}" Style="{StaticResource MutedText}"
+          <TextBlock DockPanel.Dock="Right" Text="{Binding Uds.InsightSummary, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}"
                      VerticalAlignment="Center" Margin="12,0,0,0" />
           <Button DockPanel.Dock="Right" Content="{l:T 'Open raw frames'}" Command="{Binding Uds.JumpToTraceCommand}"
                   Margin="8,0,0,0" ToolTip="{l:T 'Jump to the first raw CAN frame of the selected UDS transaction'}"
@@ -4088,7 +4088,7 @@
             <Button DockPanel.Dock="Right" Content="{l:T 'Open raw frames'}" Command="{Binding Uds.OpenConversationFrameCommand}"
                     Margin="8,0,0,0" ToolTip="{l:T 'Jump to the first raw CAN frame of the selected conversation'}"
                     AutomationProperties.AutomationId="uds.conversationOpenFrame" />
-            <TextBlock DockPanel.Dock="Right" Text="{Binding Uds.ConversationSummaryText}" Style="{StaticResource MutedText}"
+            <TextBlock DockPanel.Dock="Right" Text="{Binding Uds.ConversationSummaryText, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}"
                        VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.AutomationId="uds.conversationSummary" />
             <TextBox MinWidth="160" Text="{Binding Uds.ConversationSearchText, UpdateSourceTrigger=PropertyChanged, Delay=150}"
                      common:PlaceholderService.Text="{l:T '🔍 Filter ECU, service, DID, DTC or outcome…'}"
@@ -4196,7 +4196,7 @@
           <Border Grid.Column="2" Style="{StaticResource Card}" Padding="16">
             <StackPanel>
               <TextBlock Text="{l:T 'OFFLINE DIAGNOSTIC EVIDENCE'}" Style="{StaticResource MutedText}" FontWeight="Bold" />
-              <TextBlock Text="{Binding Uds.InsightSummary}" FontSize="20" FontWeight="SemiBold" Margin="0,12,0,14" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding Uds.InsightSummary, Converter={StaticResource SummaryText}}" FontSize="20" FontWeight="SemiBold" Margin="0,12,0,14" TextWrapping="Wrap" />
               <TextBlock Text="{l:T 'This workspace reconstructs recorded ISO-TP/UDS traffic only. It cannot send requests, clear faults, start routines, change sessions or unlock security.'}" TextWrapping="Wrap" />
               <Separator Margin="0,16" />
               <TextBlock Text="{l:T 'Evidence model'}" FontWeight="SemiBold" Margin="0,0,0,6" />
@@ -5008,7 +5008,7 @@
                   ToolTip="{l:T 'Cancel the running Export for AI'}"
                   AutomationProperties.AutomationId="app.cancelAiExport" />
         </StackPanel>
-        <TextBlock Text="{Binding StatusText}" Style="{StaticResource MutedText}" FontSize="12" VerticalAlignment="Center" AutomationProperties.AutomationId="app.status" />
+        <TextBlock Text="{Binding StatusText, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}" FontSize="12" VerticalAlignment="Center" AutomationProperties.AutomationId="app.status" />
       </DockPanel>
     </Border>
   </Grid>

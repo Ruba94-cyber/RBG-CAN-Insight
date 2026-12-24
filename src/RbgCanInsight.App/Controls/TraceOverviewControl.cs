@@ -180,7 +180,7 @@ public sealed class TraceOverviewControl : FrameworkElement
         var cursorX = Math.Clamp(CurrentPercent, 0, 100) / 100d * ActualWidth;
         dc.DrawLine(_cursor, new Point(cursorX, 0), new Point(cursorX, ActualHeight));
 
-        DrawText(dc, $"{_totalFrames:N0} frames · {_durationSeconds:F3}s · peak {_maxBucketCount:N0} frame(s)/slice · hover for detail", new Point(6, thin ? 2 : ActualHeight - 19));
+        DrawText(dc, Localization.UiText.Summary($"{_totalFrames:N0} frames · {_durationSeconds:F3}s · peak {_maxBucketCount:N0} frame(s)/slice · hover for detail"), new Point(6, thin ? 2 : ActualHeight - 19));
     }
 
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)

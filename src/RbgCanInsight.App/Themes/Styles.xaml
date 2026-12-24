@@ -187,6 +187,7 @@
   </Style>
 
   <l:ChoiceTextConverter x:Key="ChoiceText" />
+  <l:SummaryTextConverter x:Key="SummaryText" />
   <Style TargetType="ComboBox">
     <Style.Resources>
       <DataTemplate DataType="{x:Type sys:String}">

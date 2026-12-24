@@ -23,6 +23,11 @@ public sealed class GuiFaultTestsTests
         var row = ui.Until(() => Control("faultTests.grid").FindAllDescendants(cf => cf.ByControlType(ControlType.DataItem))
             .FirstOrDefault(item => item.FindAllDescendants(cf => cf.ByName("REQ-DM1")).Length > 0), "row of the DM1 test");
         Assert.NotEmpty(row.FindAllDescendants(cf => cf.ByName("Confirmed")));
+        Control("faultTests.saveForDitm").Press();
+        var saved = Path.Combine(ui.Root, "RBG_Report_20261224_132010_CANInsight.csv");
+        ui.ChooseFile(saved);
+        ui.Until(() => File.Exists(saved) ? "saved" : null, "file for DITM");
+        Assert.Contains("RBG:RBG_Report_20261224_132010#1;CONFIRMED", File.ReadAllText(saved));
         row.Press();
         ui.Until(() => Control("faultTests.openReaction").IsEnabled ? "enabled" : null, "reaction frame");
         Control("faultTests.openReaction").Press();

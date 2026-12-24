@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Windows.Controls;
@@ -20,6 +21,22 @@ public static class UiText
         _texts = languageIndex == 1 ? LoadItalian() : new Dictionary<string, string>();
 
     public static string Get(string english) => _texts.TryGetValue(english, out var text) ? text : english;
+
+    private static readonly Regex Numbers = new(@"\d(?:[\d.,]*\d)?", RegexOptions.CultureInvariant);
+
+    /// <summary>A computed summary such as "8 frames · 0.5 s · 2 channel(s)": every part between the dots is looked up
+    /// with its numbers masked. A part without a translation stays as it is; numbers are never changed.</summary>
+    public static string Summary(string text)
+    {
+        if (_texts.Count == 0 || text.Length == 0) return text;
+        return string.Join(" · ", text.Split(" · ").Select(part =>
+        {
+            var numbers = Numbers.Matches(part);
+            if (!_texts.TryGetValue("summary:" + Numbers.Replace(part, "#"), out var shown)) return part;
+            var next = 0;
+            return string.Concat(shown.Select(c => c == '#' && next < numbers.Count ? numbers[next++].Value : c.ToString()));
+        }));
+    }
 
     private static readonly ConditionalWeakTable<DataGridColumn, string> HeaderKeys = [];
 
@@ -51,6 +68,15 @@ public sealed class TExtension(string text) : MarkupExtension
             UiText.RememberHeader(column, Text);
         return UiText.Get(Text);
     }
+}
+
+/// <summary>Shows a computed summary in the chosen language; reports and logs keep the English text.</summary>
+public sealed class SummaryTextConverter : IValueConverter
+{
+    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is string text ? UiText.Summary(text) : value;
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
 }
 
 /// <summary>Shows the fixed choices of a drop-down list in the chosen language. Choices have their own keys, so a

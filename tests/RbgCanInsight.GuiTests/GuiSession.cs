@@ -37,7 +37,7 @@ internal sealed class GuiSession : IDisposable
     /// tests stay exact; ghost-row tests pass <paramref name="ghostSeconds"/>.</summary>
     public GuiSession(bool runOnboarding = false, int themeIndex = 0, bool showAdvancedViews = true,
         int? navProfileVersion = null, string? rawSettingsJson = null, double ghostSeconds = 0,
-        bool showNextSteps = false, params string[] startupFiles)
+        bool showNextSteps = false, int languageIndex = 0, params string[] startupFiles)
     {
         _startupFiles = startupFiles;
         if (!OperatingSystem.IsWindows() || !Environment.UserInteractive)
@@ -54,7 +54,7 @@ internal sealed class GuiSession : IDisposable
             ",\"NavProfileVersion\":" + (navProfileVersion ?? 1) +
             ",\"TraceGhostSeconds\":" + ghostSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture) +
             ",\"NextStepsDismissed\":" + (showNextSteps ? "false" : "true") +
-            ",\"LanguageIndex\":" + (Environment.GetEnvironmentVariable("RBG_GUI_LANGUAGE") == "it" ? "1" : "0") + "}");
+            ",\"LanguageIndex\":" + languageIndex + "}");
         DbcPath = Path.Combine(_root, "fixture.dbc");
         OdxPath = Path.Combine(_root, "fixture.odx");
         CddPath = Path.Combine(_root, "fixture.cdd");

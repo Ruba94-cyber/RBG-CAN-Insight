@@ -2090,7 +2090,7 @@ public partial class MainWindow : Window
         var visibility = show ? Visibility.Visible : Visibility.Collapsed;
         TraceNotebookPanel.Visibility = visibility;
         TraceQuickFocusPanel.Visibility = visibility;
-        TraceSecondaryToggleButton.Content = show ? "Tabs & focus ▴" : "Tabs & focus ▾";
+        TraceSecondaryToggleButton.Content = Localization.UiText.Get(show ? "Tabs & focus ▴" : "Tabs & focus ▾");
     }
 
     private bool _navCompact;
