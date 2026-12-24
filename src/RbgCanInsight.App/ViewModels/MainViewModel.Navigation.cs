@@ -156,7 +156,7 @@ public sealed partial class MainViewModel
             {
                 var built = DiagnosticInsightBuilder.Build(frames, conversations, transactions,
                     RbgCanInsight.Analysis.Events.VehicleEventServicesComposer.Compose(settings, databases, catalogs, timelines)
-                        .With(SharedPrescan(frames, catalogs, sourceAt)), token);
+                        .With(SharedPrescan(frames, catalogs, sourceAt)), token, sourceAt: sourceAt);
                 return (built, DiagnosticInsightBuilder.SpecRows(transactions, catalogs, token, built.Catalog));
             }, token);
             token.ThrowIfCancellationRequested();

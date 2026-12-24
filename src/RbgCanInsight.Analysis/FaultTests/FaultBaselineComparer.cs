@@ -1,6 +1,6 @@
 namespace RbgCanInsight.Analysis.FaultTests;
 
-public enum BaselineChange { Worse, Slower, Unchanged, Faster, Fixed, NotComparable, New }
+public enum BaselineChange { Worse, Slower, Unchanged, Faster, Fixed, NotComparable, New, LimitChanged }
 
 /// <summary>One test of today's report against the same test of an earlier one. Milliseconds are the slowest reaction of all loops.</summary>
 public sealed record BaselineTest(int Test, BaselineChange Change, string? PreviousVerdict, long? PreviousMs, long? CurrentMs)
@@ -26,11 +26,18 @@ public static class FaultBaselineComparer
 
     public static BaselineComparison Compare(FaultTestReport current, FaultTestReport previous)
     {
-        var earlier = Outcomes(previous).GroupBy(o => o.Key).ToDictionary(g => g.Key, g => new Queue<Outcome>(g));
+        var earlier = Outcomes(previous).GroupBy(o => o.Key).ToDictionary(g => g.Key, g => g.ToList());
         var tests = new Dictionary<int, BaselineTest>();
         foreach (var now in Outcomes(current))
         {
-            var before = earlier.TryGetValue(now.Key, out var queue) && queue.Count > 0 ? queue.Dequeue() : null;
+            Outcome? before = null;
+            if (earlier.TryGetValue(now.Key, out var candidates))
+            {
+                var stimulus = now.First.Stimulus;
+                before = candidates.FirstOrDefault(c => c.First.Stimulus == stimulus)
+                    ?? candidates.FirstOrDefault(c => c.First.Stimulus is null || stimulus is null);
+                if (before is not null) candidates.Remove(before);
+            }
             tests[now.Test] = new BaselineTest(now.Test, Judge(now, before), before?.Verdict, before?.WorstMs, now.WorstMs);
         }
         return new BaselineComparison(previous.Name, tests, earlier.Values.SelectMany(q => q).OrderBy(o => o.Test).Select(o => o.First).ToArray());
@@ -39,6 +46,10 @@ public static class FaultBaselineComparer
     private static BaselineChange Judge(Outcome now, Outcome? before)
     {
         if (before is null) return BaselineChange.New;
+        // Another limit makes another judgement: neither worse nor better.
+        if (now.First.LimitMs != before.First.LimitMs ||
+            now.First.Definition is { } a && before.First.Definition is { } b && a.RecoveryLimitMs != b.RecoveryLimitMs)
+            return BaselineChange.LimitChanged;
         if (now.Verdict == "INCONCLUSIVE" || before.Verdict == "INCONCLUSIVE") return BaselineChange.NotComparable;
         if (now.Verdict != before.Verdict) return now.Verdict == "PASS" ? BaselineChange.Fixed : BaselineChange.Worse;
         if (now.WorstMs is not { } ms || before.WorstMs is not { } old) return BaselineChange.Unchanged;
@@ -51,7 +62,7 @@ public static class FaultBaselineComparer
     {
         var first = g.First();
         var verdict = g.Any(r => r.BenchVerdict == "FAIL") ? "FAIL" : g.All(r => r.BenchVerdict == "PASS") ? "PASS" : "INCONCLUSIVE";
-        return new Outcome(string.Join('\u001f', first.Requirement, first.Message, first.Signal, first.FaultType, first.Definition?.Value, first.Expected),
+        return new Outcome(string.Join('\u001f', first.Requirement, first.Message, first.Signal, first.FaultType, first.Expected),
             g.Key, first, verdict, verdict == "PASS" ? g.Max(r => r.BenchReactionMs) : null);
     });
 }

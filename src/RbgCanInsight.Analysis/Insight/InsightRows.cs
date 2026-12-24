@@ -75,6 +75,11 @@ public sealed record DtcStoryRow(DtcStory Story)
     public string AgingHint => CyclesSinceLastReport < 0 ? "" : string.Create(CultureInfo.InvariantCulture,
         $"{CyclesSinceLastReport} later drive cycle(s) in this trace, {WarmUpCyclesSinceLastReport} with the engine running (observed only)");
 
+    /// <summary>A step text with its leading sentence as a part of its own, so that each part can be translated.</summary>
+    internal static string Parts(string step) => step
+        .Replace("Active again. ", "Active again \u00B7 ", StringComparison.Ordinal)
+        .Replace("Reported again after an acknowledged clear. ", "Reported again after an acknowledged clear \u00B7 ", StringComparison.Ordinal);
+
     /// <summary>The lifecycle step by step: time, what happened and the frames that prove it.</summary>
     public string DetailText
     {
@@ -85,7 +90,7 @@ public sealed record DtcStoryRow(DtcStory Story)
             else if (DescriptionText.Length > 0) sb.Append(DescriptionText).Append('\n');
             foreach (var step in Story.Steps)
                 sb.Append(InsightText.Seconds(step.TimestampNanoseconds)).Append(" s \u00B7 ").Append(step.Kind).Append(" \u00B7 ")
-                    .Append(step.Text).Append(" (frames ").Append(InsightText.FrameNumbers(step.FrameIndices, 4)).Append(")\n");
+                    .Append(Parts(step.Text)).Append(" \u00B7 frames ").Append(InsightText.FrameNumbers(step.FrameIndices, 4)).Append('\n');
             return sb.ToString().TrimEnd();
         }
     }

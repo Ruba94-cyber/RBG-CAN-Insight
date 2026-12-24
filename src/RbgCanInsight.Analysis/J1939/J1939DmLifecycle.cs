@@ -96,6 +96,7 @@ public static class J1939DmLifecycle
         public HashSet<(int Spn, int Fmi)> Stored = [];
         public HashSet<(int Spn, int Fmi)> StoredEmission = [];
         public J1939LampStatus? Lamps;
+        public long LastListTime = long.MinValue;
         public long LastClearAckTime = long.MinValue;
         public string LastClearAckLabel = "";
         /// <summary>Freeze frames already reported, with the time they were reported.</summary>
@@ -109,7 +110,8 @@ public static class J1939DmLifecycle
         Dictionary<(int Source, int Channel, byte Target), List<long>> UnrejectedClears,
         Dictionary<(int Source, int Channel), List<(long Time, string Label)>> PartiallyRejectedGlobalClears,
         Dictionary<(int Source, int Channel, byte Sa, string Label), List<long>> RejectionsByTarget,
-        Dictionary<(int Source, int Channel, byte Sa), List<long>> AcksByTarget)
+        Dictionary<(int Source, int Channel, byte Sa), List<long>> AcksByTarget,
+        Dictionary<(int Source, int Channel, byte Sa), List<long>> Dm11Acks)
     {
         private readonly Dictionary<(int Source, int Channel, byte Target), int> _cursors = [];
         private readonly Dictionary<(int Source, int Channel, byte Target), long> _lastUnrejectedClearNs = [];
@@ -153,6 +155,9 @@ public static class J1939DmLifecycle
             }
             return false;
         }
+
+        public bool Dm11AcknowledgedBetween(int source, int channel, byte sa, long after, long until) =>
+            Dm11Acks.TryGetValue((source, channel, sa), out var times) && times.Any(t => t > after && t <= until);
 
         public bool HasRecentClearAck(int source, int channel, byte sa, long until)
         {
@@ -321,7 +326,7 @@ public static class J1939DmLifecycle
                 ? e.TargetAddress is { } t and not 0xFF ? EcuLabel(t) : string.Empty
                 : EcuLabel(e.SourceAddress);
             observations.Add(new DtcObservation(e.TimestampNanoseconds, DtcProtocol.J1939, ecu, kind, -1, "all", null,
-                e.Description, e.FrameIndices));
+                e.Description, e.FrameIndices) { Memory = e.DmLabel });
         }
 
         events.Sort((a, b) =>
@@ -344,18 +349,30 @@ public static class J1939DmLifecycle
     }
 
     /// <summary>The DM1/DM2/DM4/DM12/DM23 and clear observations for the DTC history. When diagnostic messages were
-    /// recorded on more than one CAN channel the ECU name carries the channel: the same source address on two buses
+    /// recorded on more than one logger or CAN channel the ECU name says which: the same source address on two buses
     /// is not the same ECU.</summary>
     public static IReadOnlyList<DtcObservation> StoryObservations(
         IReadOnlyList<CanFrame> frames, Func<int, int>? sourceAt = null, CancellationToken cancellationToken = default)
     {
         var observations = Analyze(frames, sourceAt, cancellationToken).Observations;
-        int? ChannelOf(DtcObservation o) => o.Ecu.Length > 0 && o.FrameIndices.Count > 0 &&
-            (uint)o.FrameIndices[0] < (uint)frames.Count ? frames[o.FrameIndices[0]].Channel : null;
-        if (observations.Select(ChannelOf).Where(c => c is not null).Distinct().Count() < 2) return observations;
-        return observations.Select(o => ChannelOf(o) is { } channel
-            ? o with { Ecu = string.Create(CultureInfo.InvariantCulture, $"{o.Ecu} (CAN {channel + 1})") }
-            : o).ToArray();
+        (int Logger, int Channel)? BusOf(DtcObservation o) =>
+            o.FrameIndices.Count > 0 && (uint)o.FrameIndices[0] < (uint)frames.Count
+                ? (sourceAt?.Invoke(o.FrameIndices[0]) ?? 0, frames[o.FrameIndices[0]].Channel) : null;
+        var buses = observations.Where(o => o.Ecu.Length > 0).Select(BusOf).OfType<(int Logger, int Channel)>().Distinct().ToArray();
+        var loggers = buses.Select(x => x.Logger).Distinct().Count() > 1;
+        var channels = buses.Select(x => x.Channel).Distinct().Count() > 1;
+        return observations.Select(o =>
+        {
+            if (BusOf(o) is not { } bus) return o;
+            var parts = new List<string>();
+            if (loggers) parts.Add(string.Create(CultureInfo.InvariantCulture, $"Logger {bus.Logger + 1}"));
+            if (channels) parts.Add(string.Create(CultureInfo.InvariantCulture, $"CAN {bus.Channel + 1}"));
+            return o with
+            {
+                Bus = string.Create(CultureInfo.InvariantCulture, $"{bus.Logger}/{bus.Channel}"),
+                Ecu = o.Ecu.Length > 0 && parts.Count > 0 ? $"{o.Ecu} ({string.Join(", ", parts)})" : o.Ecu
+            };
+        }).ToArray();
     }
 
     public static string EcuLabel(byte sourceAddress) =>
@@ -388,6 +405,9 @@ public static class J1939DmLifecycle
                 firstLast[lifeKey] = (m.Time, m.Time, 0, 0);
             }
             var (first, _, activations, maxOcc) = firstLast[lifeKey];
+            // The conversion method bit marks the older SPN layouts, which this decoder does not read.
+            var older = decoded.Dtcs.Any(d => d.ConversionMethod && (d.Spn, d.Fmi) == key)
+                ? " · SPN may be in an older format (conversion method bit set)" : "";
             J1939DmEvent? created = null;
             if (!state.Active.TryGetValue(key, out var previousOccurrence))
             {
@@ -400,7 +420,7 @@ public static class J1939DmLifecycle
                 state.EverActive.Add(key);
                 observations.Add(new DtcObservation(m.Time, DtcProtocol.J1939, EcuLabel(m.Sa), DtcObservationKind.Active,
                     (key.Spn << 5) | key.Fmi, DtcText(key.Spn, key.Fmi), null,
-                    $"{dm} active, occurrence count {occurrence}", m.Frames) { Memory = dm });
+                    $"{dm} active, occurrence count {occurrence}{older}", m.Frames) { Memory = dm });
             }
             else if (occurrence > previousOccurrence)
             {
@@ -410,7 +430,14 @@ public static class J1939DmLifecycle
                     m.Frames, null, dm);
                 observations.Add(new DtcObservation(m.Time, DtcProtocol.J1939, EcuLabel(m.Sa), DtcObservationKind.Active,
                     (key.Spn << 5) | key.Fmi, DtcText(key.Spn, key.Fmi), null,
-                    $"{dm} occurrence count {previousOccurrence} -> {occurrence}", m.Frames) { Memory = dm });
+                    $"{dm} occurrence count {previousOccurrence} -> {occurrence}{older}", m.Frames) { Memory = dm });
+            }
+            else if (clearIndex.Dm11AcknowledgedBetween(m.Source, m.Channel, m.Sa, state.LastListTime, m.Time))
+            {
+                // Still listed after the ECU acknowledged DM11: the clear did not remove it.
+                observations.Add(new DtcObservation(m.Time, DtcProtocol.J1939, EcuLabel(m.Sa), DtcObservationKind.Active,
+                    (key.Spn << 5) | key.Fmi, DtcText(key.Spn, key.Fmi), null,
+                    $"{dm} active, occurrence count {occurrence}{older}", m.Frames) { Memory = dm });
             }
             state.Active[key] = occurrence;
             if (created is not null)
@@ -440,6 +467,7 @@ public static class J1939DmLifecycle
             state.Active.Remove(key);
         }
 
+        state.LastListTime = m.Time;
         AddLampEvents(m, decoded, state, events, dm);
     }
 
@@ -540,6 +568,7 @@ public static class J1939DmLifecycle
         var partiallyRejectedGlobal = new Dictionary<(int Source, int Channel), List<(long Time, string Label)>>();
         var rejectionsByTarget = new Dictionary<(int Source, int Channel, byte Sa, string Label), List<long>>();
         var acksByTarget = new Dictionary<(int Source, int Channel, byte Sa), List<long>>();
+        var dm11Acks = new Dictionary<(int Source, int Channel, byte Sa), List<long>>();
 
         foreach (var request in requests.OrderBy(r => r.Time).ThenBy(r => r.Frame))
         {
@@ -567,6 +596,12 @@ public static class J1939DmLifecycle
                     if (!acksByTarget.TryGetValue((request.Source, request.Channel, a.From), out var ackList))
                         acksByTarget[(request.Source, request.Channel, a.From)] = ackList = [];
                     ackList.Add(a.Time);
+                    if (label == "DM11")
+                    {
+                        if (!dm11Acks.TryGetValue((request.Source, request.Channel, a.From), out var dm11List))
+                            dm11Acks[(request.Source, request.Channel, a.From)] = dm11List = [];
+                        dm11List.Add(a.Time);
+                    }
                 }
                 else
                 {
@@ -621,6 +656,6 @@ public static class J1939DmLifecycle
 
         foreach (var list in rejectionsByTarget.Values) list.Sort();
         foreach (var list in acksByTarget.Values) list.Sort();
-        return new ClearIndex(unrejectedClears, partiallyRejectedGlobal, rejectionsByTarget, acksByTarget);
+        return new ClearIndex(unrejectedClears, partiallyRejectedGlobal, rejectionsByTarget, acksByTarget, dm11Acks);
     }
 }

@@ -296,7 +296,7 @@ public sealed partial class MainViewModel
                     builtInsight = DiagnosticInsightBuilder.Build(frames, builtConversations, builtUdsTransactions,
                         RbgCanInsight.Analysis.Events.VehicleEventServicesComposer.Compose(
                             vehicleEventSettings, databases, diagnosticCatalogs, builtTimelines).With(prescan),
-                        token, prescanObd, prescan.Identities(token), diagnosticCatalogs);
+                        token, prescanObd, prescan.Identities(token), diagnosticCatalogs, physicalSourceAt);
                     builtSpec = DiagnosticInsightBuilder.SpecRows(builtUdsTransactions, diagnosticCatalogs, token, builtInsight.Catalog);
                     builtPlotEvents = PlotEventBuilder.ToPlotEvents(builtInsight.Events);
                 }
@@ -545,7 +545,7 @@ public sealed partial class MainViewModel
                 refreshedInsight = DiagnosticInsightBuilder.Build(frames, refreshedConversations, transactions,
                     RbgCanInsight.Analysis.Events.VehicleEventServicesComposer.Compose(
                         refreshSettings, refreshDatabases, catalogs, refreshTimelines).With(prescan),
-                    token, prescanObd, prescan.Identities(token), catalogs: catalogs);
+                    token, prescanObd, prescan.Identities(token), catalogs: catalogs, sourceAt: physicalSourceAt);
                 refreshedSpec = DiagnosticInsightBuilder.SpecRows(transactions, catalogs, token, refreshedInsight.Catalog);
                 refreshedPlotEvents = PlotEventBuilder.ToPlotEvents(refreshedInsight.Events);
                 var offline = OfflineAnalysisAnalyzer.Analyze(

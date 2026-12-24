@@ -262,7 +262,7 @@ public static class DiagnosticReportBuilder
         var steps = table("DTC lifecycle steps", ["DTC", "ECU", "Time [s]", "Step", "Detail", "Frame"],
             ordered.SelectMany(s => s.Steps.OrderBy(x => x.TimestampNanoseconds).Select(x => new[]
             {
-                s.CodeText, s.Ecu, Sec(x.TimestampNanoseconds), x.Kind.ToString(), x.Text, Frame(x.FrameIndices.Count > 0 ? x.FrameIndices[0] : -1)
+                s.CodeText, s.Ecu, Sec(x.TimestampNanoseconds), x.Kind.ToString(), DtcStoryRow.Parts(x.Text), Frame(x.FrameIndices.Count > 0 ? x.FrameIndices[0] : -1)
             })));
         return Section("dtc", "DTC stories",
             ["What the trace shows about each DTC of each ECU. \"Cleared\" means a clear command was acknowledged, not that the fault is gone."],

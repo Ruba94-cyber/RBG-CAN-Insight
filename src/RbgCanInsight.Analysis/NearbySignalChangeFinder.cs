@@ -33,6 +33,8 @@ public static class NearbySignalChangeFinder
     {
         ArgumentNullException.ThrowIfNull(timelines);
         ArgumentNullException.ThrowIfNull(focus);
+        if (eventTimestampNanoseconds < 0)
+            throw new ArgumentOutOfRangeException(nameof(eventTimestampNanoseconds));
         // Identical DBC names/IDs can occur on unrelated physical loggers.
         // Do not compare their timestamps until a separate alignment exists.
         return Search(timelines, candidate => candidate.Key != focus.Key &&
@@ -65,14 +67,13 @@ public static class NearbySignalChangeFinder
         long eventTimestampNanoseconds, long halfWindowNanoseconds, int maximumResults,
         CancellationToken cancellationToken)
     {
-        if (eventTimestampNanoseconds < 0)
-            throw new ArgumentOutOfRangeException(nameof(eventTimestampNanoseconds));
         if (halfWindowNanoseconds is <= 0 or > 600_000_000_000L)
             throw new ArgumentOutOfRangeException(nameof(halfWindowNanoseconds));
         if (maximumResults is < 1 or > 1000)
             throw new ArgumentOutOfRangeException(nameof(maximumResults));
 
-        var start = Math.Max(0, eventTimestampNanoseconds - halfWindowNanoseconds);
+        var start = eventTimestampNanoseconds < long.MinValue + halfWindowNanoseconds
+            ? long.MinValue : eventTimestampNanoseconds - halfWindowNanoseconds;
         var end = eventTimestampNanoseconds > long.MaxValue - halfWindowNanoseconds
             ? long.MaxValue : eventTimestampNanoseconds + halfWindowNanoseconds;
 

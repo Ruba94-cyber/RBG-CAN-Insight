@@ -64,5 +64,11 @@ public sealed class GuiFaultTestsTests
         var grid = Control("faultTests.grid");
         ui.Until(() => grid.FindFirstDescendant(cf => cf.ByName("SLOWER")), "slower test");
         Assert.NotNull(grid.FindFirstDescendant(cf => cf.ByName("+200")));
+
+        // A second comparison that fails leaves no columns of the first one behind.
+        Control("faultTests.compare").Press();
+        ui.ChooseFile(Report);
+        ui.Until(() => Control("faultTests.baselineSummary").Name.Contains("could not be read") ? "refused" : null, "refused report");
+        ui.Until(() => grid.FindFirstDescendant(cf => cf.ByName("SLOWER")) is null ? "cleared" : null, "columns removed");
     }
 }

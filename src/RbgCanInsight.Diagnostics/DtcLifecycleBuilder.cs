@@ -47,6 +47,10 @@ public sealed record DtcObservation(
 {
     /// <summary>OBD / J1939 variants of "which memory": mode 03 stored, 07 pending, 0A permanent, DM1 active, DM2 previous.</summary>
     public string Memory { get; init; } = string.Empty;
+    /// <summary>A question about one code (KWP2000 0x17): it updates a known story and never starts or revives one.</summary>
+    public bool QueryOnly { get; init; }
+    /// <summary>Logger and CAN channel of the recording (J1939); a clear never reaches a code of another bus.</summary>
+    public string Bus { get; init; } = string.Empty;
     public int SnapshotRecords { get; init; }
     public int ExtendedRecords { get; init; }
 }
@@ -131,6 +135,7 @@ public static class DtcLifecycleBuilder
     private sealed class Builder(DtcProtocol protocol, string ecu, int code, string codeText)
     {
         public DtcProtocol Protocol { get; } = protocol;
+        public string Bus = string.Empty;
         public string Ecu { get; } = ecu;
         public int Code { get; } = code;
         public string CodeText { get; set; } = codeText;
@@ -197,12 +202,23 @@ public static class DtcLifecycleBuilder
     private static void ApplyReport(Dictionary<(DtcProtocol, string, int), Builder> stories, DtcObservation o)
     {
         var key = (o.Protocol, o.Ecu, o.Code);
+        if (o.QueryOnly)
+        {
+            if (!stories.TryGetValue(key, out var known) || o.Status is not { } asked) return;
+            known.Touch(o.TimestampNanoseconds);
+            if (known.LastStatus is { } last && last != asked)
+                known.Steps.Add(new DtcStoryStep(o.TimestampNanoseconds, DtcStoryStepKind.StatusChanged, asked,
+                    string.Create(CultureInfo.InvariantCulture, $"Status 0x{last:X2} -> 0x{asked:X2} (KWP2000, not interpreted)"), o.FrameIndices));
+            known.LastStatus = asked;
+            return;
+        }
         if (!stories.TryGetValue(key, out var b))
         {
             b = new Builder(o.Protocol, o.Ecu, o.Code, o.CodeText);
             stories[key] = b;
         }
         b.CodeText = o.CodeText;
+        b.Bus = o.Bus;
         b.Touch(o.TimestampNanoseconds);
         var frames = o.FrameIndices;
 
@@ -271,6 +287,9 @@ public static class DtcLifecycleBuilder
     private static ClearCoverage Coverage(Builder b, DtcObservation clear)
     {
         if (clear.Protocol != b.Protocol) return ClearCoverage.None;
+        if (clear.Bus.Length > 0 && clear.Bus != b.Bus) return ClearCoverage.None;
+        // DM3 clears only previously active codes (SAE J1939-73): never one that DM1 or DM12 still lists.
+        if (b.Protocol == DtcProtocol.J1939 && clear.Memory == "DM3" && b.WasActive) return ClearCoverage.None;
         // A mode 04 clear never touches permanent DTCs (SAE J1979).
         if (b.Protocol == DtcProtocol.Obd && b.LastMemory.Contains("permanent", StringComparison.Ordinal)) return ClearCoverage.None;
         var broadcast = clear.Ecu.Length == 0 || string.Equals(clear.Ecu, BroadcastEcu, StringComparison.Ordinal);
@@ -426,6 +445,8 @@ public static class DtcObservationSources
     {
         if (t.Request?.Payload is not { Length: > 0 } request) return;
         var sid = request[0];
+        // 0x18 with mode 1 or 3 asks which codes the ECU supports, not which faults it has.
+        if (sid == 0x18 && request.Length > 1 && request[1] is 1 or 3) return;
         if (sid == 0x14)
         {
             if (request.Length < 3) return;
@@ -464,7 +485,7 @@ public static class DtcObservationSources
                 ? string.Create(CultureInfo.InvariantCulture, $"KWP2000 service 0x{sid:X2} · status 0x{s:X2} (not interpreted)")
                 : string.Create(CultureInfo.InvariantCulture, $"KWP2000 service 0x{sid:X2} · listed without a status byte");
             result.Add(new DtcObservation(t.EndTimestampNanoseconds, DtcProtocol.Kwp, t.Endpoint.Ecu,
-                DtcObservationKind.Reported, code, $"0x{code:X4}", status, detail, t.FrameIndices, t.Sequence));
+                DtcObservationKind.Reported, code, $"0x{code:X4}", status, detail, t.FrameIndices, t.Sequence) { QueryOnly = sid == 0x17 });
         }
     }
 

@@ -43,6 +43,7 @@ public sealed class FaultTestRowViewModel(FaultReactionResult result, BaselineTe
         BaselineChange.Faster => "Faster",
         BaselineChange.Fixed => "Fixed",
         BaselineChange.New => "New",
+        BaselineChange.LimitChanged => "Limit changed",
         _ => "—"
     };
 
@@ -152,6 +153,8 @@ public sealed class FaultTestsViewModel : ObservableObject, IDisposable
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
         {
             ClearBaseline();
+            // The rows still carry the columns of the earlier comparison until they are rebuilt.
+            await RefreshAsync();
             BaselineSummary = "The report could not be read: " + exception.Message;
             return;
         }
@@ -171,6 +174,7 @@ public sealed class FaultTestsViewModel : ObservableObject, IDisposable
         $"Compared with {c.Name}: {c.Count(BaselineChange.Worse):N0} worse · {c.Count(BaselineChange.Slower):N0} slower · " +
         $"{c.Count(BaselineChange.Fixed):N0} fixed · {c.Count(BaselineChange.Faster):N0} faster · {c.Count(BaselineChange.Unchanged):N0} unchanged · " +
         $"{c.Count(BaselineChange.NotComparable):N0} not comparable · {c.Count(BaselineChange.New):N0} new" +
+        (c.Count(BaselineChange.LimitChanged) is var changed and > 0 ? $" · {changed:N0} limit changed" : string.Empty) +
         (c.NotRun.Count > 0 ? $" · Not run now: {string.Join(", ", c.NotRun.Take(5).Select(Name))}{(c.NotRun.Count > 5 ? ", …" : string.Empty)}" : string.Empty);
 
     public async Task RefreshAsync()

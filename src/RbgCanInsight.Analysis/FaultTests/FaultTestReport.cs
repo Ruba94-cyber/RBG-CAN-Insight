@@ -22,6 +22,10 @@ public sealed record FaultTestRun(
     long BenchReactionMs, long LimitMs, long BenchRecoveryMs, string BenchVerdict, string Remark, string Expected,
     long StartMs, long FaultMs, long RemovedMs, long EndMs, FaultReactionDefinition? Definition)
 {
+    /// <summary>Expected value, forced value, first byte and every-nth of the definition columns; null in a report
+    /// without them.</summary>
+    public string? Stimulus { get; init; }
+
     public string FaultText => FaultType switch
     {
         1 => "Message blocked",
@@ -106,7 +110,11 @@ public sealed record FaultTestReport(string Name, bool HasTimes, IReadOnlyList<F
             var definition = f.Length >= DefinitionAt + DefinitionFields ? Definition(f.AsSpan(DefinitionAt)) : null;
             times |= definition is not null;
             runs.Add(new FaultTestRun((int)loop, (int)test, At(2), At(3), At(11), (int)Time(4), (int)Time(5),
-                Time(6), Time(7), Time(8), At(9), At(10), At(12), Time(13), Time(14), Time(15), Time(16), definition));
+                Time(6), Time(7), Time(8), At(9), At(10), At(12), Time(13), Time(14), Time(15), Time(16), definition)
+            {
+                Stimulus = f.Length >= DefinitionAt + DefinitionFields
+                    ? string.Join('\u001f', At(DefinitionAt + 6), At(DefinitionAt + 5), At(DefinitionAt + 9), At(DefinitionAt + 10)) : null
+            });
         }
         return new FaultTestReport(name, times, runs, skipped);
     }

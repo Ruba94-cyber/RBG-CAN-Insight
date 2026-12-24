@@ -59,7 +59,7 @@ public sealed record DiagnosticReportData(
         var transactions = prescan.UdsTransactions(cancellationToken);
         var conversations = prescan.Conversations(cancellationToken);
         var insight = DiagnosticInsightBuilder.Build(frames, conversations, transactions, services, cancellationToken,
-            prescan.ObdTransactions(cancellationToken), prescan.Identities(cancellationToken), catalogs);
+            prescan.ObdTransactions(cancellationToken), prescan.Identities(cancellationToken), catalogs, prescan.SourceAt);
         var spec = DiagnosticInsightBuilder.SpecRows(transactions, catalogs, cancellationToken, insight.Catalog);
         return new DiagnosticReportData(conversations, insight, spec, catalogs);
     }
