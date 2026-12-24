@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.Json;
 using System.Windows;
 using RbgCanInsight.Analysis;
+using RbgCanInsight.Analysis.FaultTests;
 using RbgCanInsight.Analysis.Insight;
 using RbgCanInsight.Analysis.Reports;
 using RbgCanInsight.Analysis.Projects;
@@ -95,6 +96,12 @@ public sealed partial class MainViewModel
     /// <summary>Drag &amp; drop entry point: routes each dropped file to the right loader.</summary>
     public async Task HandleDroppedFilesAsync(IReadOnlyList<string> paths)
     {
+        // A test report is a .csv too, so it must not reach the trace import.
+        var reports = paths.Where(FaultTestReport.IsReport).ToArray();
+        paths = paths.Except(reports).ToArray();
+        var catalogs = paths.Where(path => Path.GetExtension(path).ToLowerInvariant() is ".cdd" or ".pdx" ||
+            Path.GetExtension(path).StartsWith(".odx", StringComparison.OrdinalIgnoreCase)).ToArray();
+        if (catalogs.Length > 0) await Mapping.LoadCatalogsAsync(catalogs);
         var dbcFiles = paths
             .Where(path =>
                 path.EndsWith(".dbc", StringComparison.OrdinalIgnoreCase) ||
@@ -116,6 +123,7 @@ public sealed partial class MainViewModel
         {
             await LoadTraceWithRememberedDbcAsync(traces[0]);
         }
+        foreach (var report in reports) RequestFaultTestReport(report);
     }
 
 }

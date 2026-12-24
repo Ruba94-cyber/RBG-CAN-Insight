@@ -308,6 +308,9 @@
                 <TextBlock Text="3 · DIAGNOSTIC DATA" Style="{StaticResource MutedText}" FontSize="11" FontWeight="Bold" />
                 <TextBlock Text="{Binding Mapping.CatalogSummary}" FontSize="13" Margin="0,6,0,10" TextWrapping="Wrap" />
                 <Button Content="Load CDD / ODX / DTC…" HorizontalAlignment="Left" Command="{Binding Mapping.LoadCatalogCommand}" />
+                <Button Content="Fault test report…" Style="{StaticResource SubtleButton}" HorizontalAlignment="Left" Margin="0,8,0,0"
+                        Click="OnFaultTestsClick" AutomationProperties.AutomationId="dashboard.faultTests"
+                        ToolTip="Open a test report of the RBG CANalyzer Suite and check every fault reaction against the recording" />
                 <TextBlock Text="Then correlate DIDs to CAN signals in the Mapping view." Style="{StaticResource MutedText}" FontSize="10" Margin="0,8,0,0" TextWrapping="Wrap" />
               </StackPanel>
             </Border>
@@ -3915,6 +3918,8 @@
                       Tag="10" Click="OnUdsQuickViewClick" AutomationProperties.Name="Show recorded ECU identification snapshot" />
               <Button Content="Spec vs trace" Style="{StaticResource ToolButton}" Margin="0,0,5,0"
                       Click="OnSpecVsTraceClick" AutomationProperties.Name="Compare catalog definitions with recorded diagnostic traffic" AutomationProperties.AutomationId="uds.specVsTrace" />
+              <Button Content="Fault reaction check" Style="{StaticResource ToolButton}" Margin="0,0,5,0"
+                      Click="OnFaultTestsClick" AutomationProperties.Name="Check a fault test report against the recording" AutomationProperties.AutomationId="uds.faultTests" />
               <Button Content="Catalog check" Style="{StaticResource ToolButton}" Margin="0,0,5,0"
                       Click="OnCatalogCheckClick" AutomationProperties.Name="Check loaded CDD and ODX descriptions for consistency problems" AutomationProperties.AutomationId="uds.catalogCheck" />
               <Button Content="CDD / ODX definitions" Style="{StaticResource ToolButton}" Margin="0,0,5,0"

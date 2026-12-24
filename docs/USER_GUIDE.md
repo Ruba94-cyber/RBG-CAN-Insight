@@ -705,6 +705,35 @@ definition-only: it says nothing about what an ECU really sends, and "Review" it
 The window runs without trace data, so the cycle-time-versus-observed rule (`DBC-051`) is skipped there; it is
 available in the library.
 
+### Fault reaction check
+
+Checks a fault injection run of the **RBG CANalyzer Suite** (1.0.0-rc.5 or later) against the recording
+of the same measurement. The bench report supplies the time of each fault and the expected reaction;
+RBG CAN Insight then looks for the reaction itself in the recorded frames and compares both verdicts.
+
+1. Open the recording and the DBC of the test (needed for signal reactions and missing messages).
+2. Choose **Fault test report…** on the Dashboard or **Fault reaction check** on the UDS page and open
+   `RBG_Report_*.csv`. You can also drop the recording, DBC, CDD/ODX and report on the main window
+   together, or name them on the command line of `RbgCanInsight.exe`; the button **Analyse recording**
+   of the suite does that.
+3. Read the **Comparison** column: *Confirmed* means the recording gives the same verdict, *DIFFERENT*
+   means it does not. Double-click a row to open the frame of the reaction in the Trace view.
+
+| Reaction | Evidence in the recording |
+| --- | --- |
+| Signal | First received frame after the fault whose decoded value fulfils the condition |
+| DTC | Positive answer to `0x19 02` with the DTC and its test-failed bit, or to KWP2000 `0x18` with the DTC (load the CDD/ODX of a KWP2000 ECU). Each ECU is judged on its own |
+| DM1 | First DM1 (single frame or BAM/RTS-CTS) with the SPN and FMI |
+| Message missing | Silence of the message for the stated time |
+
+A verdict is given only when the recording proves it. *INCONCLUSIVE* and *Not verifiable* come with the
+reason: reaction already present before the fault, recording ending too early, DBC missing, different
+values on two channels, or a time within 1 ms of the limit (the report has whole milliseconds).
+A DTC time is the time of the answer that showed it, so it depends on how often the DTCs were read.
+**Time offset** is only for recordings that were cut or shifted. Reports of older suite versions have
+no times and are listed without a verdict. The check was tested with synthetic runs of the suite's
+code, not yet with a recording from a vehicle.
+
 ### Catalog consistency check (CDD / ODX / PDX)
 
 On the UDS page choose **Catalog check**. The window runs the documented `CAT-001`..`CAT-026` rules over
@@ -1338,6 +1367,8 @@ Usage: rbgcan <command> [arguments]
   import-vector <in> [--out project.rbgproj] [--report summary.json]   non-destructively import Vector snapshot/XVP/sysvar/CFG folder metadata
   report timing <trace> <out.csv> [--p2-ms <n>] [--p2star-ms <n>] [--s3-ms <n>] [--nbs-ms <n>] [--ncr-ms <n>]   UDS/ISO-TP timing findings (P2, P2*, NRC 0x78, S3, N_Bs, N_Cr, STmin); exit 1 on errors
   report faults <trace> <out.csv> [--catalog <cdd|odx>]...  per-ECU fault memory table with status bits and decoded snapshot / extended data (DTC text and layouts from the catalogs)
+  fault-check <trace> <report.csv> <out|->  --dbc a.dbc [--dbc ...] [--catalog c.cdd ...] [--offset-ms <n>]   check the fault reactions of an RBG CANalyzer Suite test report
+                                             against the recording; exit 1 when a verdict differs or the recording shows a failure
   report html|pdf <trace> <out> [--dbc a.dbc ...] [--catalog c.odx ...] [--project p.rbgproj] [--redact] [--stamp <text>] [--max-rows <n>] [--title <text>]
                                              self-contained diagnostic report (summary, ECU identity, conversations, DTC stories, events, conformance, transfers, security, annotations); --redact masks VIN, serial numbers, paths and authors; no timestamp unless --stamp is given, so repeated runs are byte-identical
   conversations|events|dtc-story|conformance|identity <trace> <out|-> [--dbc a.dbc ...] [--catalog c.odx ...] [--project p.rbgproj] [--j1939-uds-pgns auto|none|<hex,...>] [--assert "<expr>" ...]

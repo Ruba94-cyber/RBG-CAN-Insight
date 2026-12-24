@@ -19,6 +19,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../RbgCanInsight.Tests/Synthetic/PcapBuilder.cs" Link="Synthetic/PcapBuilder.cs" />
+    <None Include="../RbgCanInsight.Tests/fixtures/fault_tests/*" Link="fault_tests/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/RbgCanInsight.App/RbgCanInsight.App.csproj" ReferenceOutputAssembly="false" />

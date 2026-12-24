@@ -81,6 +81,7 @@ public partial class MainWindow : Window
         Plot.VisibleWindowChanged += OnPlotVisibleWindowChanged;
         PlotEventStrip.EventActivated += OnPlotEventActivated;
         _viewModel.VehicleEventSettingsRequested += (_, _) => new VehicleEventSettingsWindow(_viewModel) { Owner = this }.ShowDialog();
+        _viewModel.FaultTestReportRequested += (_, path) => _ = ShowFaultTests().LoadAsync(path);
         PlotEventStrip.GroupZoomRequested += OnPlotEventGroupZoomRequested;
         BuildPlotEventFilter();
         _viewModel.PropertyChanged += OnPlotEventsPropertyChanged;
@@ -109,7 +110,12 @@ public partial class MainWindow : Window
                 LoadGridLayouts();
                 LogStartupDiagnostics();
             });
-            if (WelcomePolicy.ShouldShowOnStartup(AppSettingsStore.LoadOnboardingShown()))
+            // Files given on the command line are the reason for this start: no tour in front of them.
+            if (App.StartupFiles.Count > 0)
+            {
+                _ = OpenFilesAsync(App.StartupFiles);
+            }
+            else if (WelcomePolicy.ShouldShowOnStartup(AppSettingsStore.LoadOnboardingShown()))
             {
                 OpenOnboardingTour();
             }
@@ -963,6 +969,22 @@ public partial class MainWindow : Window
 
     private void OnSpecVsTraceClick(object sender, RoutedEventArgs e) =>
         new SpecTraceWindow(_viewModel) { Owner = this }.Show();
+
+    private FaultTestsWindow? _faultTests;
+
+    private FaultTestsWindow ShowFaultTests()
+    {
+        if (_faultTests is null)
+        {
+            _faultTests = new FaultTestsWindow(_viewModel) { Owner = this };
+            _faultTests.Closed += (_, _) => _faultTests = null;
+            _faultTests.Show();
+        }
+        _faultTests.Activate();
+        return _faultTests;
+    }
+
+    private void OnFaultTestsClick(object sender, RoutedEventArgs e) => ShowFaultTests();
 
     private void OnCatalogCheckClick(object sender, RoutedEventArgs e) =>
         new CatalogCheckWindow(() => _viewModel.Mapping.Catalogs) { Owner = this }.Show();
@@ -2350,7 +2372,13 @@ public partial class MainWindow : Window
 
     private async void OnFileDrop(object sender, DragEventArgs e)
     {
-        if (e.Data.GetData(DataFormats.FileDrop) is string[] paths && paths.Length > 0)
+        if (e.Data.GetData(DataFormats.FileDrop) is string[] paths) await OpenFilesAsync(paths);
+    }
+
+    /// <summary>Opens dropped files and the files of the command line, each with the right loader.</summary>
+    private async Task OpenFilesAsync(IReadOnlyList<string> paths)
+    {
+        if (paths.Count > 0)
         {
             var vectorFiles = paths.Where(p =>
             {

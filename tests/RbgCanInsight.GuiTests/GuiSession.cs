@@ -27,6 +27,8 @@ internal sealed class GuiSession : IDisposable
     public string OdxPath { get; }
     public string CddPath { get; }
 
+    private readonly string[] _startupFiles;
+
     /// <summary>Advanced views are ON by default so tests that visit Data Studio, UDS, matrices, statistics or mapping
     /// keep working; Essential-profile tests pass <paramref name="showAdvancedViews"/> false, or
     /// <paramref name="rawSettingsJson"/> to start from an exact settings file (e.g. an existing install
@@ -35,8 +37,9 @@ internal sealed class GuiSession : IDisposable
     /// tests stay exact; ghost-row tests pass <paramref name="ghostSeconds"/>.</summary>
     public GuiSession(bool runOnboarding = false, int themeIndex = 0, bool showAdvancedViews = true,
         int? navProfileVersion = null, string? rawSettingsJson = null, double ghostSeconds = 0,
-        bool showNextSteps = false)
+        bool showNextSteps = false, params string[] startupFiles)
     {
+        _startupFiles = startupFiles;
         if (!OperatingSystem.IsWindows() || !Environment.UserInteractive)
             throw new InvalidOperationException("FlaUI requires a logged-in interactive Windows desktop.");
         _desktopLock = AcquireDesktopLock();
@@ -81,6 +84,7 @@ internal sealed class GuiSession : IDisposable
         };
         start.Environment["RBG_CAN_INSIGHT_GUI_TEST_ROOT"] = _root;
         if (DialogSeam) start.Environment["RBG_CAN_INSIGHT_GUI_DIALOG_SEAM"] = "1";
+        foreach (var file in _startupFiles) start.ArgumentList.Add(file);
         Directory.CreateDirectory(SessionFolder);
         start.Environment["RBG_CAN_INSIGHT_GUI_TEST_SESSION_FOLDER"] = SessionFolder;
         _app = FlaUI.Core.Application.Launch(start);
