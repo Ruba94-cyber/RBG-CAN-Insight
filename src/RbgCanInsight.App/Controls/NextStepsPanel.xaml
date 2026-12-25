@@ -10,23 +10,48 @@
   </UserControl.Resources>
   <!-- Floating card hosted in an overlay layer of the main window (no layout row): showing or hiding it never moves
        scroll positions or selections underneath. DataContext is the NextStepsViewModel. -->
-  <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1"
-          CornerRadius="8" Padding="14,10" Width="320">
-    <Border.Effect>
-      <DropShadowEffect BlurRadius="12" ShadowDepth="2" Opacity="0.4" />
-    </Border.Effect>
+  <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1">
+    <Border.Style>
+      <Style TargetType="Border">
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="Padding" Value="14,10" />
+        <Setter Property="Width" Value="320" />
+        <Setter Property="Effect">
+          <Setter.Value><DropShadowEffect BlurRadius="12" ShadowDepth="2" Opacity="0.4" /></Setter.Value>
+        </Setter>
+        <Style.Triggers>
+          <DataTrigger Binding="{Binding IsCollapsed}" Value="True">
+            <Setter Property="CornerRadius" Value="5" />
+            <Setter Property="Padding" Value="6,0" />
+            <Setter Property="Width" Value="240" />
+            <Setter Property="Effect" Value="{x:Null}" />
+          </DataTrigger>
+        </Style.Triggers>
+      </Style>
+    </Border.Style>
     <StackPanel>
-      <DockPanel Margin="0,0,0,6">
-        <Button DockPanel.Dock="Right" Content="{l:T 'Hide'}" Style="{StaticResource SubtleButton}"
+      <DockPanel>
+        <DockPanel.Style>
+          <Style TargetType="DockPanel">
+            <Setter Property="Margin" Value="0,0,0,6" />
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding IsCollapsed}" Value="True">
+                <Setter Property="Margin" Value="0" />
+                <Setter Property="Height" Value="24" />
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </DockPanel.Style>
+        <Button DockPanel.Dock="Right" Content="{l:T 'Hide'}" Style="{StaticResource SubtleButton}" MinHeight="0" Padding="8,2"
                 Command="{Binding HideCommand}" AutomationProperties.AutomationId="nextSteps.hide"
                 ToolTip="{l:T 'Hide until you open another file'}" />
-        <Button Command="{Binding ToggleCommand}" Style="{StaticResource SubtleButton}" HorizontalAlignment="Left" Padding="4,3"
+        <Button Command="{Binding ToggleCommand}" Style="{StaticResource SubtleButton}" HorizontalAlignment="Left" Padding="4,2" MinHeight="0"
                 AutomationProperties.AutomationId="nextSteps.toggle" AutomationProperties.Name="Show or collapse the next steps"
                 ToolTip="{l:T 'Show or collapse the suggestions'}">
           <StackPanel Orientation="Horizontal">
             <TextBlock Text="▾" Margin="0,0,6,0" VerticalAlignment="Center" Visibility="{Binding IsCollapsed, Converter={StaticResource VisibleWhenFalse}}" />
             <TextBlock Text="▸" Margin="0,0,6,0" VerticalAlignment="Center" Visibility="{Binding IsCollapsed, Converter={StaticResource VisibleWhenTrue}}" />
-            <TextBlock Text="{l:T 'Next steps'}" FontWeight="Bold" FontSize="14" VerticalAlignment="Center" />
+            <TextBlock Text="{l:T 'Next steps'}" FontWeight="Bold" FontSize="12.5" VerticalAlignment="Center" />
           </StackPanel>
         </Button>
       </DockPanel>

@@ -2366,7 +2366,7 @@
                      TextWrapping="Wrap" TextAlignment="Right" VerticalAlignment="Center" Margin="12,0,0,0" />
         </DockPanel>
 
-        <DataGrid AutomationProperties.Name="Signal matrix table" Grid.Row="2" x:Name="MatrixGrid" PreviewMouseRightButtonDown="OnContextGridPreviewRightMouseDown" AutomationProperties.AutomationId="matrix.grid" ItemsSource="{Binding Matrix.Rows}" SelectedItem="{Binding Matrix.SelectedRow}"
+        <DataGrid AutomationProperties.Name="Signal matrix table" Grid.Row="2" x:Name="MatrixGrid" SelectionChanged="OnRevealSelectedRow" PreviewMouseRightButtonDown="OnContextGridPreviewRightMouseDown" AutomationProperties.AutomationId="matrix.grid" ItemsSource="{Binding Matrix.Rows}" SelectedItem="{Binding Matrix.SelectedRow}"
                   IsReadOnly="True" CanUserSortColumns="True" SelectionMode="Single" FontSize="12.5"
                   MouseDoubleClick="OnMatrixRowDoubleClick">
           <DataGrid.ContextMenu>
@@ -2506,7 +2506,7 @@
                       DragCompleted="OnByteMatrixOverviewResized"
                       ToolTip="{l:T 'Drag to resize the byte matrix density overview'}" />
 
-        <DataGrid common:GridEmptyState.Text="{l:T 'No byte matrix - load a trace'}" AutomationProperties.Name="Byte matrix table" Grid.Row="4" x:Name="ByteMatrixGrid" PreviewMouseRightButtonDown="OnContextGridPreviewRightMouseDown" AutomationProperties.AutomationId="byteMatrix.grid" ItemsSource="{Binding ByteMatrix.Rows}"
+        <DataGrid common:GridEmptyState.Text="{l:T 'No byte matrix - load a trace'}" AutomationProperties.Name="Byte matrix table" Grid.Row="4" x:Name="ByteMatrixGrid" SelectionChanged="OnRevealSelectedRow" PreviewMouseRightButtonDown="OnContextGridPreviewRightMouseDown" AutomationProperties.AutomationId="byteMatrix.grid" ItemsSource="{Binding ByteMatrix.Rows}"
                   SelectedItem="{Binding ByteMatrix.SelectedRow}"
                   IsReadOnly="True"
                   AutoGenerateColumns="False"
@@ -4121,6 +4121,8 @@
                      ToolTip="{Binding Uds.ConversationQueryFeedback}"
                      common:PlaceholderService.Text="{l:T 'Query: svc=22 nrc=31 ecu=…'}"
                      AutomationProperties.Name="Diagnostic query" AutomationProperties.AutomationId="uds.query" />
+            <!-- Saved queries wrap as one group; the feedback keeps its width, so typing a query never moves the table. -->
+            <StackPanel Orientation="Horizontal">
             <Button Content="{l:T 'Save query'}" Command="{Binding Uds.SaveConversationQueryCommand}" Margin="0,0,6,0"
                     ToolTip="{l:T 'Save this query in the project'}" AutomationProperties.AutomationId="uds.querySave" />
             <ComboBox Width="130" Margin="0,0,6,0" ItemsSource="{Binding Uds.SavedConversationQueries}"
@@ -4129,8 +4131,10 @@
             <Button Content="{l:T 'Remove'}" Command="{Binding Uds.RemoveConversationQueryCommand}" Margin="0,0,6,0"
                     ToolTip="{l:T 'Remove the selected saved query'}" AutomationProperties.AutomationId="uds.queryRemove" />
             <TextBlock Text="{Binding Uds.ConversationQueryFeedback, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}"
-                       VerticalAlignment="Center" Margin="0,0,8,0" MaxWidth="260" TextTrimming="CharacterEllipsis"
+                       VerticalAlignment="Center" Width="180" TextTrimming="CharacterEllipsis"
+                       ToolTip="{Binding Uds.ConversationQueryFeedback, Converter={StaticResource SummaryText}}"
                        AutomationProperties.AutomationId="uds.queryFeedback" />
+            </StackPanel>
           </WrapPanel>
           </StackPanel>
           <DataGrid common:GridEmptyState.Text="{l:T 'No UDS conversations - load a trace with ISO-TP diagnostic traffic'}" Grid.Row="1" x:Name="UdsConversationsGrid" AutomationProperties.AutomationId="uds.conversationsGrid"
@@ -4434,7 +4438,7 @@
                       AutomationProperties.AutomationId="uds.correlationGrid"
                       ItemsSource="{Binding Uds.VisibleCorrelationRows}"
                       SelectedItem="{Binding Uds.SelectedCorrelation}"
-                      SelectionChanged="OnUdsCorrelationSelectionChanged"
+                      SelectionChanged="OnRevealSelectedRow"
                       IsReadOnly="True" AutoGenerateColumns="False"
                       CanUserSortColumns="True" SelectionMode="Single"
                       EnableRowVirtualization="True" EnableColumnVirtualization="True"
@@ -5013,18 +5017,14 @@
           </StackPanel>
         </Border>
       </Label>
-
-      <!-- "Next steps" suggestions after a file is opened: a floating card in the overlay layer (no layout row),
-           so it never moves the content below. It sits above the notice banner. -->
-      <controls:NextStepsPanel x:Name="NextStepsHost" DataContext="{Binding NextSteps}" Panel.ZIndex="99"
-                               VerticalAlignment="Bottom" HorizontalAlignment="Right" Margin="16,0,20,64"
-                               Visibility="{Binding IsVisible, Converter={StaticResource VisibleWhenTrue}}" />
     </Grid>
 
     <!-- ===== Status bar ===== -->
     <Border Grid.Column="1" Grid.Row="1" Background="{DynamicResource SurfaceBrush}"
             BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="12,6">
       <DockPanel>
+        <!-- Room kept for the folded "Next steps" title, so it never covers the status text. -->
+        <Border DockPanel.Dock="Right" Width="250" Visibility="{Binding NextSteps.IsVisible, Converter={StaticResource VisibleWhenTrue}}" />
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal"
                     Visibility="{Binding IsBusy, Converter={StaticResource VisibleWhenTrue}}">
           <ProgressBar Width="120" Height="6" Margin="0,0,8,0" VerticalAlignment="Center"
@@ -5038,8 +5038,15 @@
                   ToolTip="{l:T 'Cancel the running Export for AI'}"
                   AutomationProperties.AutomationId="app.cancelAiExport" />
         </StackPanel>
-        <TextBlock Text="{Binding StatusText, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}" FontSize="12" VerticalAlignment="Center" AutomationProperties.AutomationId="app.status" />
+        <TextBlock Text="{Binding StatusText, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                   ToolTip="{Binding StatusText, Converter={StaticResource SummaryText}}" AutomationProperties.AutomationId="app.status" />
       </DockPanel>
     </Border>
+
+    <!-- "Next steps" suggestions after a file is opened. Folded, the card is only its title and sits on the status
+         bar, so it covers no table, button or scroll bar; unfolded it opens upwards until a page is chosen. -->
+    <controls:NextStepsPanel x:Name="NextStepsHost" DataContext="{Binding NextSteps}" Panel.ZIndex="99"
+                             Grid.Column="1" Grid.Row="0" Grid.RowSpan="2" VerticalAlignment="Bottom" HorizontalAlignment="Right" Margin="16,0,8,2"
+                             Visibility="{Binding IsVisible, Converter={StaticResource VisibleWhenTrue}}" />
   </Grid>
 </Window>

@@ -59,7 +59,7 @@ next start. The exported reports (except the DTC report, which follows the inter
 
 ### Next steps panel
 
-After a trace has been opened, a small **Next steps** card floats at the lower right of the window and suggests what to do with *this* file:
+After a trace has been opened, a small **Next steps** card opens at the lower right of the window (when you change page it folds to its title on the status bar, so it covers nothing) and suggests what to do with *this* file:
 
 - **Load a DBC to decode signals** when no DBC is loaded.
 - **Plot a signal** when decoded signals exist but nothing is plotted yet.
@@ -673,6 +673,7 @@ Trace table keeps a minimum usable height, so enlarging the overview cannot hide
 | `Ctrl+Enter` | Open the selected signal in Quick Plot (Signals) |
 | `F1` | Guided tour |
 | `Esc` | Clear a focused local search |
+| `Esc` | Close a secondary window (not while typing in a text field) |
 | `Ctrl+G` | Go to time (Trace) |
 | `F3`, `Shift+F3` | Next / previous match (Trace), change (Signals) or correlation pair (UDS) |
 | `Ctrl+0` | Reset plot zoom (Signals) |

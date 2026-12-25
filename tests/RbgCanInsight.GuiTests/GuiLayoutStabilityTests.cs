@@ -1,0 +1,84 @@
+using FlaUI.Core.AutomationElements;
+using FlaUI.Core.Definitions;
+using Xunit;
+
+namespace RbgCanInsight.GuiTests;
+
+/// <summary>Nothing may cover or move the content: overlays stay off the tables and texts are translated.</summary>
+[Trait("Category", "WindowsFlaUI")]
+public sealed class GuiLayoutStabilityTests
+{
+    [Fact]
+    public void FoldedNextStepsSitsOnTheStatusBar_AndCoversNoContent()
+    {
+        using var ui = new GuiSession(showNextSteps: true);
+        ui.Click("dashboard.openDemo");
+        ui.AwaitStatus("Trace loaded:");
+        ui.Navigate("nav.uds"); // choosing a page folds the card
+        var panel = ui.Visible("nextSteps.panel").BoundingRectangle;
+        var status = ui.Visible("app.status").BoundingRectangle;
+        var grid = ui.Main.FindAllDescendants(c => c.ByControlType(ControlType.DataGrid))
+            .Where(g => !g.IsOffscreen).Select(g => g.BoundingRectangle).ToArray();
+        Assert.NotEmpty(grid);
+        Assert.All(grid, g => Assert.True(g.Bottom <= panel.Top, $"card {panel} covers a table {g}"));
+        Assert.True(status.Right <= panel.Left, $"card {panel} covers the status text {status}");
+    }
+
+    [Theory]
+    [InlineData("nav.matrix", "matrix.grid")]
+    [InlineData("nav.byteMatrix", "byteMatrix.grid")]
+    public void SelectingTheLastRowKeepsItInViewWhenTheDetailPanelOpens(string page, string gridId)
+    {
+        using var ui = new GuiSession();
+        ui.ResizeTo(1100, 700);
+        ui.Click("dashboard.openDemo");
+        ui.AwaitStatus("Trace loaded:");
+        ui.Navigate(page);
+        var grid = ui.Visible(gridId);
+        AutomationElement[] Rows() => grid.FindAllChildren(c => c.ByControlType(ControlType.DataItem));
+        var last = ui.Until(() => Rows().LastOrDefault(r => !r.IsOffscreen), "a visible row");
+        last.Patterns.SelectionItem.Pattern.Select();
+        Thread.Sleep(800);
+        var box = grid.BoundingRectangle;
+        var row = last.BoundingRectangle;
+        Assert.False(last.IsOffscreen);
+        Assert.True(row.Bottom <= box.Bottom + 2 && row.Top >= box.Top, $"selected row {row} left the table {box}");
+    }
+
+    [Fact]
+    public void EscClosesASecondaryWindow_ButNotTheMainWindow()
+    {
+        using var ui = new GuiSession();
+        ui.Click("dashboard.openDemo");
+        ui.AwaitStatus("Trace loaded:");
+        ui.Navigate("nav.dbc");
+        ui.Click("dbc.openInspector");
+        var inspector = ui.WindowWithTitle("DBC signal inspector");
+        inspector.Focus();
+        ui.PressKey(0x1B);
+        ui.Until(() => ui.IsWindowOpen("DBC signal inspector") ? null : "closed", "Esc closes the inspector");
+        ui.Main.Focus();
+        ui.PressKey(0x1B);
+        Thread.Sleep(500);
+        Assert.NotNull(ui.Visible("nav.dbc"));
+    }
+
+    [Fact]
+    public void ComputedTextsFollowTheItalianInterface()
+    {
+        using var ui = new GuiSession(languageIndex: 1);
+        bool Shows(string part) => ui.Main.FindAllDescendants(c => c.ByControlType(ControlType.Text).Or(c.ByControlType(ControlType.Edit)))
+            .Any(e => (e.Properties.Name.ValueOrDefault ?? "").Contains(part, StringComparison.Ordinal) ||
+                      (e.Patterns.Value.PatternOrDefault?.Value.ValueOrDefault ?? "").Contains(part, StringComparison.Ordinal));
+        ui.Navigate("nav.signals");
+        ui.Until(() => Shows("Nessun segnale registrato caricato.") ? "ok" : null, "empty signal timeline in Italian");
+        ui.Click("nav.dashboard");
+        ui.Click("dashboard.openDemo");
+        ui.AwaitAnyStatus("DBC");
+        ui.Navigate("nav.mapping");
+        ui.Until(() => Shows("DID visti nella traccia aperta") ? "ok" : null, "catalogue status in Italian");
+        ui.Navigate("nav.events");
+        ui.Click("insight.tab.dtc");
+        ui.Until(() => Shows("UDS 0x012300 su ECU 0") ? "ok" : null, "DTC story header in Italian");
+    }
+}

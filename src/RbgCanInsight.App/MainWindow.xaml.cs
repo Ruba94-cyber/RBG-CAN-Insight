@@ -1027,12 +1027,12 @@ public partial class MainWindow : Window
         e.Handled = true;
     }
 
-    private void OnUdsCorrelationSelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void OnRevealSelectedRow(object sender, SelectionChangedEventArgs e)
     {
         if (sender is not DataGrid grid || grid.SelectedItem is not { } selected)
             return;
 
-        // Changing search filters and jumping from DBC/Trace can select a
+        // Opening the detail panel under a table shrinks it, and search filters or jumps from DBC/Trace can select a
         // virtualized row outside the currently realized viewport. Reveal
         // the chosen source AFTER WPF has applied the new ItemsSource.
         // Never force keyboard focus away from the active search box.

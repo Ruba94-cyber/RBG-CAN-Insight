@@ -19,6 +19,8 @@ public partial class App : Application
         // Apply the saved color palette before the main window is constructed so it never
         // flashes with an unthemed/default look.
         ThemeManager.Apply(AppSettingsStore.LoadThemeIndex());
+        Common.WheelForwarding.Register();
+        Common.EscapeClosesWindows.Register();
         base.OnStartup(e);
         DispatcherUnhandledException += (_, args) =>
         {
