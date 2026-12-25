@@ -17,7 +17,7 @@ public class ReleaseVersionTests
     {
         var props = File.ReadAllText(Path.Combine(RepoRoot(), "Directory.Build.props"));
         var version = Regex.Match(props, "<Version>(\\d+\\.\\d+\\.\\d+)</Version>").Groups[1].Value;
-        Assert.Equal("6.3.0", version);
+        Assert.Equal("6.4.0", version);
         Assert.Contains($"<AssemblyVersion>{version}.0</AssemblyVersion>", props);
         Assert.Contains($"<FileVersion>{version}.0</FileVersion>", props);
         Assert.True(File.Exists(Path.Combine(RepoRoot(), $"RELEASE_NOTES_v{version}.md")));

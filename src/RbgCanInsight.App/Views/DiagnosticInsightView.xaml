@@ -145,6 +145,12 @@
         <DockPanel Grid.Row="0" Margin="0,0,0,6">
           <Button DockPanel.Dock="Right" Content="{l:T 'Open frame'}" Command="{Binding Insight.OpenDtcFrameCommand}"
                   ToolTip="{l:T 'Open the first frame of the selected DTC story in the Trace'}" AutomationProperties.AutomationId="dtc.openFrame" />
+          <Button DockPanel.Dock="Right" Margin="0,0,8,0" Content="{l:T 'Signals around first report'}" Command="{Binding Insight.SignalsAroundDtcCommand}"
+                  ToolTip="{l:T 'List the decoded signals that changed within 5 s of the first report of the selected DTC'}"
+                  AutomationProperties.Name="Signals around first report" AutomationProperties.AutomationId="dtc.signalsAround" />
+          <Button DockPanel.Dock="Right" Margin="0,0,8,0" Content="{l:T 'Export DTC report…'}" Command="{Binding ExportDtcReportCommand}"
+                  ToolTip="{l:T 'Save the DTC history, the signals around each first report and the DTC requests as one HTML or PDF file'}"
+                  AutomationProperties.Name="Export DTC report" AutomationProperties.AutomationId="dtc.exportReport" />
           <TextBlock Text="{Binding Insight.DtcSummaryText, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}" VerticalAlignment="Center"
                      AutomationProperties.AutomationId="dtc.summary" />
         </DockPanel>
@@ -156,12 +162,12 @@
             <DataGridTextColumn Header="{l:T 'Protocol'}" Binding="{Binding Protocol}" Width="80" MinWidth="70" />
             <DataGridTextColumn Header="DM" Binding="{Binding DmLabel}" Width="60" MinWidth="50" />
             <DataGridTextColumn Header="ECU" Binding="{Binding Ecu}" Width="130" MinWidth="80" />
-            <DataGridTextColumn Header="DTC" Binding="{Binding Code}" Width="120" MinWidth="80" />
-            <DataGridTextColumn Header="{l:T 'Description'}" Binding="{Binding CatalogText}" Width="230" MinWidth="120">
+            <DataGridTextColumn Header="DTC" Binding="{Binding Code}" Width="145" MinWidth="140" />
+            <DataGridTextColumn Header="{l:T 'Description'}" Binding="{Binding DescriptionText, Converter={StaticResource SummaryText}}" Width="230" MinWidth="120">
               <DataGridTextColumn.ElementStyle>
                 <Style TargetType="TextBlock">
                   <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-                  <Setter Property="ToolTip" Value="{Binding CatalogText}" />
+                  <Setter Property="ToolTip" Value="{Binding DescriptionText, Converter={StaticResource SummaryText}}" />
                 </Style>
               </DataGridTextColumn.ElementStyle>
             </DataGridTextColumn>

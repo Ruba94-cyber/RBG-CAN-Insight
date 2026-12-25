@@ -272,7 +272,7 @@ public static partial class AiTraceContextExport
         var catalogInterpreter = d.Catalogs.Count > 0 ? new CatalogUdsInterpreter(d.Catalogs) : null;
         foreach (var s in stories.Take(c.Options.MaxDtcStories))
         {
-            sb.AppendLine($"### {Md(s.CodeText)} on {Md(s.Ecu)} ({s.Protocol})").AppendLine();
+            sb.AppendLine($"### {Md(s.CodeText)} on {Md(s.Ecu)} ({(s.Protocol == DtcProtocol.Kwp ? "KWP2000" : s.Protocol.ToString())})").AppendLine();
             sb.AppendLine($"- Summary: {Md(s.Summary)}");
             if (s.Protocol == DtcProtocol.Uds && catalogInterpreter?.DtcText(s.Code) is { IsCatalog: true } dtcText)
                 sb.AppendLine($"- Catalog description: {Md(dtcText.Tagged)}");

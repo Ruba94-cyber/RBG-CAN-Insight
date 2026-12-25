@@ -30,7 +30,7 @@ public sealed class GuiDemoCatalogTests
         // The CDD finishes loading after the trace view appears; the VIN row carries the catalog name once it did.
         var row = ui.Until(() => grid.FindAllDescendants(cf => cf.ByControlType(ControlType.DataItem))
             .FirstOrDefault(r => AllText(r).Contains("0xF190")), "the VIN read conversation");
-        row.Click();
+        row.Press(); // UI Automation selection: mouse coordinates are wrong under display scaling
         var detail = ui.Until(() => ui.Find("uds.conversationDetailText") is { IsOffscreen: false } t &&
             t.Name.Contains("VehicleIdentificationNumber") ? t : null, "catalog DID name in the conversation detail");
         Assert.Contains("[source: CDD]", detail.Name);

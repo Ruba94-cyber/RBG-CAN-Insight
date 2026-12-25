@@ -10,52 +10,65 @@
         Background="{DynamicResource BackgroundBrush}"
         Icon="Assets/RbgCanInsight.png"
         AutomationProperties.AutomationId="faultTests.window">
+  <Window.Resources>
+    <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
+  </Window.Resources>
   <DockPanel Margin="12">
     <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Padding="14" Margin="0,0,0,10">
       <StackPanel>
         <TextBlock Text="{l:T 'Fault reaction check'}" FontSize="20" FontWeight="SemiBold" />
         <TextBlock Text="{Binding Summary, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}" TextWrapping="Wrap"
                    AutomationProperties.AutomationId="faultTests.summary" />
+        <TextBlock Text="{Binding BaselineSummary, Converter={StaticResource SummaryText}}" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,4,0,0"
+                   Visibility="{Binding HasBaseline, Converter={StaticResource BoolToVisibility}}"
+                   AutomationProperties.AutomationId="faultTests.baselineSummary" />
         <TextBlock Style="{StaticResource MutedText}" TextWrapping="Wrap" FontSize="11" Margin="0,6,0,0"
                    Text="{l:T 'Every reaction is measured again from the recorded frames. The report gives only the time of the fault (whole milliseconds) and the expected reaction. Load the DBC of the test for signal reactions.'}" />
         <WrapPanel Margin="0,10,0,0">
-          <Button Content="{l:T 'Open report…'}" Style="{StaticResource AccentButton}" Click="OnOpenReportClick" Margin="0,0,8,0"
+          <Button Content="{l:T 'Open report…'}" Style="{StaticResource AccentButton}" Click="OnOpenReportClick" Margin="0,0,8,6"
                   AutomationProperties.AutomationId="faultTests.open" />
-          <Button Content="{l:T 'Show fault in Trace'}" Command="{Binding OpenFaultCommand}" Margin="0,0,8,0"
+          <Button Content="{l:T 'Compare with earlier report…'}" Click="OnCompareClick" Margin="0,0,8,6" AutomationProperties.AutomationId="faultTests.compare"
+                  ToolTip="{l:T 'Open the report of an earlier run, for example with the previous ECU software: tests that got worse or slower are marked.'}" />
+          <Button Content="{l:T 'Show fault in Trace'}" Command="{Binding OpenFaultCommand}" Margin="0,0,8,6"
                   AutomationProperties.AutomationId="faultTests.openFault" />
-          <Button Content="{l:T 'Show reaction in Trace'}" Command="{Binding OpenReactionCommand}" Margin="0,0,8,0"
+          <Button Content="{l:T 'Show reaction in Trace'}" Command="{Binding OpenReactionCommand}" Margin="0,0,8,6"
                   AutomationProperties.AutomationId="faultTests.openReaction" />
-          <Button Content="{l:T 'Save for DITM…'}" Click="OnSaveForDitmClick" Margin="0,0,8,0" AutomationProperties.AutomationId="faultTests.saveForDitm"
-                  ToolTip="{l:T 'Save the result next to the Excel report: DITM adds it to the tests, with the recording, when it imports that report.'}" />
-          <Button Content="{l:T 'Export…'}" Click="OnExportClick" Margin="0,0,16,0" AutomationProperties.AutomationId="faultTests.export" />
-          <TextBlock Text="{l:T 'Time offset [s]:'}" VerticalAlignment="Center" Margin="0,0,6,0" />
-          <TextBox Text="{Binding OffsetText, UpdateSourceTrigger=PropertyChanged}" Width="80" Margin="0,0,8,0" VerticalAlignment="Center"
+          <Button Content="{l:T 'Save check result…'}" Click="OnSaveResultClick" Margin="0,0,8,6" AutomationProperties.AutomationId="faultTests.saveResult"
+                  ToolTip="{l:T 'Save one line per test as CSV: result of the check, reaction time and recording. Other tools can read this file.'}" />
+          <Button Content="{l:T 'Save example report…'}" Click="OnSaveExampleClick" Margin="0,0,8,6" AutomationProperties.AutomationId="faultTests.saveExample"
+                  ToolTip="{l:T 'Save a report with one test for each kind of reaction: fill it in with the runs of your test bench.'}" />
+          <Button Content="{l:T 'Export…'}" Click="OnExportClick" Margin="0,0,16,6" AutomationProperties.AutomationId="faultTests.export" />
+          <TextBlock Text="{l:T 'Time offset [s]:'}" VerticalAlignment="Center" Margin="0,0,6,6" />
+          <TextBox Text="{Binding OffsetText, UpdateSourceTrigger=PropertyChanged}" Width="80" Margin="0,0,8,6" VerticalAlignment="Center"
                    AutomationProperties.Name="Time offset in seconds" AutomationProperties.AutomationId="faultTests.offset"
                    ToolTip="{l:T 'Added to the times of the report. Leave 0 for a recording made during the measurement; change it only when the file was cut or shifted.'}" />
-          <Button Content="{l:T 'Check again'}" Command="{Binding RefreshCommand}" Margin="0,0,8,0" AutomationProperties.AutomationId="faultTests.refresh" />
-          <Button Content="{l:T 'Close'}" Click="OnCloseClick" AutomationProperties.AutomationId="faultTests.close" />
+          <Button Content="{l:T 'Check again'}" Command="{Binding RefreshCommand}" Margin="0,0,8,6" AutomationProperties.AutomationId="faultTests.refresh" />
+          <Button Content="{l:T 'Close'}" Click="OnCloseClick" Margin="0,0,0,6" AutomationProperties.AutomationId="faultTests.close" />
         </WrapPanel>
       </StackPanel>
     </Border>
 
-    <DataGrid common:GridEmptyState.Text="{l:T 'No report open'}"
+    <DataGrid x:Name="TestsGrid" common:GridEmptyState.Text="{l:T 'No report open'}"
               ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}"
               IsReadOnly="True" AutoGenerateColumns="False" CanUserSortColumns="True" SelectionMode="Single"
               MouseDoubleClick="OnRowDoubleClick" FontSize="12.5"
               AutomationProperties.AutomationId="faultTests.grid"
               AutomationProperties.Name="Fault reaction tests: bench verdict and recording verdict">
       <DataGrid.Columns>
-        <DataGridTextColumn Header="{l:T 'Test / loop'}" Binding="{Binding TestText}" Width="80" />
+        <DataGridTextColumn Header="{l:T 'Test / loop'}" Binding="{Binding TestText}" Width="105" />
         <DataGridTextColumn Header="{l:T 'Requirement'}" Binding="{Binding Requirement, Converter={StaticResource SummaryText}}" Width="110" />
         <DataGridTextColumn Header="{l:T 'Fault'}" Binding="{Binding FaultText}" Width="190" />
         <DataGridTextColumn Header="{l:T 'Expected reaction'}" Binding="{Binding Expected}" Width="170" />
-        <DataGridTextColumn Header="{l:T 'Limit ms'}" Binding="{Binding LimitMs}" Width="70" />
+        <DataGridTextColumn Header="{l:T 'Limit ms'}" Binding="{Binding LimitMs}" Width="85" />
         <DataGridTextColumn Header="{l:T 'Bench'}" Binding="{Binding BenchVerdict, Converter={StaticResource SummaryText}}" Width="100" />
-        <DataGridTextColumn Header="{l:T 'Bench ms'}" Binding="{Binding BenchMs}" Width="75" />
+        <DataGridTextColumn Header="{l:T 'Bench ms'}" Binding="{Binding BenchMs}" Width="85" />
         <DataGridTextColumn Header="{l:T 'Recording'}" Binding="{Binding TraceVerdict, Converter={StaticResource SummaryText}}" Width="105" />
-        <DataGridTextColumn Header="{l:T 'Recording ms'}" Binding="{Binding TraceMs}" Width="95" />
-        <DataGridTextColumn Header="{l:T 'Recovery ms'}" Binding="{Binding RecoveryMs}" Width="90" />
-        <DataGridTextColumn Header="{l:T 'Comparison'}" Binding="{Binding ComparisonText}" Width="90" />
+        <DataGridTextColumn Header="{l:T 'Recording ms'}" Binding="{Binding TraceMs}" Width="125" />
+        <DataGridTextColumn Header="{l:T 'Recovery ms'}" Binding="{Binding RecoveryMs}" Width="105" />
+        <DataGridTextColumn Header="{l:T 'Comparison'}" Binding="{Binding ComparisonText}" Width="105" />
+        <DataGridTextColumn x:Name="PreviousColumn" Visibility="Collapsed" Header="{l:T 'Earlier report'}" Binding="{Binding PreviousText, Converter={StaticResource SummaryText}}" Width="125" />
+        <DataGridTextColumn x:Name="ChangeMsColumn" Visibility="Collapsed" Header="{l:T 'Change ms'}" Binding="{Binding ChangeMs}" SortMemberPath="Baseline.DeltaMs" Width="110" />
+        <DataGridTextColumn x:Name="ChangeColumn" Visibility="Collapsed" Header="{l:T 'Versus earlier'}" Binding="{Binding ChangeText, Converter={StaticResource SummaryText}}" Width="100" />
         <DataGridTextColumn Header="{l:T 'Remark'}" Binding="{Binding Remark, Converter={StaticResource SummaryText}}" Width="*" MinWidth="200" />
       </DataGrid.Columns>
     </DataGrid>

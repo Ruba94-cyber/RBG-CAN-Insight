@@ -1,3 +1,4 @@
+using RbgCanInsight.App.Localization;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.IO.Compression;
@@ -718,6 +719,61 @@ public sealed partial class MainViewModel
     /// <see cref="PdfReportWriter"/> render exactly this model.</summary>
     private DiagnosticReportModel BuildDiagnosticReportModel()
     {
+        var (input, options) = DiagnosticReportRequest();
+        return DiagnosticReportBuilder.Build(input, options);
+    }
+
+    private RelayCommand? _exportDtcReportCommand;
+    public RelayCommand ExportDtcReportCommand => _exportDtcReportCommand ??= new RelayCommand(ExportDtcReport);
+
+    /// <summary>One file about the trouble codes of the recording, to give to a colleague.</summary>
+    private async void ExportDtcReport()
+    {
+        if (_frames.Count == 0 || !IsDiagnosticSourceCurrent())
+        {
+            StatusText = "Open a CAN trace and wait for the analysis to finish first.";
+            return;
+        }
+        var dialog = new SeamSaveFileDialog
+        {
+            Title = UiText.Message("Export DTC report"),
+            Filter = "HTML report (*.html)|*.html|PDF report (*.pdf)|*.pdf",
+            DefaultExt = ".html",
+            AddExtension = true,
+            FileName = "dtc-report.html"
+        };
+        if (dialog.ShowDialog() != true) return;
+        try
+        {
+            var path = dialog.FileName;
+            var (input, options) = DiagnosticReportRequest();
+            var sources = CurrentTraceSourceIndex;
+            input = input with { Signals = _timelines.ToArray(), SourceAt = sources is null ? null : sources.SourceAt };
+            options = options with { DtcOnly = true, Title = "RBG CAN Insight DTC report", MaxRowsPerTable = 1000 };
+            StatusText = "Writing the DTC report…";
+            await Task.Run(() =>
+            {
+                var model = DiagnosticReportBuilder.Build(input, options);
+                if (UiText.IsItalian)
+                    model = ReportLocalization.Translate(model,
+                        text => UiText.Get(text) is var exact && exact != text ? exact : UiText.Message(text),
+                        new ReportWords("it", UiText.Get("msg:Generated {0}"), UiText.Get("msg:Generation time not stamped"),
+                            UiText.Get("msg:identifiers redacted"), UiText.Get("msg:Showing {0} of {1} rows."), UiText.Get("msg:Page {0} of {1}")));
+                if (Path.GetExtension(path).Equals(".pdf", StringComparison.OrdinalIgnoreCase))
+                    File.WriteAllBytes(path, PdfReportWriter.Write(model));
+                else
+                    File.WriteAllText(path, HtmlReportWriter.Write(model), new System.Text.UTF8Encoding(true));
+            });
+            StatusText = $"DTC report written: {Path.GetFileName(path)}";
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            StatusText = "The DTC report could not be written: " + exception.Message;
+        }
+    }
+
+    private (DiagnosticReportInput, DiagnosticReportOptions) DiagnosticReportRequest()
+    {
         var data = new DiagnosticReportData(_insightConversations, Insight.CurrentReport, Insight.CurrentSpecFindings, Insight.CurrentCatalogs);
         var health = new List<KeyValuePair<string, string>> { new("Summary", ImportHealthSummary) };
         if (PartialLoadBanner.Length > 0) health.Add(new("Partial load", PartialLoadBanner));
@@ -760,8 +816,7 @@ public sealed partial class MainViewModel
         if (!string.IsNullOrWhiteSpace(Trace.SearchText)) settings.Add(new("Trace filter", Trace.SearchText));
         if (!string.IsNullOrWhiteSpace(Trace.RuleText)) settings.Add(new("Trace rule filter", Trace.RuleText));
 
-        return DiagnosticReportBuilder.Build(
-            new DiagnosticReportInput(TraceName, _frames, data, health, markers, annotations, settings),
+        return (new DiagnosticReportInput(TraceName, _frames, data, health, markers, annotations, settings),
             new DiagnosticReportOptions
             {
                 Title = "RBG CAN Insight diagnostic report",

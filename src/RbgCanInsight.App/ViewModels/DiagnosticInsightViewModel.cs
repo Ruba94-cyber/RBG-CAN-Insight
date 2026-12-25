@@ -86,6 +86,9 @@ public sealed class DiagnosticInsightViewModel : ObservableObject
     /// <summary>A 0-based frame index of the analysed trace should be opened in the Trace view.</summary>
     public event EventHandler<int>? FrameRequested;
 
+    /// <summary>"What changed around this DTC": the window searches the decoded signals.</summary>
+    public event EventHandler<DtcStoryRow>? SignalsAroundRequested;
+
     /// <summary>The event settings dialog was requested (the window owns the dialog).</summary>
     public event EventHandler? SettingsRequested;
 
@@ -149,7 +152,11 @@ public sealed class DiagnosticInsightViewModel : ObservableObject
         _dtcStories = DtcStoryRow.Build(report.DtcStories, report.DriveCycles, report.Catalog);
         _selectedDtcStory = _dtcStories.FirstOrDefault();
         OnPropertyChanged(nameof(DtcStories));
+        _signalsAroundDtcCommand?.RaiseCanExecuteChanged();
         OnPropertyChanged(nameof(SelectedDtcStory));
+        // The first story is selected here, not by the grid: its detail and buttons have to be told.
+        OnPropertyChanged(nameof(SelectedDtcStoryDetail));
+        _openDtcFrameCommand?.RaiseCanExecuteChanged();
         OnPropertyChanged(nameof(DtcSummaryText));
         OnPropertyChanged(nameof(HasNoDtcStories));
 
@@ -174,6 +181,9 @@ public sealed class DiagnosticInsightViewModel : ObservableObject
                      nameof(StateSummaryText), nameof(HasNoTransfers), nameof(HasNoSecurityAttempts), nameof(HasNoStateLanes)
                  })
             OnPropertyChanged(name);
+
+        OnPropertyChanged(nameof(SelectedTransferDetail));
+        _openTransferFrameCommand?.RaiseCanExecuteChanged();
 
         _catalogChoices = ConformanceRows.CatalogChoices(catalogs);
         RaiseChoices(ref _catalogIndex, 0, nameof(CatalogChoices), nameof(SelectedCatalogIndex));
@@ -296,10 +306,15 @@ public sealed class DiagnosticInsightViewModel : ObservableObject
     public DtcStoryRow? SelectedDtcStory
     {
         get => _selectedDtcStory;
-        set { if (SetProperty(ref _selectedDtcStory, value)) { OnPropertyChanged(nameof(SelectedDtcStoryDetail)); _openDtcFrameCommand?.RaiseCanExecuteChanged(); } }
+        set { if (SetProperty(ref _selectedDtcStory, value)) { OnPropertyChanged(nameof(SelectedDtcStoryDetail)); _openDtcFrameCommand?.RaiseCanExecuteChanged(); _signalsAroundDtcCommand?.RaiseCanExecuteChanged(); } }
     }
 
     public string SelectedDtcStoryDetail => _selectedDtcStory?.DetailText ?? "Select a DTC to follow its lifecycle step by step.";
+
+    private RelayCommand? _signalsAroundDtcCommand;
+    public RelayCommand SignalsAroundDtcCommand => _signalsAroundDtcCommand ??= new RelayCommand(
+        () => { if (_selectedDtcStory is { } row) SignalsAroundRequested?.Invoke(this, row); },
+        () => _selectedDtcStory is { FirstFrameIndex: >= 0 });
 
     public RelayCommand OpenDtcFrameCommand => _openDtcFrameCommand ??= new RelayCommand(
         () => RequestFrame(_selectedDtcStory?.FirstFrameIndex ?? -1), () => _selectedDtcStory is { FirstFrameIndex: >= 0 });

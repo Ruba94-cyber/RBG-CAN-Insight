@@ -79,6 +79,7 @@ public sealed class DiagnosticPrescan
         {
             var observations = new List<DtcObservation>(DtcObservationSources.FromUds(UdsTransactions(cancellationToken)));
             observations.AddRange(DtcObservationSources.FromObd(ObdTransactions(cancellationToken)));
+            observations.AddRange(J1939DmLifecycle.StoryObservations(Frames, SourceAt, cancellationToken));
             return DtcLifecycleBuilder.Build(observations, cancellationToken).Stories;
         }, cancellationToken);
 

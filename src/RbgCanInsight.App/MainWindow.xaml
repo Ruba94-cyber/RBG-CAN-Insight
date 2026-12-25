@@ -318,7 +318,7 @@
                 <Button Content="{l:T 'Load CDD / ODX / DTC…'}" HorizontalAlignment="Left" Command="{Binding Mapping.LoadCatalogCommand}" />
                 <Button Content="{l:T 'Fault test report…'}" Style="{StaticResource SubtleButton}" HorizontalAlignment="Left" Margin="0,8,0,0"
                         Click="OnFaultTestsClick" AutomationProperties.AutomationId="dashboard.faultTests"
-                        ToolTip="{l:T 'Open a test report of the RBG CANalyzer Suite and check every fault reaction against the recording'}" />
+                        ToolTip="{l:T 'Open a fault test report (CSV) and check every fault reaction against the recording'}" />
                 <TextBlock Text="{l:T 'Then correlate DIDs to CAN signals in the Mapping view.'}" Style="{StaticResource MutedText}" FontSize="10" Margin="0,8,0,0" TextWrapping="Wrap" />
               </StackPanel>
             </Border>
@@ -2733,6 +2733,14 @@
             <DataGridTextColumn Header="ECU/TX" Binding="{Binding Ecu}" Width="105" MinWidth="105" />
             <DataGridTextColumn Header="{l:T 'Message'}" Binding="{Binding MessageName}" Width="1.2*" MinWidth="160" />
             <DataGridTextColumn Header="{l:T 'Frames'}" Binding="{Binding FrameCount, StringFormat=N0}" Width="90" MinWidth="90" />
+            <DataGridTextColumn Header="{l:T 'Presence'}" Binding="{Binding PresenceText, Converter={StaticResource SummaryText}}" Width="190" MinWidth="120">
+              <DataGridTextColumn.ElementStyle>
+                <Style TargetType="TextBlock">
+                  <Setter Property="Foreground" Value="{DynamicResource WarningBrush}" />
+                  <Setter Property="ToolTip" Value="{l:T 'A periodic identifier that was silent at the start or end of the recording of its channel'}" />
+                </Style>
+              </DataGridTextColumn.ElementStyle>
+            </DataGridTextColumn>
             <DataGridTextColumn Header="{l:T 'Rate'}" Binding="{Binding RateText}" Width="85" MinWidth="85" />
             <DataGridTextColumn Header="{l:T 'Avg period [ms]'}" Binding="{Binding AveragePeriodText}" SortMemberPath="AveragePeriodMs" Width="115" MinWidth="115" />
             <DataGridTextColumn Header="Min [ms]" Binding="{Binding MinPeriodMs, StringFormat=F1}" Width="80" MinWidth="80" />
@@ -3967,7 +3975,7 @@
                 <Style TargetType="TextBlock"><Setter Property="TextTrimming" Value="CharacterEllipsis" /><Setter Property="ToolTip" Value="{Binding RequestText}" /></Style>
               </DataGridTextColumn.ElementStyle>
             </DataGridTextColumn>
-            <DataGridTextColumn Header="{l:T 'Outcome'}" Binding="{Binding OutcomeText, Converter={StaticResource SummaryText}}" Width="150" MinWidth="120">
+            <DataGridTextColumn Header="{l:T 'Outcome'}" Binding="{Binding OutcomeText, Converter={StaticResource SummaryText}}" Width="190" MinWidth="120">
               <DataGridTextColumn.ElementStyle>
                 <Style TargetType="TextBlock">
                   <Setter Property="TextTrimming" Value="CharacterEllipsis" />
@@ -4179,10 +4187,19 @@
                      Visibility="{Binding Uds.HasNoConversations, Converter={StaticResource VisibleWhenTrue}}" />
           <Border Grid.Row="2" Style="{StaticResource Card}" Padding="10,6" Margin="0,8,0,0"
                   AutomationProperties.AutomationId="uds.conversationDetail">
-            <TextBlock Text="{Binding Uds.SelectedConversationRow.DetailText, Converter={StaticResource SummaryText}, Mode=OneWay}" TextWrapping="Wrap"
-                       TextTrimming="CharacterEllipsis" FontFamily="Consolas" FontSize="12"
-                       AutomationProperties.AutomationId="uds.conversationDetailText"
-                       ToolTip="{Binding Uds.SelectedConversationRow.CertaintyTooltip}" />
+            <DockPanel>
+              <Button DockPanel.Dock="Right" Content="{l:T 'Signals around'}" Click="OnUdsConversationSignalsClick" Margin="10,0,0,0"
+                      VerticalAlignment="Center"
+                      ToolTip="{l:T 'List the decoded signals that changed within 5 s of the selected conversation'}"
+                      AutomationProperties.Name="Signals around the conversation" AutomationProperties.AutomationId="uds.conversationSignals" />
+              <!-- Two whole lines: the meaning comes first, the rest scrolls. -->
+              <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="29" VerticalAlignment="Center">
+                <TextBlock Text="{Binding Uds.SelectedConversationRow.DetailText, Converter={StaticResource SummaryText}, Mode=OneWay}" TextWrapping="Wrap"
+                           FontFamily="Consolas" FontSize="12" LineHeight="14.5" LineStackingStrategy="BlockLineHeight"
+                           AutomationProperties.AutomationId="uds.conversationDetailText"
+                           ToolTip="{Binding Uds.SelectedConversationRow.CertaintyTooltip}" />
+              </ScrollViewer>
+            </DockPanel>
           </Border>
         </Grid>
 

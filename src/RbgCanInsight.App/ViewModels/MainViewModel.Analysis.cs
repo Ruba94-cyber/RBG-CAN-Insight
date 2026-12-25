@@ -296,7 +296,7 @@ public sealed partial class MainViewModel
                     builtInsight = DiagnosticInsightBuilder.Build(frames, builtConversations, builtUdsTransactions,
                         RbgCanInsight.Analysis.Events.VehicleEventServicesComposer.Compose(
                             vehicleEventSettings, databases, diagnosticCatalogs, builtTimelines).With(prescan),
-                        token, prescanObd, prescan.Identities(token), diagnosticCatalogs);
+                        token, prescanObd, prescan.Identities(token), diagnosticCatalogs, physicalSourceAt);
                     builtSpec = DiagnosticInsightBuilder.SpecRows(builtUdsTransactions, diagnosticCatalogs, token, builtInsight.Catalog);
                     builtPlotEvents = PlotEventBuilder.ToPlotEvents(builtInsight.Events);
                 }
@@ -545,7 +545,7 @@ public sealed partial class MainViewModel
                 refreshedInsight = DiagnosticInsightBuilder.Build(frames, refreshedConversations, transactions,
                     RbgCanInsight.Analysis.Events.VehicleEventServicesComposer.Compose(
                         refreshSettings, refreshDatabases, catalogs, refreshTimelines).With(prescan),
-                    token, prescanObd, prescan.Identities(token), catalogs: catalogs);
+                    token, prescanObd, prescan.Identities(token), catalogs: catalogs, sourceAt: physicalSourceAt);
                 refreshedSpec = DiagnosticInsightBuilder.SpecRows(transactions, catalogs, token, refreshedInsight.Catalog);
                 refreshedPlotEvents = PlotEventBuilder.ToPlotEvents(refreshedInsight.Events);
                 var offline = OfflineAnalysisAnalyzer.Analyze(
@@ -1095,11 +1095,16 @@ public sealed partial class MainViewModel
         if (!CanShowPerLoggerStatistics && _statisticsScope == "Per logger")
             StatisticsScope = "Combined";
 
+        var spans = _statistics.GroupBy(row => row.Channel).ToDictionary(g => g.Key,
+            g => (Start: g.Min(row => row.FirstTimestampNanoseconds), End: g.Max(row => row.LastTimestampNanoseconds)));
         _combinedStatisticsRows = _statistics
             .Select(row =>
             {
                 var (messageName, ecu) = ResolveStatisticsMessage(row);
-                return new StatisticsRowViewModel(row, messageName, ecu);
+                return new StatisticsRowViewModel(row, messageName, ecu)
+                {
+                    PresenceText = TraceStatistics.Presence(row, spans[row.Channel].Start, spans[row.Channel].End)
+                };
             })
             .ToList();
         RebuildTraceHealthRows();
@@ -1152,12 +1157,18 @@ public sealed partial class MainViewModel
                 !ReferenceEquals(sourceIndex, _traceSourceIndex) || _statisticsScope != "Per logger")
                 return;
 
+            var loggerSpans = results.GroupBy(item => (item.SourceIndex, item.Row.Channel)).ToDictionary(g => g.Key,
+                g => (Start: g.Min(item => item.Row.FirstTimestampNanoseconds), End: g.Max(item => item.Row.LastTimestampNanoseconds)));
             _sourceStatisticsRows = results.Select(item =>
             {
                 var (messageName, ecu) = ResolveStatisticsMessage(item.Row);
                 var fileName = SourceDisplayName.Label(sourceIndex.Paths[item.SourceIndex]);
                 return new StatisticsRowViewModel(item.Row, messageName, ecu, item.SourceIndex,
-                    $"Logger {item.SourceIndex + 1} · {fileName}");
+                    $"Logger {item.SourceIndex + 1} · {fileName}")
+                {
+                    PresenceText = TraceStatistics.Presence(item.Row, loggerSpans[(item.SourceIndex, item.Row.Channel)].Start,
+                        loggerSpans[(item.SourceIndex, item.Row.Channel)].End)
+                };
             }).ToList();
             _sourceStatisticsSnapshot = frames;
             _sourceStatisticsIndex = sourceIndex;

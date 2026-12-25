@@ -21,4 +21,4 @@
 
 ## Limits
 
-- As in 6.2.0, the path from the CANalyzer suite to DITM was tested with a synthetic run, not with a recording from a vehicle or test bench.
+- As in 6.2.0, the fault reaction check was tested with a synthetic run, not with a recording from a vehicle or test bench.

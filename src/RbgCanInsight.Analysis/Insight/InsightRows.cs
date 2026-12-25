@@ -29,7 +29,7 @@ internal static class InsightText
 /// <summary>One DTC lifecycle in the DTC stories list.</summary>
 public sealed record DtcStoryRow(DtcStory Story)
 {
-    public string Protocol => Story.Protocol switch { DtcProtocol.Uds => "UDS", DtcProtocol.Obd => "OBD-II", _ => "J1939" };
+    public string Protocol => Story.Protocol switch { DtcProtocol.Uds => "UDS", DtcProtocol.Obd => "OBD-II", DtcProtocol.Kwp => "KWP2000", _ => "J1939" };
     /// <summary>The J1939 diagnostic message the code was last listed in (DM1, DM2, DM12, DM4); empty for UDS and OBD stories.</summary>
     public string DmLabel => Story.Protocol == DtcProtocol.J1939 ? Story.Memory : "";
     public string Ecu => Story.Ecu;
@@ -53,6 +53,11 @@ public sealed record DtcStoryRow(DtcStory Story)
     /// <summary>DTC text from the loaded CDD/ODX or DTC table with its "[source: ...]" tag; empty when none defines the code.</summary>
     public string CatalogText { get; init; } = "";
 
+    /// <summary>The Description column: the catalog text, or for a J1939 code the failure mode named by SAE J1939-73.</summary>
+    public string DescriptionText => CatalogText.Length > 0 || Story.Protocol != DtcProtocol.J1939 ? CatalogText
+        : string.Create(CultureInfo.InvariantCulture,
+            $"FMI {Story.Code & 0x1F}: {J1939DiagnosticDecoder.FmiNames[Story.Code & 0x1F]} (SAE J1939-73)");
+
     /// <summary>1-based drive cycle in which the code was first reported (see <see cref="DriveCycleSegmenter"/>);
     /// 0 when unknown or no cycle model was supplied.</summary>
     public int CycleNumber { get; init; }
@@ -70,6 +75,11 @@ public sealed record DtcStoryRow(DtcStory Story)
     public string AgingHint => CyclesSinceLastReport < 0 ? "" : string.Create(CultureInfo.InvariantCulture,
         $"{CyclesSinceLastReport} later drive cycle(s) in this trace, {WarmUpCyclesSinceLastReport} with the engine running (observed only)");
 
+    /// <summary>A step text with its leading sentence as a part of its own, so that each part can be translated.</summary>
+    internal static string Parts(string step) => step
+        .Replace("Active again. ", "Active again \u00B7 ", StringComparison.Ordinal)
+        .Replace("Reported again after an acknowledged clear. ", "Reported again after an acknowledged clear \u00B7 ", StringComparison.Ordinal);
+
     /// <summary>The lifecycle step by step: time, what happened and the frames that prove it.</summary>
     public string DetailText
     {
@@ -77,9 +87,10 @@ public sealed record DtcStoryRow(DtcStory Story)
         {
             var sb = new StringBuilder(Story.Summary).Append('\n');
             if (CatalogText.Length > 0) sb.Append("Catalog: ").Append(CatalogText).Append('\n');
+            else if (DescriptionText.Length > 0) sb.Append(DescriptionText).Append('\n');
             foreach (var step in Story.Steps)
                 sb.Append(InsightText.Seconds(step.TimestampNanoseconds)).Append(" s \u00B7 ").Append(step.Kind).Append(" \u00B7 ")
-                    .Append(step.Text).Append(" (frames ").Append(InsightText.FrameNumbers(step.FrameIndices, 4)).Append(")\n");
+                    .Append(Parts(step.Text)).Append(" \u00B7 frames ").Append(InsightText.FrameNumbers(step.FrameIndices, 4)).Append('\n');
             return sb.ToString().TrimEnd();
         }
     }

@@ -22,8 +22,9 @@ public static class PdfReportWriter
         var lines = new List<Line>();
         lines.Add(new Line(Face.Title, 16, 22, Ascii(model.Title)));
         lines.Add(new Line(Face.Body, BodySize, BodyLeading,
-            model.GeneratedText.Length > 0 ? "Generated " + Ascii(model.GeneratedText) : "Generation time not stamped"));
-        if (model.Redacted) lines.Add(new Line(Face.Body, BodySize, BodyLeading, "Identifiers redacted."));
+            Ascii(model.GeneratedText.Length > 0 ? string.Format(model.Words.Generated, model.GeneratedText) : model.Words.NotStamped)));
+        if (model.Redacted) lines.Add(new Line(Face.Body, BodySize, BodyLeading,
+            Ascii(char.ToUpperInvariant(model.Words.Redacted[0]) + model.Words.Redacted[1..] + ".")));
         foreach (var s in model.Sections)
         {
             lines.Add(new Line(Face.Body, BodySize, BodyLeading, ""));
@@ -36,7 +37,8 @@ public static class PdfReportWriter
                 foreach (var w in Wrap(Ascii(t.Caption), MaxChars)) lines.Add(new Line(Face.Bold, 9, BodyLeading, w));
                 foreach (var l in TableLines(t)) lines.Add(new Line(Face.Body, BodySize, BodyLeading, l));
                 if (t.IsTruncated)
-                    lines.Add(new Line(Face.Body, BodySize, BodyLeading, $"Showing {t.Rows.Count} of {t.TotalRows} rows."));
+                    lines.Add(new Line(Face.Body, BodySize, BodyLeading,
+                        Ascii(string.Format(CultureInfo.InvariantCulture, model.Words.Showing, t.Rows.Count, t.TotalRows))));
             }
         }
 
@@ -77,7 +79,7 @@ public static class PdfReportWriter
                     .Append(" Td (").Append(Escape(line.Text)).Append(") Tj ET\n");
             }
             sb.Append("BT /F1 7 Tf ").Append(PageWidth - Margin - 80).Append(" 24 Td (")
-                .Append($"Page {i + 1} of {pages.Count}").Append(") Tj ET\n");
+                .Append(Escape(Ascii(string.Format(CultureInfo.InvariantCulture, model.Words.Page, i + 1, pages.Count)))).Append(") Tj ET\n");
             var content = Bytes(sb.ToString());
             objects[pageObj] = Bytes($"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {PageWidth} {PageHeight}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents {pageObj + 1} 0 R >>");
             objects[pageObj + 1] = [.. Bytes($"<< /Length {content.Length} >>\nstream\n"), .. content, .. Bytes("endstream")];
@@ -187,7 +189,7 @@ public static class PdfReportWriter
                 case '\u2713': sb.Append("[x]"); break;
                 case '\t': sb.Append(' '); break;
                 case '\n' or '\r': sb.Append(ch); break;
-                case >= ' ' and <= '~': sb.Append(ch); break;
+                case >= ' ' and <= '~' or >= '\u00A0' and <= '\u00FF': sb.Append(ch); break; // as in WinAnsiEncoding
                 default: sb.Append('?'); break;
             }
         }
@@ -195,6 +197,6 @@ public static class PdfReportWriter
     }
 
     private static string Escape(string text) => text.Replace("\\", "\\\\").Replace("(", "\\(").Replace(")", "\\)");
-    private static byte[] Bytes(string text) => Encoding.ASCII.GetBytes(text);
+    private static byte[] Bytes(string text) => Encoding.Latin1.GetBytes(text);
     private static void Put(Stream stream, string text) => stream.Write(Bytes(text));
 }

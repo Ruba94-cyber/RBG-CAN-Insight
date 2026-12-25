@@ -55,7 +55,7 @@ The Welcome never reappears on its own. Reopen it with **Welcome & help** in the
 ### Language
 
 **Language**, below **Theme** at the upper left, switches the interface between English and Italian. The change takes effect at the
-next start. The exported reports and some rare detailed messages stay in English; names that come from your files are never changed.
+next start. The exported reports (except the DTC report, which follows the interface language) and some rare detailed messages stay in English; names that come from your files are never changed.
 
 ### Next steps panel
 
@@ -270,6 +270,7 @@ Conversations lists every diagnostic exchange in plain language, one row per req
 
 - The filter offers **All**, **Problems** (negative, missing or malformed), **DTC** and **DID reads**. Two more drop-downs narrow by protocol and by certainty, the search box matches ECU, service, DID, DTC or outcome, and every column header sorts.
 - Hover a row for the reason behind its certainty badge. The detail strip below the list shows the request and response details.
+- The detail strip explains a UDS negative response code in plain words and says how many times the ECU asked to wait (response pending, 0x78) and after how long the final answer came. **Signals around** lists the decoded signals that changed within 5 s of the selected conversation.
 - **Open raw frames** (or a double-click on the row) jumps to the first raw CAN frame of the selected conversation in the Trace. The event strip above the plot uses the same conversations.
 
 #### Overview
@@ -493,7 +494,7 @@ between workstations or portable folders.
 An advanced view (turn on **Show advanced views**) that gathers what the trace and its diagnostic conversations say about the vehicle. A row of tabs switches between five panes; nothing shifts when you change tab.
 
 - **Events**: every vehicle event in one grid (time, category, detector, severity, ECU/source, description) with category and severity filters and a search box. Double-click a row, or press **Open frame**, to jump to its first frame in the Trace. Clicking an event in the plot event strip selects the same event here.
-- **DTC stories**: one row per DTC with its occurrences and status transitions, in time order. The detail text lists each transition.
+- **DTC stories**: one row per DTC with its occurrences and status transitions, in time order. The detail text lists each transition. UDS, OBD-II and J1939 (DM1, DM2, DM4, DM12, DM23 and the DM3 / DM11 clears) are listed together; a J1939 code shows the failure mode that SAE J1939-73 gives for its FMI. When J1939 messages were recorded with more than one logger or CAN channel, the ECU name carries them. DM3 clears only previously active codes; a code that DM1 still lists after DM11 is shown as back. KWP2000 codes (0x18, 0x13, 0x17, clear 0x14) are listed too, marked KWP2000, when a loaded CDD or ODX describes a KWP2000 ECU; their status byte is shown as recorded and not interpreted, and a clear of one group only is never counted as confirmed. Lists of supported codes (0x18 mode 1 or 3) are ignored and 0x17 only updates a code already listed. **Signals around first report** lists the decoded signals that changed within 5 s of the first report (a DBC must be loaded), lets you add them to the plot and open the frames. The first report is when the recording first shows the code; the fault can be older, and a change close in time is not a proven cause. **Export DTC report…** saves one HTML or PDF file for a colleague: ECU identity, DTC history, the signals around each first report (up to 30 DTCs, 10 signals each) and the requests that read or cleared trouble codes. Identity masking applies. With the interface in Italian the report is in Italian; names from your files and official code names stay as they are.
 - **ECU identity**: one card per ECU (VIN, part and software numbers, calibration identifiers...) built from the recorded identification reads. **Mask VINs** is on by default.
 - **Flash, security and state**: transfer sessions (blocks, throughput, outcome), the SecurityAccess timeline and the ECU state lanes (session and security level over time). Seeds and keys are never shown; only their lengths and the outcome are listed.
 - **Conformance**: UDS, ISO-TP and declared-versus-observed findings in one grid grouped by rule, with a severity filter, a source filter, a search box and a catalog selector (it lists the catalogs you already loaded). The detail text shows the caveat of the rule and the first frames involved. **Export CSV...** saves the filtered list.
@@ -713,21 +714,29 @@ available in the library.
 
 ### Fault reaction check
 
-Checks a fault injection run of the **RBG CANalyzer Suite** (1.0.0-rc.5 or later) against the recording
-of the same measurement. The bench report supplies the time of each fault and the expected reaction;
+Checks a fault injection run on a test bench against the recording of the same measurement. The bench
+report is a CSV file that any tool can write (see *Format of the fault test report* below); it supplies the time of each fault and the expected reaction;
 RBG CAN Insight then looks for the reaction itself in the recorded frames and compares both verdicts.
 
 1. Open the recording and the DBC of the test (needed for signal reactions and missing messages).
 2. Choose **Fault test report…** on the Dashboard or **Fault reaction check** on the UDS page and open
    `RBG_Report_*.csv`. You can also drop the recording, DBC, CDD/ODX and report on the main window
-   together, or name them on the command line of `RbgCanInsight.exe`; the button **Analyse recording**
-   of the suite does that.
+   together, or name them on the command line of `RbgCanInsight.exe`.
 3. Read the **Comparison** column: *Confirmed* means the recording gives the same verdict, *DIFFERENT*
    means it does not. Double-click a row to open the frame of the reaction in the Trace view.
 
-4. **Save for DITM** writes `<report>_CANInsight.csv` beside the report, with one line per test. RBG - DITM 7.12
-   or later finds it by itself when you import the Excel report and shows it next to the verdict of the test
-   bench, which stays as it is. Keep the proposed name and folder.
+4. **Save check result…** writes `<report>_CANInsight.csv` with one line per test: result of the check
+   (`CONFIRMED`, `DIFFERENT`, `PARTIAL`, `NOT VERIFIABLE`), slowest reaction and recovery, number of runs and
+   the recording. Other tools can read it; the verdict of the test bench is not changed.
+
+5. **Compare with earlier report…** opens the report of an earlier run, for example with the previous ECU
+   software, and adds three columns: verdict and time of then, difference in milliseconds, and *WORSE*,
+   *SLOWER*, *Fixed*, *Faster*, *Unchanged*, *Limit changed* (the two runs used another time limit, so neither is better or worse) or *New*. Only the two bench reports are needed, no recording.
+
+The comparison matches tests by requirement, disturbed signal, fault and expected reaction, not by their number.
+With several loops the slowest one counts, and one failed loop makes the test fail. *SLOWER* needs more than 20 ms
+(110 ms for DTCs) and more than 10 %, because the bench measures in steps of 10 ms and asks about DTCs every
+100 ms. Tests of the earlier report that were not run now are named above the table.
 
 | Reaction | Evidence in the recording |
 | --- | --- |
@@ -740,9 +749,34 @@ A verdict is given only when the recording proves it. *INCONCLUSIVE* and *Not ve
 reason: reaction already present before the fault, recording ending too early, DBC missing, different
 values on two channels, or a time within 1 ms of the limit (the report has whole milliseconds).
 A DTC time is the time of the answer that showed it, so it depends on how often the DTCs were read.
-**Time offset** is only for recordings that were cut or shifted. Reports of older suite versions have
-no times and are listed without a verdict. The check was tested with synthetic runs of the suite's
-code, not yet with a recording from a vehicle.
+**Time offset** is only for recordings that were cut or shifted. Reports without the
+time columns are listed without a verdict. The check was tested with synthetic runs, not yet with a
+recording from a vehicle.
+
+**Format of the fault test report.** **Save example report…** writes a file with one test for each kind of
+reaction and all columns named: use it as a pattern for the output of your test bench. Text file (ANSI or UTF-8), `;` as separator, one line per run, no quotation
+marks. The header line must begin with the first eleven names of this table; the other columns are optional,
+but without them only the comparison of two reports is possible.
+
+| Column | Name | Content |
+| --- | --- | --- |
+| 1-2 | `loop`, `test` | Numbers from 1 |
+| 3-4 | `requirement`, `message` | Requirement and disturbed message, as text |
+| 5 | `fault` | 1 blocked, 2 forced value, 3 offset, 4 wrong length, 5 inverted bits, 6 frozen data, 7 duplicated |
+| 6 | `changed_frames` | Number of disturbed frames |
+| 7-9 | `reaction_ms`, `limit_ms`, `recovery_ms` | Whole milliseconds; 0 = did not happen |
+| 10-11 | `verdict`, `remark` | `PASS`, `FAIL` or `INCONCLUSIVE`; free text |
+| 12-13 | `signal`, `expected` | Disturbed signal; expected reaction as text |
+| 14-17 | | Start, fault, fault removed, end: milliseconds since the start of the measurement, 0 = did not happen |
+| 21-22, 24 | | Signal reaction: message, signal, value |
+| 25 | | DTC reaction: DTC in hexadecimal |
+| 29 | | Kind of reaction: 0 signal, 1 DTC, 2 DM1, 3 message missing |
+| 30 | | Signal comparison: 0 equal, 1 different, 2 greater, 3 smaller |
+| 31-32 | | DM1 reaction: SPN and FMI (above 31 = any) |
+| 33-34, 36 | | Limits in milliseconds: reaction, recovery, silence of a missing message |
+
+A complete line has at least 42 columns; columns that are not named here may be empty. Without columns 18 to 42
+the run is listed, but its reaction cannot be checked against the recording.
 
 ### Catalog consistency check (CDD / ODX / PDX)
 
@@ -1071,6 +1105,11 @@ The Statistics workspace lists per-identifier figures computed from the loaded t
 frame count, average rate, min/avg/max period, jitter and DLC range. Columns are sortable;
 the search box filters by ID, message name or channel.
 
+Without a database a 29-bit identifier shows the PGN and source address as SAE J1939 would read them,
+marked with "?" because the bus may use another protocol. **Presence** says when a periodic identifier
+(at least 5 frames) was silent at the start or at the end of its channel's recording for more than 1 s,
+5 average periods and twice its longest gap.
+
 Use **Compare trace...** to load a second offline trace and compare frame counts and
 message rates per bus/ID. The comparison table marks IDs as added, missing, changed or
 similar. If CAN databases are loaded, the app also compares decoded signal timelines and
@@ -1377,7 +1416,7 @@ Usage: rbgcan <command> [arguments]
   import-vector <in> [--out project.rbgproj] [--report summary.json]   non-destructively import Vector snapshot/XVP/sysvar/CFG folder metadata
   report timing <trace> <out.csv> [--p2-ms <n>] [--p2star-ms <n>] [--s3-ms <n>] [--nbs-ms <n>] [--ncr-ms <n>]   UDS/ISO-TP timing findings (P2, P2*, NRC 0x78, S3, N_Bs, N_Cr, STmin); exit 1 on errors
   report faults <trace> <out.csv> [--catalog <cdd|odx>]...  per-ECU fault memory table with status bits and decoded snapshot / extended data (DTC text and layouts from the catalogs)
-  fault-check <trace> <report.csv> <out|->  --dbc a.dbc [--dbc ...] [--catalog c.cdd ...] [--offset-ms <n>]   check the fault reactions of an RBG CANalyzer Suite test report
+  fault-check <trace> <report.csv> <out|->  --dbc a.dbc [--dbc ...] [--catalog c.cdd ...] [--offset-ms <n>]   check the fault reactions of a fault test report (CSV)
                                              against the recording; exit 1 when a verdict differs or the recording shows a failure
   report html|pdf <trace> <out> [--dbc a.dbc ...] [--catalog c.odx ...] [--project p.rbgproj] [--redact] [--stamp <text>] [--max-rows <n>] [--title <text>]
                                              self-contained diagnostic report (summary, ECU identity, conversations, DTC stories, events, conformance, transfers, security, annotations); --redact masks VIN, serial numbers, paths and authors; no timestamp unless --stamp is given, so repeated runs are byte-identical

@@ -51,7 +51,8 @@ public static class DiagnosticInsightBuilder
         CancellationToken cancellationToken = default,
         IReadOnlyList<ObdTransaction>? obdTransactions = null,
         IReadOnlyList<EcuIdentity>? identities = null,
-        IReadOnlyList<DidCatalog>? catalogs = null)
+        IReadOnlyList<DidCatalog>? catalogs = null,
+        Func<int, int>? sourceAt = null)
     {
         ArgumentNullException.ThrowIfNull(frames);
         ArgumentNullException.ThrowIfNull(conversations);
@@ -64,6 +65,7 @@ public static class DiagnosticInsightBuilder
 
         var observations = new List<DtcObservation>(DtcObservationSources.FromUds(transactions));
         observations.AddRange(DtcObservationSources.FromObd(obdTransactions ?? ObdDecoder.Decode(frames, cancellationToken: cancellationToken)));
+        observations.AddRange(J1939DmLifecycle.StoryObservations(frames, sourceAt, cancellationToken));
         var stories = DtcLifecycleBuilder.Build(observations, cancellationToken).Stories;
         cancellationToken.ThrowIfCancellationRequested();
 

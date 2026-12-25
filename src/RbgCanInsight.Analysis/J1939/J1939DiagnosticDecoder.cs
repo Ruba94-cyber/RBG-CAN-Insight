@@ -147,7 +147,9 @@ public static class J1939DiagnosticDecoder
         var rest = payload[2..];
         var full = rest.Length / 4;
         var tail = rest[(full * 4)..];
-        foreach (var b in tail) if (b != 0xFF) return false;
+        // Zero padding is accepted only after "SPN 0 FMI 0", which says that no DTC is active.
+        var empty = full > 0 && rest[..4].IndexOfAnyExcept((byte)0) < 0;
+        foreach (var b in tail) if (b != 0xFF && !(empty && b == 0)) return false;
 
         var dtcs = new List<J1939Dtc>();
         var padding = 0;

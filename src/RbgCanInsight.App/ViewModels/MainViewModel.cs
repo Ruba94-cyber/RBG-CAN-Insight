@@ -213,8 +213,10 @@ public sealed class StatisticsRowViewModel
         int? sourceIndex = null, string sourceName = "Combined")
     {
         Row = row;
-        MessageName = messageName;
-        Ecu = ecu;
+        // Without a database a 29-bit identifier still says who sends what, if it is read as J1939.
+        var j1939 = messageName.Length == 0 && row.IsExtended ? J1939.Explain(row.Identifier) : null;
+        MessageName = j1939 is null ? messageName : $"PGN {j1939.Pgn} (J1939?)";
+        Ecu = j1939 is null || ecu.Length > 0 ? ecu : $"SA 0x{j1939.SourceAddress:X2}?";
         SourceIndex = sourceIndex;
         SourceName = sourceName;
     }
@@ -255,6 +257,7 @@ public sealed class StatisticsRowViewModel
     public string LengthText => Row.MinLength == Row.MaxLength
         ? Row.MinLength.ToString(System.Globalization.CultureInfo.InvariantCulture)
         : $"{Row.MinLength}-{Row.MaxLength}";
+    public string PresenceText { get; init; } = string.Empty;
     public string FirstTimeText => (Row.FirstTimestampNanoseconds / 1_000_000_000d).ToString("F3", System.Globalization.CultureInfo.InvariantCulture);
     public string LastTimeText => (Row.LastTimestampNanoseconds / 1_000_000_000d).ToString("F3", System.Globalization.CultureInfo.InvariantCulture);
 

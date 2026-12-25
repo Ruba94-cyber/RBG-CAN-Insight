@@ -28,7 +28,7 @@ public sealed partial class MainViewModel
     /// <summary>Both decoded results and raw Trace rows must belong to
     /// the same object-identical capture; neither CAN IDs nor frame
     /// numbers establish provenance across a trace reload.</summary>
-    private bool IsDiagnosticSourceCurrent() =>
+    internal bool IsDiagnosticSourceCurrent() =>
         Uds.IsAnalysisForFrames(_framesSnapshot) &&
         Trace.IsSessionFrames(_framesSnapshot);
 
@@ -156,7 +156,7 @@ public sealed partial class MainViewModel
             {
                 var built = DiagnosticInsightBuilder.Build(frames, conversations, transactions,
                     RbgCanInsight.Analysis.Events.VehicleEventServicesComposer.Compose(settings, databases, catalogs, timelines)
-                        .With(SharedPrescan(frames, catalogs, sourceAt)), token);
+                        .With(SharedPrescan(frames, catalogs, sourceAt)), token, sourceAt: sourceAt);
                 return (built, DiagnosticInsightBuilder.SpecRows(transactions, catalogs, token, built.Catalog));
             }, token);
             token.ThrowIfCancellationRequested();

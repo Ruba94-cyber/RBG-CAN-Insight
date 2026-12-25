@@ -96,6 +96,54 @@ public static class DiagnosticConversationRows
         return $"0x{code:X2} {name}";
     }
 
+    /// <summary>What a UDS negative response code means, in plain words (ISO 14229-1). Empty for a positive answer,
+    /// another protocol (KWP2000 and OBD use other tables) or a manufacturer or reserved code.</summary>
+    public static string NrcMeaning(DiagnosticConversation c) =>
+        c.Protocol != RecognitionProtocol.Uds || c.NegativeResponseCode is not { } code ? string.Empty : code switch
+        {
+            0x10 => "the ECU rejected the request without giving a reason",
+            0x11 => "this ECU does not support the service",
+            0x12 => "this ECU does not support the requested sub-function",
+            0x13 => "the request has the wrong length or format",
+            0x14 => "the answer would be too long to send",
+            0x21 => "the ECU was busy; the request can be repeated",
+            0x22 => "a condition for this request is not met (for example speed, voltage or engine state)",
+            0x24 => "the request came in the wrong order; an earlier step is missing",
+            0x25 => "a component behind the ECU did not answer",
+            0x26 => "a fault prevents the ECU from doing the requested action",
+            0x31 => "the ECU does not support the requested identifier or value",
+            0x33 => "security access is needed first and was not unlocked",
+            0x34 => "authentication is needed first",
+            0x35 => "the security key sent by the tester was wrong",
+            0x36 => "too many wrong security keys were sent",
+            0x37 => "the waiting time after wrong security keys had not passed",
+            0x70 => "the ECU did not accept the download or upload",
+            0x71 => "the data transfer was stopped",
+            0x72 => "erasing or writing the memory failed",
+            0x73 => "a data block arrived with the wrong sequence number",
+            0x78 => "the ECU asked for more time and no final answer was recorded",
+            0x7E => "the sub-function is not allowed in the active diagnostic session",
+            0x7F => "the service is not allowed in the active diagnostic session",
+            0x83 => "the request is not allowed while the engine is running",
+            0x84 => "the request needs the engine to be running",
+            0x88 => "the vehicle speed is too high for this request",
+            0x92 => "the supply voltage is too high for this request",
+            0x93 => "the supply voltage is too low for this request",
+            >= 0x81 and <= 0x94 => "a condition for this request is not met; the code name says which",
+            _ => string.Empty
+        };
+
+    /// <summary>"ECU asked to wait N time(s)…" for a UDS exchange with NRC 0x78 replies; empty otherwise.</summary>
+    public static string PendingText(DiagnosticConversation c)
+    {
+        if (c.Protocol != RecognitionProtocol.Uds || c.Transaction is not { } t) return string.Empty;
+        var waits = t.Responses.Count(r => r.Payload is [0x7F, _, 0x78, ..]);
+        if (waits == 0) return string.Empty;
+        return t.Responses[^1].Payload is [0x7F, _, 0x78, ..] || t.ResponseTimeMilliseconds is not { } total
+            ? string.Create(CultureInfo.InvariantCulture, $"ECU asked to wait {waits} time(s) (response pending); no final answer was recorded")
+            : string.Create(CultureInfo.InvariantCulture, $"ECU asked to wait {waits} time(s) (response pending); final answer after {total:F0} ms");
+    }
+
     /// <summary>Builds display rows. <paramref name="sourceNameAt"/> maps a frame index to the name of
     /// its source; a raw log-session key coming back from it is replaced by the session display name.</summary>
     public static IReadOnlyList<DiagnosticConversationRow> Build(
