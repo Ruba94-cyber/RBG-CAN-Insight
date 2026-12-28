@@ -449,6 +449,7 @@ public sealed partial class MainViewModel
                 TraceSourceFingerprint.TryCapture(path, originalSourceStamp));
             var frames = imported.Frames;
             _frames = frames;
+            Common.KeepSelectedRow.NewRecording();
             _framesSnapshot = frames;
             lock (_sharedPrescanLock) { _sharedPrescan = null; } // drops the reference to the previous frames
             _loadedFrames = imported;
@@ -558,6 +559,7 @@ public sealed partial class MainViewModel
         var frames = _loadedFrames;
         _loadedFrames = null;
         _frames = [];
+        Common.KeepSelectedRow.NewRecording();
         _framesSnapshot = [];
         _analysisSourceAt = null;
         lock (_sharedPrescanLock) { _sharedPrescan = null; } // drops the reference to the previous frames

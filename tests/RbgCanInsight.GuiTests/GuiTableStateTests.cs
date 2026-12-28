@@ -9,16 +9,17 @@ namespace RbgCanInsight.GuiTests;
 [Trait("Category", "WindowsFlaUI")]
 public sealed class GuiTableStateTests
 {
+    // No search for UDS, Signals and Byte Matrix: their view models decide what stays selected when the list changes.
     private static readonly (string Page, string? Tab, string Grid, string? Search)[] Tables =
     [
         ("nav.trace", null, "trace.grid", "trace.search"),
-        ("nav.uds", null, "uds.conversationsGrid", "uds.conversationSearch"),
+        ("nav.uds", null, "uds.conversationsGrid", null),
         ("nav.events", null, "events.grid", "events.search"),
         ("nav.events", "insight.tab.dtc", "dtc.grid", null),
         ("nav.dbc", null, "dbc.signalsGrid", "dbc.search"),
-        ("nav.signals", null, "signals.grid", "signals.search"),
+        ("nav.signals", null, "signals.grid", null),
         ("nav.matrix", null, "matrix.grid", "matrix.search"),
-        ("nav.byteMatrix", null, "byteMatrix.grid", "byteMatrix.search"),
+        ("nav.byteMatrix", null, "byteMatrix.grid", null),
         ("nav.statistics", null, "statistics.grid", "statistics.search"),
         ("nav.mapping", null, "mapping.grid", "mapping.search"),
     ];

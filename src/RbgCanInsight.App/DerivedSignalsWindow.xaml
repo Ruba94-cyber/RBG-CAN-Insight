@@ -92,7 +92,7 @@
         <Button Content="{l:T 'Close'}" Click="OnCloseClick" Padding="10,4"
                 AutomationProperties.AutomationId="derived.close" AutomationProperties.Name="{l:T 'Close the derived signals window'}" />
       </StackPanel>
-      <Button Content="{l:T 'Preview'}" Command="{Binding PreviewCommand}" Style="{StaticResource AccentButton}" HorizontalAlignment="Left"
+      <Button IsDefault="True" Content="{l:T 'Preview'}" Command="{Binding PreviewCommand}" Style="{StaticResource AccentButton}" HorizontalAlignment="Left"
               Padding="14,4" Margin="0,0,12,0"
               AutomationProperties.AutomationId="derived.preview" AutomationProperties.Name="{l:T 'Preview the derived signal'}" />
       <TextBlock Text="{Binding StatusText, Converter={StaticResource SummaryText}}" VerticalAlignment="Center" TextWrapping="Wrap" Style="{StaticResource MutedText}"

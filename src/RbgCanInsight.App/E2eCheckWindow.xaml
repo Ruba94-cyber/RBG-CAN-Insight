@@ -21,7 +21,7 @@
                AutomationProperties.AutomationId="e2e.search" AutomationProperties.Name="{l:T 'Search CAN IDs'}"
                ToolTip="{l:T 'Filter by ID in hex (for example 1A0) or by channel (for example ch 1)'}" />
       <!-- The main action stays outside the scrolling settings so it can never be clipped. -->
-      <Button x:Name="CheckButton" DockPanel.Dock="Bottom" Content="{l:T 'Check now'}" Style="{StaticResource AccentButton}" Padding="12,9" FontSize="14"
+      <Button IsDefault="True" x:Name="CheckButton" DockPanel.Dock="Bottom" Content="{l:T 'Check now'}" Style="{StaticResource AccentButton}" Padding="12,9" FontSize="14"
               Margin="0,8,0,0" IsEnabled="False"
               ToolTip="{l:T 'Select a CAN ID in step 1 to enable the check'}"
               Click="OnCheckClick" AutomationProperties.AutomationId="e2e.check" AutomationProperties.Name="{l:T 'Check now'}" />

@@ -673,7 +673,7 @@ Trace table keeps a minimum usable height, so enlarging the overview cannot hide
 | `Ctrl+Enter` | Open the selected signal in Quick Plot (Signals) |
 | `F1` | Guided tour |
 | `Esc` | Clear a focused local search |
-| `Esc` | Close a secondary window (not while typing in a text field) |
+| `Esc` | Close a secondary window (not while typing in a text field; asks if you changed something) |
 | `Ctrl+G` | Go to time (Trace) |
 | `F3`, `Shift+F3` | Next / previous match (Trace), change (Signals) or correlation pair (UDS) |
 | `Ctrl+0` | Reset plot zoom (Signals) |

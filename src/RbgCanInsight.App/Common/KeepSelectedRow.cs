@@ -1,19 +1,29 @@
 using System.Collections.Specialized;
-using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
-using System.Windows.Input;
 using System.Windows.Threading;
 
 namespace RbgCanInsight.App.Common;
 
-/// <summary>Filtering or sorting a table rebuilds its rows and drops the picked one, or picks another. This keeps the
-/// row the user picked: it is selected and brought into view again as soon as it is listed again.</summary>
+/// <summary>A row that is built again for every filter or sort says here which data it stands for. Never a position.</summary>
+public interface IRowIdentity
+{
+    object RowKey { get; }
+}
+
+/// <summary>Filtering or sorting a table rebuilds its rows and drops the picked one. This keeps the row the user picked:
+/// it is selected and brought into view again as soon as it is listed again. Any selection made while the old one is
+/// still listed (by the user or by the program, also an empty one) is the new choice. Not for tables whose view model
+/// manages the selection itself.</summary>
 public static class KeepSelectedRow
 {
-    private const int LargestTable = 100_000; // above this, looking the row up would slow the window down
-    private const int LargestRebuiltTable = 20_000;
+    private const int LargestTable = 20_000; // above this, looking the row up would slow the window down
+
+    private static int _recording;
+
+    /// <summary>Another recording is open: rows picked in the previous one mean nothing any more.</summary>
+    public static void NewRecording() => _recording++;
 
     // Set by the table style (a class handler for Loaded does not reach every table).
     public static readonly DependencyProperty EnabledProperty = DependencyProperty.RegisterAttached(
@@ -36,14 +46,17 @@ public static class KeepSelectedRow
     private static void Watch(DataGrid grid)
     {
         object? wanted = grid.SelectedItem;
+        var recording = _recording;
         var pending = false;
         grid.SelectionChanged += (_, e) =>
         {
-            if (!ReferenceEquals(e.OriginalSource, grid) || grid.SelectedItem is not { } selected ||
-                grid.Items.Count > LargestTable) return;
-            // While the rows are being rebuilt the program may select the first one: that does not replace the choice.
-            if (!pending || grid.IsKeyboardFocusWithin || (grid.IsMouseOver && Mouse.LeftButton == MouseButtonState.Pressed))
-                wanted = selected;
+            // The local value of Enabled="False" may arrive after the style's: ask every time.
+            if (!ReferenceEquals(e.OriginalSource, grid) || !GetEnabled(grid)) return;
+            var selected = grid.SelectedItem;
+            // Dropped because the rows were rebuilt: not a choice.
+            if (selected is null && e.RemovedItems.Count > 0 &&
+                e.RemovedItems.Cast<object>().All(row => !grid.Items.Contains(row))) return;
+            (wanted, recording) = (selected, _recording);
         };
         // A sorted table may move the picked row far away: follow it.
         grid.Sorting += (_, _) => grid.Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
@@ -54,34 +67,30 @@ public static class KeepSelectedRow
         {
             // A filtered table is emptied and then filled row by row.
             if (e.Action is not (NotifyCollectionChangedAction.Reset or NotifyCollectionChangedAction.Add) ||
-                pending || wanted is null) return;
+                pending || wanted is null || !GetEnabled(grid)) return;
             pending = true;
             grid.Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
             {
                 pending = false;
-                if (wanted is null || grid.Items.Count > LargestTable || grid.SelectedItems.Count > 1 ||
-                    grid.SelectedIndex > 0 || Equals(grid.SelectedItem, wanted)) return; // another row: chosen on purpose
-                var index = Find(grid, wanted);
-                if (index < 0 || Equals(grid.SelectedItem, grid.Items[index])) return;
-                grid.SetCurrentValue(Selector.SelectedItemProperty, grid.Items[index]);
-                grid.ScrollIntoView(grid.Items[index]);
+                if (wanted is null || recording != _recording || grid.SelectedItem is not null ||
+                    grid.Items.Count > LargestTable) return;
+                var row = Find(grid, wanted);
+                if (row is null) return;
+                grid.SetCurrentValue(Selector.SelectedItemProperty, row);
+                grid.ScrollIntoView(row);
             }));
         };
     }
 
-    /// <summary>The wanted row, or the row rebuilt from the same data: same texts and numbers in every property.</summary>
-    private static int Find(DataGrid grid, object wanted)
+    /// <summary>The wanted row, or the row rebuilt from the same data.</summary>
+    private static object? Find(DataGrid grid, object wanted)
     {
         var index = grid.Items.IndexOf(wanted);
-        if (index >= 0 || grid.Items.Count > LargestRebuiltTable) return index;
-        var key = Key(wanted);
-        for (var i = 0; i < grid.Items.Count; i++)
-            if (grid.Items[i].GetType() == wanted.GetType() && Key(grid.Items[i]) == key) return i;
-        return -1;
+        if (index >= 0) return grid.Items[index];
+        if (wanted is not IRowIdentity identity) return null;
+        var key = identity.RowKey;
+        foreach (var item in grid.Items)
+            if (item is IRowIdentity other && key.Equals(other.RowKey)) return item;
+        return null;
     }
-
-    private static string Key(object row) => string.Join('\u001f', row.GetType().GetProperties()
-        .Where(p => p.GetIndexParameters().Length == 0 &&
-                    (p.PropertyType.IsPrimitive || p.PropertyType.IsEnum || p.PropertyType == typeof(string)))
-        .Select(p => Convert.ToString(p.GetValue(row), CultureInfo.InvariantCulture)));
 }

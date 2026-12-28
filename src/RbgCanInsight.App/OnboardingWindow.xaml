@@ -332,7 +332,7 @@
                   AutomationProperties.Name="{l:T 'Previous chapter'}"
                   ToolTip="{l:T 'Previous chapter (Alt+Left or PageUp)'}"
                   Click="OnBackClick" />
-          <Button x:Name="NextButton"
+          <Button IsDefault="True" x:Name="NextButton"
                   Content="{l:T 'Next ▶'}"
                   MinWidth="104"
                   Style="{StaticResource AccentButton}"

@@ -28,7 +28,7 @@
           <Button Content="{l:T 'Open frame in Trace'}" Command="{Binding OpenFrameCommand}" Margin="0,0,8,0"
                   AutomationProperties.Name="{l:T 'Open the first proving frame in the Trace view'}"
                   AutomationProperties.AutomationId="specTrace.openFrame" />
-          <Button Content="{l:T 'Refresh'}" Command="{Binding RefreshCommand}" Margin="0,0,8,0"
+          <Button IsDefault="True" Content="{l:T 'Refresh'}" Command="{Binding RefreshCommand}" Margin="0,0,8,0"
                   AutomationProperties.AutomationId="specTrace.refresh" />
           <Button Content="{l:T 'Close'}" Click="OnCloseClick" AutomationProperties.AutomationId="specTrace.close" />
         </StackPanel>

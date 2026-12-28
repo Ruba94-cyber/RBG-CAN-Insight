@@ -46,8 +46,8 @@ public partial class FrameDifferenceWindow : Window
         void Section(string title, IReadOnlyList<FrameDifferenceRow> rows)
         {
             if (rows.Count == 0) return;
-            lines.Add(new DiffLine(title, blank, false, string.Empty, true));
-            lines.AddRange(rows.Select(row => new DiffLine(row.Label, row.Cells.ToArray(), row.Differs, row.Summary, false)));
+            lines.Add(new DiffLine(UiText.Message(title), blank, false, string.Empty, true));
+            lines.AddRange(rows.Select(row => new DiffLine(UiText.Message(row.Label), row.Cells.ToArray(), row.Differs, row.Summary, false)));
         }
 
         Section("PROPERTIES", result.Properties);

@@ -71,6 +71,8 @@ public partial class MainWindow : Window
         _traceOverviewPreferredHeight = AppSettingsStore.LoadTraceOverviewHeight();
         TraceOverviewRow.Height = new GridLength(_traceOverviewPreferredHeight);
         ByteMatrixOverviewRow.Height = new GridLength(AppSettingsStore.LoadByteMatrixOverviewHeight());
+        ByteMatrixDecodedRow.Height = new GridLength(AppSettingsStore.LoadByteMatrixDecodedHeight());
+        MatrixDetailRow.Height = new GridLength(AppSettingsStore.LoadMatrixDetailHeight());
         InitializePanelLayouts();
         ApplyStartupPlacement();
         _viewModel.CaptureViewScreenshot = CaptureContentHostImage;
@@ -552,17 +554,11 @@ public partial class MainWindow : Window
         return stream.ToArray();
     }
 
-    /// <summary>Remembers the height the user just dragged the Byte Matrix decoded-signal panel
-    /// to, so reopening it (by selecting another row) keeps that size instead of resetting to the
-    /// default 220px every time.</summary>
-    private void OnByteMatrixDecodedPanelResized(object sender, DragCompletedEventArgs e)
-    {
-        if (Resources["ByteMatrixDecodedHeight"] is CollapsibleRowHeightConverter converter &&
-            ByteMatrixDecodedRow.ActualHeight > 0)
-        {
-            converter.RememberedHeight = ByteMatrixDecodedRow.ActualHeight;
-        }
-    }
+    private void OnByteMatrixDecodedPanelResized(object sender, DragCompletedEventArgs e) =>
+        AppSettingsStore.SaveByteMatrixDecodedHeight(ByteMatrixDecodedRow.ActualHeight);
+
+    private void OnMatrixDetailResized(object sender, DragCompletedEventArgs e) =>
+        AppSettingsStore.SaveMatrixDetailHeight(MatrixDetailRow.ActualHeight);
 
     /// <summary>Safety net for a window stuck off-screen or on a disconnected monitor.</summary>
     private void OnResetWindowPositionClick(object sender, RoutedEventArgs e)

@@ -66,7 +66,7 @@ public sealed class SignalChangeWitnessWindow : Window
         };
         AutomationProperties.SetAutomationId(rows, "relationWitness.events");
         static DataGridTextColumn Col(string title, string prop, int width) =>
-            new() { Header = title, Width = new DataGridLength(width),
+            new() { Header = UiText.Message(title), Width = new DataGridLength(width),
                 Binding = new Binding(prop) };
         rows.Columns.Add(Col("Reference: before → after", nameof(SignalChangeWitness.ReferenceChangeText), 235));
         rows.Columns.Add(Col("Candidate: before → after", nameof(SignalChangeWitness.CandidateChangeText), 235));
@@ -81,7 +81,7 @@ public sealed class SignalChangeWitnessWindow : Window
         {
             var button = new Button
             {
-                Content = title, Padding = new Thickness(10, 5, 10, 5),
+                Content = UiText.Message(title), Padding = new Thickness(10, 5, 10, 5),
                 Margin = new Thickness(0, 0, 8, 4)
             };
             AutomationProperties.SetAutomationId(button, id);

@@ -1,3 +1,4 @@
+using RbgCanInsight.App.Localization;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Media;
@@ -52,8 +53,8 @@ public sealed class SignalOverlayPlotControl : FrameworkElement
 
         Draw(context, result.ReferenceChart, Map, new Pen(new SolidColorBrush(Color.FromRgb(0x4C, 0x8D, 0xD8)), 1.4));
         Draw(context, result.SubjectChart, Map, new Pen(new SolidColorBrush(Color.FromRgb(0xE0, 0x8A, 0x1E)), 1.4));
-        DrawText(context, "━ reference", new SolidColorBrush(Color.FromRgb(0x4C, 0x8D, 0xD8)), 11, new Point(plot.Left + 8, plot.Top + 4));
-        DrawText(context, "━ loaded", new SolidColorBrush(Color.FromRgb(0xE0, 0x8A, 0x1E)), 11, new Point(plot.Left + 100, plot.Top + 4));
+        DrawText(context, "━ " + UiText.Get("reference"), new SolidColorBrush(Color.FromRgb(0x4C, 0x8D, 0xD8)), 11, new Point(plot.Left + 8, plot.Top + 4));
+        DrawText(context, "━ " + UiText.Get("loaded"), new SolidColorBrush(Color.FromRgb(0xE0, 0x8A, 0x1E)), 11, new Point(plot.Left + 100, plot.Top + 4));
     }
 
     private static void Draw(DrawingContext context, IReadOnlyList<OverlayChartPoint> points,

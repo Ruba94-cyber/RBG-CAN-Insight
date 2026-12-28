@@ -29,7 +29,6 @@
     <!-- Separate instance (not the shared default above) so the Byte Matrix decoded-signal panel
          can remember the last height the user dragged it to, independently of any other
          collapsible panel in the app. -->
-    <common:CollapsibleRowHeightConverter x:Key="ByteMatrixDecodedHeight" />
     <common:ActivityToBrushConverter x:Key="ActivityBrush" />
     <common:ConfidenceToWidthConverter x:Key="ConfidenceWidth" />
     <common:CandidateLabelConverter x:Key="CandidateLabel" />
@@ -1286,7 +1285,7 @@
                       DragCompleted="OnTraceOverviewResized"
                       ToolTip="{l:T 'Drag to resize the trace density overview'}" />
 
-        <DataGrid AutomationProperties.Name="{l:T 'Trace frames table'}" Grid.Row="3" x:Name="TraceGrid" PreviewMouseRightButtonDown="OnContextGridPreviewRightMouseDown" AutomationProperties.AutomationId="trace.grid"
+        <DataGrid common:KeepSelectedRow.Enabled="False" AutomationProperties.Name="{l:T 'Trace frames table'}" Grid.Row="3" x:Name="TraceGrid" PreviewMouseRightButtonDown="OnContextGridPreviewRightMouseDown" AutomationProperties.AutomationId="trace.grid"
                   ItemsSource="{Binding Trace.Rows}"
                   SelectedItem="{Binding Trace.SelectedRow}"
                   IsReadOnly="True" CanUserSortColumns="False"
@@ -1827,8 +1826,8 @@
                   <DataGridTextColumn Header="{l:T 'Start'}" Binding="{Binding StartBit}" Width="55" MinWidth="55" />
                   <DataGridTextColumn Header="{l:T 'Bits'}" Binding="{Binding BitLength}" Width="50" MinWidth="50" />
                   <DataGridTextColumn Header="Endian" Binding="{Binding ByteOrderText}" Width="98" MinWidth="98" />
-                  <DataGridTextColumn Header="{l:T 'Type'}" Binding="{Binding EncodingText}" Width="77" MinWidth="77" />
-                  <DataGridTextColumn Header="Mux" Binding="{Binding MultiplexText}" Width="62" MinWidth="62" />
+                  <DataGridTextColumn Header="{l:T 'Type'}" Binding="{Binding EncodingText, Converter={StaticResource SummaryText}}" Width="77" MinWidth="77" />
+                  <DataGridTextColumn Header="Mux" Binding="{Binding MultiplexText, Converter={StaticResource SummaryText}}" Width="62" MinWidth="62" />
                   <DataGridTextColumn Header="VAL_" Binding="{Binding NamedValuesCount}" Width="58" MinWidth="58" />
                   <DataGridTextColumn Header="{l:T 'Range'}" Binding="{Binding RangeText}" Width="130" MinWidth="130" />
                   <DataGridTextColumn Header="{l:T 'Scaling'}" Binding="{Binding ScalingText}" Width="120" MinWidth="120" />
@@ -2343,8 +2342,9 @@
           <RowDefinition Height="Auto" />
           <RowDefinition Height="*" MinHeight="120" />
           <RowDefinition Height="Auto" />
-          <RowDefinition Height="{Binding Matrix.SelectedRow, Converter={StaticResource CollapsibleRowHeight}, ConverterParameter=6}" />
-          <RowDefinition Height="{Binding Matrix.SelectedRow, Converter={StaticResource CollapsibleRowHeight}, ConverterParameter=200}" MinHeight="0" />
+          <!-- The changes keep their place also with no row picked, so picking one never shrinks the matrix. -->
+          <RowDefinition Height="6" />
+          <RowDefinition x:Name="MatrixDetailRow" Height="180" MinHeight="80" />
         </Grid.RowDefinitions>
 
         <!-- Row 0: search · filter · sort (kept on its own row so the summary/min-step/export row never overflows) -->
@@ -2462,7 +2462,7 @@
                    AutomationProperties.AutomationId="matrix.empty"
                    Visibility="{Binding Matrix.Rows.Count, Converter={StaticResource NavVisibility}, ConverterParameter=0}" />
 
-        <DockPanel Grid.Row="3" Margin="0,8,0,4">
+        <DockPanel Grid.Row="3" Margin="0,8,0,4" MinHeight="40">
           <Button Content="{l:T 'Plot selected signal'}" Style="{StaticResource AccentButton}"
                   Command="{Binding Matrix.PlotSelectedCommand}" DockPanel.Dock="Left"
                   ToolTip="{l:T 'Plot the selected row\'s signal over the full trace'}" />
@@ -2471,6 +2471,7 @@
         </DockPanel>
 
         <GridSplitter Grid.Row="4" Height="6" HorizontalAlignment="Stretch" VerticalAlignment="Center" Cursor="SizeNS"
+                      DragCompleted="OnMatrixDetailResized"
                       ToolTip="{l:T 'Drag to resize the changes panel'}" />
 
         <DataGrid common:GridEmptyState.Text="{l:T 'No changes - select a matrix row'}" AutomationProperties.Name="{l:T 'Changes table'}" Grid.Row="5" ItemsSource="{Binding Matrix.SelectedChanges}" IsReadOnly="True"
@@ -2495,8 +2496,8 @@
           <RowDefinition x:Name="ByteMatrixOverviewRow" Height="140" MinHeight="70" MaxHeight="420" />
           <RowDefinition Height="Auto" />
           <RowDefinition Height="*" MinHeight="120" />
-          <RowDefinition x:Name="ByteMatrixSplitterRow" Height="{Binding ByteMatrix.SelectedRow, Converter={StaticResource CollapsibleRowHeight}, ConverterParameter=6}" />
-          <RowDefinition x:Name="ByteMatrixDecodedRow" Height="{Binding ByteMatrix.SelectedRow, Converter={StaticResource ByteMatrixDecodedHeight}, ConverterParameter=220}" MinHeight="0" />
+          <RowDefinition Height="6" />
+          <RowDefinition x:Name="ByteMatrixDecodedRow" Height="170" MinHeight="80" />
         </Grid.RowDefinitions>
         <DockPanel Grid.Row="0" Margin="0,0,0,8">
           <TextBlock DockPanel.Dock="Right" Text="{Binding ByteMatrix.SummaryText, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}" VerticalAlignment="Center" />
@@ -2538,7 +2539,7 @@
                       DragCompleted="OnByteMatrixOverviewResized"
                       ToolTip="{l:T 'Drag to resize the byte matrix density overview'}" />
 
-        <DataGrid common:GridEmptyState.Text="{l:T 'No byte matrix - load a trace'}" AutomationProperties.Name="{l:T 'Byte matrix table'}" Grid.Row="4" x:Name="ByteMatrixGrid" SelectionChanged="OnRevealSelectedRow" PreviewMouseRightButtonDown="OnContextGridPreviewRightMouseDown" AutomationProperties.AutomationId="byteMatrix.grid" ItemsSource="{Binding ByteMatrix.Rows}"
+        <DataGrid common:KeepSelectedRow.Enabled="False" common:GridEmptyState.Text="{l:T 'No byte matrix - load a trace'}" AutomationProperties.Name="{l:T 'Byte matrix table'}" Grid.Row="4" x:Name="ByteMatrixGrid" SelectionChanged="OnRevealSelectedRow" PreviewMouseRightButtonDown="OnContextGridPreviewRightMouseDown" AutomationProperties.AutomationId="byteMatrix.grid" ItemsSource="{Binding ByteMatrix.Rows}"
                   SelectedItem="{Binding ByteMatrix.SelectedRow}"
                   IsReadOnly="True"
                   AutoGenerateColumns="False"
@@ -2658,12 +2659,10 @@
         </DataGrid>
 
         <GridSplitter Grid.Row="5" Height="6" HorizontalAlignment="Stretch" VerticalAlignment="Center" Cursor="SizeNS"
-                      Visibility="{Binding ByteMatrix.SelectedRow, Converter={StaticResource VisibleWhenTrue}, FallbackValue=Collapsed}"
                       DragCompleted="OnByteMatrixDecodedPanelResized"
-                      ToolTip="{l:T 'Drag to resize the decoded signal panel — the size you choose is kept for the rest of the session'}" />
+                      ToolTip="{l:T 'Drag to resize the decoded signal panel'}" />
 
-        <Border Grid.Row="6" Style="{StaticResource Card}" Margin="0,2,0,0" Padding="12"
-                Visibility="{Binding ByteMatrix.SelectedRow, Converter={StaticResource VisibleWhenTrue}, FallbackValue=Collapsed}">
+        <Border Grid.Row="6" Style="{StaticResource Card}" Margin="0,2,0,0" Padding="12">
           <Grid>
             <Grid.RowDefinitions>
               <RowDefinition Height="Auto" />
@@ -2679,6 +2678,18 @@
             <controls:DecodedSignalGrid Grid.Row="1"
                       SignalRows="{Binding ByteMatrix.SelectedRowSignals}"
                       OpenSignalDetailRequested="OnSignalDetailRequested" />
+            <TextBlock Grid.Row="1" Text="{l:T 'Pick a row above to see its decoded signals.'}" HorizontalAlignment="Center" VerticalAlignment="Center">
+              <TextBlock.Style>
+                <Style TargetType="TextBlock" BasedOn="{StaticResource MutedText}">
+                  <Setter Property="Visibility" Value="Collapsed" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding ByteMatrix.SelectedRow}" Value="{x:Null}">
+                      <Setter Property="Visibility" Value="Visible" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </TextBlock.Style>
+            </TextBlock>
           </Grid>
         </Border>
       </Grid>
@@ -3559,7 +3570,7 @@
             Margin="14">
         <Grid.Resources>
           <DataTemplate x:Key="InvestigationTracePane">
-            <DataGrid common:GridEmptyState.Text="{l:T 'No trace frames - load a trace'}" x:Name="InvestigationTraceGrid"
+            <DataGrid common:KeepSelectedRow.Enabled="False" common:GridEmptyState.Text="{l:T 'No trace frames - load a trace'}" x:Name="InvestigationTraceGrid"
                       ItemsSource="{Binding DataContext.Trace.RealRows, RelativeSource={RelativeSource AncestorType=Window}}"
                       SelectedItem="{Binding DataContext.Trace.SelectedRow, RelativeSource={RelativeSource AncestorType=Window}, Mode=TwoWay}"
                       IsReadOnly="True" AutoGenerateColumns="False" CanUserSortColumns="False" SelectionMode="Single"
@@ -3687,7 +3698,7 @@
           </DataTemplate>
 
           <DataTemplate x:Key="InvestigationUdsPane">
-            <DataGrid common:GridEmptyState.Text="{l:T 'No UDS transactions - load a trace with ISO-TP diagnostic traffic'}" x:Name="InvestigationUdsGrid"
+            <DataGrid common:KeepSelectedRow.Enabled="False" common:GridEmptyState.Text="{l:T 'No UDS transactions - load a trace with ISO-TP diagnostic traffic'}" x:Name="InvestigationUdsGrid"
                       ItemsSource="{Binding DataContext.Uds.Rows, RelativeSource={RelativeSource AncestorType=Window}}"
                       SelectedItem="{Binding DataContext.Uds.SelectedRow, RelativeSource={RelativeSource AncestorType=Window}, Mode=TwoWay}"
                       IsReadOnly="True" AutoGenerateColumns="False" CanUserSortColumns="False" SelectionMode="Single"
@@ -3702,7 +3713,7 @@
           </DataTemplate>
 
           <DataTemplate x:Key="InvestigationFindingsPane">
-            <DataGrid common:GridEmptyState.Text="{l:T 'No offline findings - load a trace with diagnostic traffic'}" x:Name="InvestigationFindingsGrid"
+            <DataGrid common:KeepSelectedRow.Enabled="False" common:GridEmptyState.Text="{l:T 'No offline findings - load a trace with diagnostic traffic'}" x:Name="InvestigationFindingsGrid"
                       ItemsSource="{Binding DataContext.Uds.FindingRows, RelativeSource={RelativeSource AncestorType=Window}}"
                       SelectedItem="{Binding DataContext.Uds.SelectedFinding, RelativeSource={RelativeSource AncestorType=Window}, Mode=TwoWay}"
                       IsReadOnly="True" AutoGenerateColumns="False" CanUserSortColumns="False" SelectionMode="Single"
@@ -3978,7 +3989,7 @@
           </ScrollViewer>
         </StackPanel>
 
-        <DataGrid common:GridEmptyState.Text="{l:T 'No UDS transactions - load a trace with ISO-TP diagnostic traffic'}" AutomationProperties.Name="{l:T 'Transactions table'}" Grid.Row="1" x:Name="UdsTransactionsGrid" MouseDoubleClick="OnUdsTransactionDoubleClick" ToolTip="{l:T 'Double-click a transaction to open its full detail in a window'}" AutomationProperties.AutomationId="uds.transactionsGrid"
+        <DataGrid common:KeepSelectedRow.Enabled="False" common:GridEmptyState.Text="{l:T 'No UDS transactions - load a trace with ISO-TP diagnostic traffic'}" AutomationProperties.Name="{l:T 'Transactions table'}" Grid.Row="1" x:Name="UdsTransactionsGrid" MouseDoubleClick="OnUdsTransactionDoubleClick" ToolTip="{l:T 'Double-click a transaction to open its full detail in a window'}" AutomationProperties.AutomationId="uds.transactionsGrid"
                   ItemsSource="{Binding Uds.Rows}" SelectedItem="{Binding Uds.SelectedRow}"
                   IsReadOnly="True" CanUserSortColumns="True" SelectionMode="Single"
                   EnableRowVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling"
@@ -4175,7 +4186,7 @@
             </StackPanel>
           </WrapPanel>
           </StackPanel>
-          <DataGrid common:GridEmptyState.Text="{l:T 'No UDS conversations - load a trace with ISO-TP diagnostic traffic'}" Grid.Row="1" x:Name="UdsConversationsGrid" AutomationProperties.AutomationId="uds.conversationsGrid"
+          <DataGrid common:KeepSelectedRow.Enabled="False" common:GridEmptyState.Text="{l:T 'No UDS conversations - load a trace with ISO-TP diagnostic traffic'}" Grid.Row="1" x:Name="UdsConversationsGrid" AutomationProperties.AutomationId="uds.conversationsGrid"
                     AutomationProperties.Name="{l:T 'Diagnostic conversations'}"
                     MouseDoubleClick="OnUdsConversationDoubleClick"
                     ToolTip="{l:T 'Double-click a conversation to open its first raw frame in the Trace'}"
@@ -4302,7 +4313,7 @@
                        Style="{StaticResource MutedText}" TextWrapping="Wrap"
                        VerticalAlignment="Center"/>
           </DockPanel>
-          <DataGrid common:GridEmptyState.Text="{l:T 'No DID samples - load a trace with ReadDataByIdentifier traffic'}" AutomationProperties.Name="{l:T 'DID samples table'}" Grid.Row="1" x:Name="UdsDidSamplesGrid" AutomationProperties.AutomationId="uds.didSamplesGrid"
+          <DataGrid common:KeepSelectedRow.Enabled="False" common:GridEmptyState.Text="{l:T 'No DID samples - load a trace with ReadDataByIdentifier traffic'}" AutomationProperties.Name="{l:T 'DID samples table'}" Grid.Row="1" x:Name="UdsDidSamplesGrid" AutomationProperties.AutomationId="uds.didSamplesGrid"
                     ItemsSource="{Binding Uds.VisibleDidSampleRows}"
                     SelectedItem="{Binding Uds.SelectedDidSample}"
                     IsReadOnly="True" AutoGenerateColumns="False"
@@ -4334,7 +4345,7 @@
         <Grid Grid.Row="1" Grid.RowSpan="3"
               Visibility="{Binding Uds.SelectedViewIndex, Converter={StaticResource NavVisibility}, ConverterParameter=4}">
           <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="8" /><RowDefinition Height="190" /></Grid.RowDefinitions>
-          <DataGrid common:GridEmptyState.Text="{l:T 'No diagnostic faults - load a trace with DTC traffic'}" AutomationProperties.Name="{l:T 'Faults table'}" AutomationProperties.AutomationId="uds.faultsGrid" ItemsSource="{Binding Uds.FaultRows}" SelectedItem="{Binding Uds.SelectedFault}" IsReadOnly="True" AutoGenerateColumns="False">
+          <DataGrid common:KeepSelectedRow.Enabled="False" common:GridEmptyState.Text="{l:T 'No diagnostic faults - load a trace with DTC traffic'}" AutomationProperties.Name="{l:T 'Faults table'}" AutomationProperties.AutomationId="uds.faultsGrid" ItemsSource="{Binding Uds.FaultRows}" SelectedItem="{Binding Uds.SelectedFault}" IsReadOnly="True" AutoGenerateColumns="False">
             <DataGrid.Columns>
               <DataGridTextColumn Header="{l:T 'Recording'}" Binding="{Binding SourceText}" Width="135"/>
               <DataGridTextColumn Header="Bus" Binding="{Binding ChannelText}" Width="105"/>
@@ -4384,7 +4395,7 @@
         <Grid Grid.Row="1" Grid.RowSpan="3"
               Visibility="{Binding Uds.SelectedViewIndex, Converter={StaticResource NavVisibility}, ConverterParameter=5}">
           <Grid.RowDefinitions><RowDefinition Height="*" /><RowDefinition Height="8" /><RowDefinition Height="180" /></Grid.RowDefinitions>
-          <DataGrid common:GridEmptyState.Text="{l:T 'No routines - load a trace with RoutineControl traffic'}" AutomationProperties.Name="{l:T 'Routines table'}" AutomationProperties.AutomationId="uds.routinesGrid" ItemsSource="{Binding Uds.RoutineRows}" SelectedItem="{Binding Uds.SelectedRoutine}" IsReadOnly="True" AutoGenerateColumns="False">
+          <DataGrid common:KeepSelectedRow.Enabled="False" common:GridEmptyState.Text="{l:T 'No routines - load a trace with RoutineControl traffic'}" AutomationProperties.Name="{l:T 'Routines table'}" AutomationProperties.AutomationId="uds.routinesGrid" ItemsSource="{Binding Uds.RoutineRows}" SelectedItem="{Binding Uds.SelectedRoutine}" IsReadOnly="True" AutoGenerateColumns="False">
             <DataGrid.Columns>
               <DataGridTextColumn Header="#" Binding="{Binding Sequence}" Width="45" />
               <DataGridTextColumn Header="Routine" Binding="{Binding IdentifierText}" Width="85" FontFamily="Consolas" />
@@ -4472,7 +4483,7 @@
             </WrapPanel>
           </Grid>
           <Grid Grid.Row="1">
-            <DataGrid AutomationProperties.Name="{l:T 'Correlation table'}" x:Name="UdsTemporalCorrelationGrid"
+            <DataGrid common:KeepSelectedRow.Enabled="False" AutomationProperties.Name="{l:T 'Correlation table'}" x:Name="UdsTemporalCorrelationGrid"
                       AutomationProperties.AutomationId="uds.correlationGrid"
                       ItemsSource="{Binding Uds.VisibleCorrelationRows}"
                       SelectedItem="{Binding Uds.SelectedCorrelation}"
@@ -4630,7 +4641,7 @@
               <TextBlock Text="{Binding Uds.FindingSummary, Converter={StaticResource SummaryText}}" FontWeight="SemiBold" />
             </DockPanel>
           </Border>
-          <DataGrid common:GridEmptyState.Text="{l:T 'No offline findings - load a trace with diagnostic traffic'}" AutomationProperties.Name="{l:T 'Findings table'}" Grid.Row="1" x:Name="OfflineFindingsGrid" AutomationProperties.AutomationId="uds.findingsGrid" ItemsSource="{Binding Uds.FindingRows}"
+          <DataGrid common:KeepSelectedRow.Enabled="False" common:GridEmptyState.Text="{l:T 'No offline findings - load a trace with diagnostic traffic'}" AutomationProperties.Name="{l:T 'Findings table'}" Grid.Row="1" x:Name="OfflineFindingsGrid" AutomationProperties.AutomationId="uds.findingsGrid" ItemsSource="{Binding Uds.FindingRows}"
                     SelectedItem="{Binding Uds.SelectedFinding}" IsReadOnly="True" AutoGenerateColumns="False"
                     MouseDoubleClick="OnOfflineFindingDoubleClick">
             <DataGrid.RowStyle>
@@ -4658,7 +4669,7 @@
           </DataGrid>
         </Grid>
 
-        <DataGrid common:GridEmptyState.Text="{l:T 'No diagnostic sequence - load a trace with diagnostic traffic'}" AutomationProperties.Name="{l:T 'Sequence table'}" Grid.Row="1" Grid.RowSpan="3" x:Name="DiagnosticSequenceGrid" AutomationProperties.AutomationId="uds.sequenceGrid"
+        <DataGrid common:KeepSelectedRow.Enabled="False" common:GridEmptyState.Text="{l:T 'No diagnostic sequence - load a trace with diagnostic traffic'}" AutomationProperties.Name="{l:T 'Sequence table'}" Grid.Row="1" Grid.RowSpan="3" x:Name="DiagnosticSequenceGrid" AutomationProperties.AutomationId="uds.sequenceGrid"
                   ItemsSource="{Binding Uds.SequenceRows}" SelectedItem="{Binding Uds.SelectedSequenceEvent}"
                   IsReadOnly="True" AutoGenerateColumns="False" MouseDoubleClick="OnDiagnosticSequenceDoubleClick"
                   Visibility="{Binding Uds.SelectedViewIndex, Converter={StaticResource NavVisibility}, ConverterParameter=9}">
@@ -4681,7 +4692,7 @@
             <TextBlock Text="{l:T 'Identification values reconstructed from recorded DID responses. No request is sent to any ECU.'}"
                        TextWrapping="Wrap" Style="{StaticResource MutedText}" />
           </Border>
-          <DataGrid common:GridEmptyState.Text="{l:T 'No ECU snapshot - load a trace with diagnostic traffic'}" AutomationProperties.Name="{l:T 'ECU snapshot table'}" Grid.Row="1" x:Name="EcuSnapshotGrid" AutomationProperties.AutomationId="uds.ecuSnapshotGrid" ItemsSource="{Binding Uds.EcuSnapshotRows}"
+          <DataGrid common:KeepSelectedRow.Enabled="False" common:GridEmptyState.Text="{l:T 'No ECU snapshot - load a trace with diagnostic traffic'}" AutomationProperties.Name="{l:T 'ECU snapshot table'}" Grid.Row="1" x:Name="EcuSnapshotGrid" AutomationProperties.AutomationId="uds.ecuSnapshotGrid" ItemsSource="{Binding Uds.EcuSnapshotRows}"
                     SelectedItem="{Binding Uds.SelectedEcuValue}" IsReadOnly="True" AutoGenerateColumns="False"
                     MouseDoubleClick="OnEcuSnapshotDoubleClick">
             <DataGrid.Columns>

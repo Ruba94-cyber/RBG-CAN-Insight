@@ -383,7 +383,7 @@
             </WrapPanel>
           </StackPanel>
         </Border>
-        <DataGrid common:GridEmptyState.Text="{l:T 'No result rows - load a trace or change the filter'}" AutomationProperties.Name="{l:T 'Results table'}" Grid.Row="1" AutomationProperties.AutomationId="studio.resultsGrid"
+        <DataGrid common:KeepSelectedRow.Enabled="False" common:GridEmptyState.Text="{l:T 'No result rows - load a trace or change the filter'}" AutomationProperties.Name="{l:T 'Results table'}" Grid.Row="1" AutomationProperties.AutomationId="studio.resultsGrid"
                   ItemsSource="{Binding Trace.RealRows}" SelectedItem="{Binding Trace.SelectedRow}"
                   AutoGenerateColumns="False" IsReadOnly="True" CanUserSortColumns="False"
                   EnableRowVirtualization="True" VirtualizingPanel.IsVirtualizing="True"

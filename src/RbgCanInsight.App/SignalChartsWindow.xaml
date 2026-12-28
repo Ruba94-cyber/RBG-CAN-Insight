@@ -30,7 +30,7 @@
             <ComboBoxItem Content="{l:T 'Time held (seconds)'}"/>
             <ComboBoxItem Content="{l:T 'Per sample (count)'}"/>
           </ComboBox>
-          <Button x:Name="HistRefresh" Content="{l:T 'Update'}" Click="OnHistogramUpdate"
+          <Button IsDefault="True" x:Name="HistRefresh" Content="{l:T 'Update'}" Click="OnHistogramUpdate"
                   AutomationProperties.AutomationId="charts.histogram.update" AutomationProperties.Name="{l:T 'Update histogram'}"/>
           <Button x:Name="HistExport" Content="{l:T 'Export CSV…'}" Margin="6,0,0,0" Click="OnHistogramExport"
                   AutomationProperties.AutomationId="charts.histogram.export" AutomationProperties.Name="{l:T 'Export histogram CSV'}"/>

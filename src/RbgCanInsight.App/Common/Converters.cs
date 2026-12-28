@@ -294,7 +294,8 @@ public sealed class FitWindowVisibilityConverter : IValueConverter
 public sealed class AtLeastConverter : IValueConverter
 {
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
-        Math.Max(value is double height ? height : 0, double.Parse((string)parameter, CultureInfo.InvariantCulture));
+        // The content has a margin of 14 above and below: it must fit the viewport together with it.
+        Math.Max(value is double height ? height - 28 : 0, double.Parse((string)parameter, CultureInfo.InvariantCulture));
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
 }

@@ -22,7 +22,7 @@
           <TextBlock Text="{Binding TraceHealthSummary, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}" />
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
-          <Button Content="{l:T 'Open selected'}" Click="OnOpenLargestGapClick" Margin="0,0,8,0"
+          <Button IsDefault="True" Content="{l:T 'Open selected'}" Click="OnOpenLargestGapClick" Margin="0,0,8,0"
                   ToolTip="{l:T 'Jump to the frame where the selected timing incident happened'}" />
           <Button Content="{l:T 'Close'}" Click="OnCloseClick" />
         </StackPanel>

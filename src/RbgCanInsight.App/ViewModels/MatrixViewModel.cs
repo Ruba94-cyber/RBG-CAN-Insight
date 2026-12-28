@@ -8,8 +8,10 @@ using RbgCanInsight.TraceIO;
 
 namespace RbgCanInsight.App.ViewModels;
 
-public sealed class MatrixRowViewModel(SignalChangeReport report)
+public sealed class MatrixRowViewModel(SignalChangeReport report) : RbgCanInsight.App.Common.IRowIdentity
 {
+    public object RowKey => Report.Timeline.Key;
+
     public SignalChangeReport Report { get; } = report;
     public string Ecu => Report.Timeline.Message.Transmitter;
     public string MessageName => Report.MessageName;
@@ -311,8 +313,9 @@ public sealed class MatrixViewModel : ObservableObject
 
         // Replacing a filtered dataset invalidates the previous selected
         // row's change evidence; do not leave stale source-frame links.
-        SelectedRow = null;
+        // Cleared after the rows: a table that keeps the picked row can tell this from a deliberate deselection.
         Rows.Clear();
+        SelectedRow = null;
         foreach (var report in query)
             Rows.Add(new MatrixRowViewModel(report));
         OnPropertyChanged(nameof(EmptyMatrixText));

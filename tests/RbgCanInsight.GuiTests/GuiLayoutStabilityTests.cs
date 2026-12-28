@@ -8,6 +8,8 @@ namespace RbgCanInsight.GuiTests;
 [Trait("Category", "WindowsFlaUI")]
 public sealed class GuiLayoutStabilityTests
 {
+    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
+
     [Fact]
     public void FoldedNextStepsSitsOnTheStatusBar_AndCoversNoContent()
     {
@@ -88,6 +90,41 @@ public sealed class GuiLayoutStabilityTests
         Assert.Equal("Cerca nel catalogo DBC", ui.Visible("dbc.search").Name);
     }
 
+    [Theory]
+    [InlineData("nav.matrix", "matrix.grid")]
+    [InlineData("nav.byteMatrix", "byteMatrix.grid")]
+    public void PickingARowDoesNotShrinkTheMatrix(string page, string gridId)
+    {
+        using var ui = new GuiSession();
+        ui.Click("dashboard.openDemo");
+        ui.AwaitStatus("Trace loaded:");
+        ui.Navigate(page);
+        Thread.Sleep(800);
+        var grid = ui.Visible(gridId);
+        var before = grid.BoundingRectangle;
+        var row = ui.Until(() => grid.FindAllChildren(c => c.ByControlType(ControlType.DataItem)).FirstOrDefault(), "a row");
+        row.Patterns.SelectionItem.Pattern.Select();
+        Thread.Sleep(800);
+        Assert.Equal(before, grid.BoundingRectangle);
+    }
+
+    [Theory]
+    [InlineData("nav.signals")]
+    [InlineData("nav.statistics")]
+    public void ATallPageDoesNotScroll(string page)
+    {
+        using var ui = new GuiSession();
+        ui.ResizeTo(2400, 1560);
+        ui.Click("dashboard.openDemo");
+        ui.AwaitStatus("Trace loaded:");
+        ui.Navigate(page);
+        Thread.Sleep(800);
+        var pageScroll = ui.Main.FindAllDescendants(c => c.ByControlType(ControlType.Pane))
+            .Where(p => !p.IsOffscreen && p.Patterns.Scroll.IsSupported && p.Patterns.Scroll.Pattern.VerticallyScrollable.ValueOrDefault)
+            .ToArray();
+        Assert.Empty(pageScroll);
+    }
+
     [Fact]
     public void EscClosesASecondaryWindow_ButNotTheMainWindow()
     {
@@ -100,6 +137,8 @@ public sealed class GuiLayoutStabilityTests
         inspector.Focus();
         ui.PressKey(0x1B);
         ui.Until(() => ui.IsWindowOpen("DBC signal inspector") ? null : "closed", "Esc closes the inspector");
+        ui.Until(() => GetForegroundWindow() == ui.Main.Properties.NativeWindowHandle.Value ? "back" : null,
+            "the caller is in front again");
         ui.Main.Focus();
         ui.PressKey(0x1B);
         Thread.Sleep(500);

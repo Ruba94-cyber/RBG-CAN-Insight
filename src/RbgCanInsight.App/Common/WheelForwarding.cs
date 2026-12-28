@@ -16,7 +16,7 @@ public static class WheelForwarding
     {
         var viewer = (ScrollViewer)sender;
         // Only the innermost viewer under the pointer decides; the ones around it see the event first and do nothing.
-        if (e.Handled || e.Delta == 0 || !ReferenceEquals(Nearest(e.OriginalSource as DependencyObject), viewer)) return;
+        if (e.Handled || e.Delta == 0 || !PassesOn(Keyboard.Modifiers) || !ReferenceEquals(Nearest(e.OriginalSource as DependencyObject), viewer)) return;
         if (CanScroll(viewer, e.Delta)) return;
         for (var outer = Nearest(Parent(viewer)); outer is not null; outer = Nearest(Parent(outer)))
         {
@@ -30,6 +30,9 @@ public static class WheelForwarding
             return;
         }
     }
+
+    /// <summary>With Ctrl or Shift the wheel means something else (zoom or pan of a plot): it stays where it is.</summary>
+    public static bool PassesOn(ModifierKeys modifiers) => (modifiers & (ModifierKeys.Control | ModifierKeys.Shift)) == 0;
 
     private static bool CanScroll(ScrollViewer viewer, int delta) =>
         delta > 0 ? viewer.VerticalOffset > 0 : viewer.VerticalOffset < viewer.ScrollableHeight - 0.5;

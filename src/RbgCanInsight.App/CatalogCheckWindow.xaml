@@ -25,7 +25,7 @@
                      Text="{l:T 'Checks the loaded CDD / ODX / PDX descriptions with the documented CAT-0xx rules. It reviews the description file only: no ECU access, and a clean result is not a schema validation.'}" />
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
-          <Button Content="{l:T 'Run again'}" Click="OnRunClick" Margin="0,0,8,0" Padding="10,3"
+          <Button IsDefault="True" Content="{l:T 'Run again'}" Click="OnRunClick" Margin="0,0,8,0" Padding="10,3"
                   AutomationProperties.AutomationId="catalogCheck.run" />
           <Button x:Name="ExportButton" Content="{l:T 'Export CSV'}" Click="OnExportClick" Margin="0,0,8,0" Padding="10,3"
                   IsEnabled="False" AutomationProperties.AutomationId="catalogCheck.export" />
