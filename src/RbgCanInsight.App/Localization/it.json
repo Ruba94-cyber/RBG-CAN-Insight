@@ -4068,5 +4068,7 @@
 "msg:Calculated = derived from observed data (coefficients, lags, counts)": "Calcolato = ricavato dai dati osservati (coefficienti, ritardi, conteggi)",
 "msg:Hypothesis = candidate relationship suggested by the data, not proven": "Ipotesi = relazione suggerita dai dati, non dimostrata",
 "msg:Confirmed = backed by an explicit reference or analyst review.": "Confermato = sostenuto da un riferimento esplicito o dalla verifica dell'analista.",
-"msg:Export coverage CSV…": "Esporta copertura CSV…"
+"msg:Export coverage CSV…": "Esporta copertura CSV…",
+"Close this window? Changes not saved will be lost.": "Chiudere questa finestra? Le modifiche non salvate andranno perse.",
+"msg:Close this window? Changes not saved will be lost.": "Chiudere questa finestra? Le modifiche non salvate andranno perse."
 }

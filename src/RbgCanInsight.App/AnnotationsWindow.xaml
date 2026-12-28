@@ -71,7 +71,7 @@
           <TextBlock x:Name="ErrorText" Foreground="{DynamicResource ErrorBrush}" TextWrapping="Wrap" Margin="0,0,0,6"
                      AutomationProperties.AutomationId="annotations.error" />
           <WrapPanel Margin="0,0,0,2">
-            <Button IsDefault="True" Content="{l:T 'Add'}" Click="OnAddClick" Margin="0,0,8,4"
+            <Button Content="{l:T 'Add'}" Click="OnAddClick" Margin="0,0,8,4"
                     AutomationProperties.AutomationId="annotations.add" AutomationProperties.Name="{l:T 'Add note'}" />
             <Button Content="{l:T 'Update selected'}" Click="OnUpdateClick" Margin="0,0,8,4"
                     AutomationProperties.AutomationId="annotations.update" AutomationProperties.Name="{l:T 'Update selected note'}" />

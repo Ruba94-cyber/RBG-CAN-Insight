@@ -5,6 +5,11 @@ public readonly record struct ScreenRect(double Left, double Top, double Width, 
 
 public static class WindowFit
 {
+    /// <summary>The tallest a detail panel may be: what the page leaves after its other rows and a usable table,
+    /// never less than the panel's own minimum.</summary>
+    public static double DetailLimit(double page, double otherRows, double tableMinimum, double detailMinimum) =>
+        Math.Max(detailMinimum, page - otherRows - tableMinimum);
+
     /// <summary>The window made no larger than the work area and moved wholly inside it.</summary>
     public static ScreenRect Fit(ScreenRect window, ScreenRect area)
     {

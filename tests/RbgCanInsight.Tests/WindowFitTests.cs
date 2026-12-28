@@ -25,6 +25,14 @@ public sealed class WindowFitTests
             WindowFit.Fit(new ScreenRect(0, 0, 900, 500), new ScreenRect(64, 40, 1200, 700)));
 
     [Fact]
+    public void ARememberedDetailHeightIsLimitedToASmallPage() =>
+        Assert.Equal(300, WindowFit.DetailLimit(520, 100, 120, 80));
+
+    [Fact]
+    public void TheDetailKeepsItsMinimumOnAVeryLowPage() =>
+        Assert.Equal(80, WindowFit.DetailLimit(200, 100, 120, 80));
+
+    [Fact]
     public void AMonitorAboveTheMainOneKeepsItsWindows() =>
         Assert.Equal(new ScreenRect(400, -600, 900, 500),
             WindowFit.Fit(new ScreenRect(400, -600, 900, 500), new ScreenRect(0, -1080, 1920, 1040)));

@@ -73,6 +73,8 @@ public partial class MainWindow : Window
         ByteMatrixOverviewRow.Height = new GridLength(AppSettingsStore.LoadByteMatrixOverviewHeight());
         ByteMatrixDecodedRow.Height = new GridLength(AppSettingsStore.LoadByteMatrixDecodedHeight());
         MatrixDetailRow.Height = new GridLength(AppSettingsStore.LoadMatrixDetailHeight());
+        LimitDetailToPage(MatrixDetailRow);
+        LimitDetailToPage(ByteMatrixDecodedRow);
         InitializePanelLayouts();
         ApplyStartupPlacement();
         _viewModel.CaptureViewScreenshot = CaptureContentHostImage;
@@ -507,8 +509,23 @@ public partial class MainWindow : Window
         TraceTopScroll.MaxHeight = Math.Max(floor, available);
     }
 
-    private void OnByteMatrixOverviewResized(object sender, DragCompletedEventArgs e) =>
+    private void OnByteMatrixOverviewResized(object sender, DragCompletedEventArgs e)
+    {
         AppSettingsStore.SaveByteMatrixOverviewHeight(ByteMatrixOverviewRow.ActualHeight);
+        LimitDetail(ByteMatrixDecodedRow);
+    }
+
+    /// <summary>A height remembered on a large screen must not push the detail out of a small page.</summary>
+    private static void LimitDetailToPage(RowDefinition detail) =>
+        ((Grid)detail.Parent).SizeChanged += (_, _) => LimitDetail(detail);
+
+    private static void LimitDetail(RowDefinition detail)
+    {
+        var page = (Grid)detail.Parent;
+        var table = page.RowDefinitions.First(row => row.Height.IsStar);
+        var others = page.RowDefinitions.Where(row => row != detail && row != table).Sum(row => row.ActualHeight);
+        detail.MaxHeight = RbgCanInsight.Domain.WindowFit.DetailLimit(page.ActualHeight, others, table.MinHeight, detail.MinHeight);
+    }
 
     /// <summary>
     /// Places the window using the last saved position only if it still lands on a currently

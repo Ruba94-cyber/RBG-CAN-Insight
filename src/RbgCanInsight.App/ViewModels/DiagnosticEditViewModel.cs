@@ -79,6 +79,7 @@ public sealed class DiagnosticEditViewModel : ObservableObject
             await Task.Run(() => DiagnosticCatalogEditor.SaveCopy(source, destination, [edit]));
             Status = $"Edited copy saved as {Path.GetFileName(destination)}: only DID 0x{_parameter.Did:X4}'s name and " +
                      "description changed (validated by reloading and diffing); the source file is unchanged.";
+            Common.EscapeClosesWindows.Saved();
         }
         catch (Exception exception) when (exception is IOException or NotSupportedException
             or InvalidDataException or UnauthorizedAccessException or ArgumentException)

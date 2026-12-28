@@ -421,6 +421,7 @@ public sealed class DbcSignalEditorViewModel : ObservableObject
         if (!CanSave || _session is null)
             throw new InvalidOperationException("Stage at least one DBC signal before Save As.");
         DbcSurgicalSaveAs.WriteNewFile(_session.Path, destination, _session.Copy);
+        Common.EscapeClosesWindows.Saved();
         StatusText = "New DBC saved: " + destination +
             ". Load this copy to analyze with the edited definitions. The source remains unchanged.";
     }

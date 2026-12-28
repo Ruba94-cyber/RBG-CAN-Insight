@@ -44,4 +44,10 @@ public static class EscapeClosesWindows
     }
 
     private static void MarkChanged(Window window) => window.SetValue(ChangedProperty, true);
+
+    /// <summary>What was typed has been saved or applied: Esc in the window in use closes it without asking.</summary>
+    public static void Saved() => Application.Current?.Windows.OfType<Window>()
+        .FirstOrDefault(window => window.IsActive)?.ClearValue(ChangedProperty);
+
+    public static void Saved(Window window) => window.ClearValue(ChangedProperty);
 }
