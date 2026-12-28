@@ -182,8 +182,8 @@ public partial class MainWindow
             ToolTip = UiText.Message("Drag to reorder this panel (Alt+Up / Alt+Down with keyboard, or use Move up / Move down)")
         };
         AutomationProperties.SetAutomationId(handle, $"layout.handle.{view.Id}.{panel.Id}");
-        AutomationProperties.SetName(handle, $"Drag handle {panel.Title}");
-        AutomationProperties.SetHelpText(handle, "Press Alt+Up or Alt+Down to reorder this panel.");
+        AutomationProperties.SetName(handle, $"{UiText.Get("Drag handle")} {UiText.Get(panel.Title)}");
+        AutomationProperties.SetHelpText(handle, UiText.Get("Press Alt+Up or Alt+Down to reorder this panel."));
         handle.KeyDown += (_, e) =>
         {
             if (e.Key == Key.System && Keyboard.Modifiers == ModifierKeys.Alt)

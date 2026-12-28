@@ -157,14 +157,14 @@ public sealed class CompareDiffChartControl : FrameworkElement
         if (hasBase)
         {
             dc.DrawLine(_basePen, new Point(leftAxis + chartWidth - 170, legendY + 7), new Point(leftAxis + chartWidth - 155, legendY + 7));
-            DrawText(dc, $"Base ({BaseReport!.SampleCount:N0})", new Point(leftAxis + chartWidth - 150, legendY));
+            DrawText(dc, Localization.UiText.Message($"Base ({BaseReport!.SampleCount:N0})"), new Point(leftAxis + chartWidth - 150, legendY));
             legendY += 16;
         }
 
         if (hasCompare)
         {
             dc.DrawLine(_comparePen, new Point(leftAxis + chartWidth - 170, legendY + 7), new Point(leftAxis + chartWidth - 155, legendY + 7));
-            DrawText(dc, $"Compare ({CompareReport!.SampleCount:N0})", new Point(leftAxis + chartWidth - 150, legendY));
+            DrawText(dc, Localization.UiText.Message($"Compare ({CompareReport!.SampleCount:N0})"), new Point(leftAxis + chartWidth - 150, legendY));
         }
     }
 

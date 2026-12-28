@@ -32,9 +32,9 @@
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
           <Button Content="{l:T 'Choose base…'}" Command="{Binding ChooseBaseCommand}" Margin="0,0,8,0"
-                  AutomationProperties.Name="Choose the base DBC" AutomationProperties.AutomationId="dbcMerge.chooseBase" />
+                  AutomationProperties.Name="{l:T 'Choose the base DBC'}" AutomationProperties.AutomationId="dbcMerge.chooseBase" />
           <Button Content="{l:T 'Choose incoming…'}" Command="{Binding ChooseIncomingCommand}" Margin="0,0,8,0"
-                  AutomationProperties.Name="Choose the incoming DBC version" AutomationProperties.AutomationId="dbcMerge.chooseIncoming" />
+                  AutomationProperties.Name="{l:T 'Choose the incoming DBC version'}" AutomationProperties.AutomationId="dbcMerge.chooseIncoming" />
           <Button Content="{l:T 'Close'}" Click="OnCloseClick" AutomationProperties.AutomationId="dbcMerge.close" />
         </StackPanel>
       </Grid>
@@ -43,14 +43,14 @@
     <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
       <Button DockPanel.Dock="Right" Content="{l:T 'Save merged DBC…'}" Style="{StaticResource AccentButton}"
               Command="{Binding SaveCommand}" Margin="8,0,0,0"
-              AutomationProperties.Name="Save the merged DBC as a new file" AutomationProperties.AutomationId="dbcMerge.save" />
+              AutomationProperties.Name="{l:T 'Save the merged DBC as a new file'}" AutomationProperties.AutomationId="dbcMerge.save" />
       <Button DockPanel.Dock="Right" Content="{l:T 'Take every difference'}" Command="{Binding TakeIncomingForAllCommand}" Margin="8,0,0,0"
               AutomationProperties.AutomationId="dbcMerge.takeAll"
               ToolTip="{l:T 'Also replace base definitions with the incoming version'}" />
       <Button DockPanel.Dock="Right" Content="{l:T 'Keep base for all'}" Command="{Binding KeepBaseForAllCommand}" Margin="8,0,0,0"
               AutomationProperties.AutomationId="dbcMerge.keepAll" />
       <Button DockPanel.Dock="Right" Content="{l:T 'Additions only'}" Command="{Binding AcceptAdditionsCommand}" Margin="8,0,0,0"
-              AutomationProperties.Name="Select additions only" AutomationProperties.AutomationId="dbcMerge.additionsOnly"
+              AutomationProperties.Name="{l:T 'Select additions only'}" AutomationProperties.AutomationId="dbcMerge.additionsOnly"
               ToolTip="{l:T 'Select every addition; conflicting changes keep the base definition'}" />
       <TextBlock Text="{Binding Status, Converter={StaticResource SummaryText}}" TextWrapping="Wrap" VerticalAlignment="Center"
                  AutomationProperties.AutomationId="dbcMerge.status" AutomationProperties.LiveSetting="Polite" />
@@ -67,7 +67,7 @@
               SelectionMode="Single"
               FontSize="12.5"
               AutomationProperties.AutomationId="dbcMerge.grid"
-              AutomationProperties.Name="DBC merge differences">
+              AutomationProperties.Name="{l:T 'DBC merge differences'}">
       <DataGrid.Columns>
         <DataGridCheckBoxColumn Header="{l:T 'Take incoming'}" Binding="{Binding TakeIncoming, UpdateSourceTrigger=PropertyChanged}" Width="110" />
         <DataGridTextColumn Header="{l:T 'Action'}" Binding="{Binding KindText}" IsReadOnly="True" Width="120" />

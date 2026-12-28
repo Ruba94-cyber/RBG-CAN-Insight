@@ -56,12 +56,25 @@ public partial class MainWindow : Window
         _viewModel.ExportForAiRequested += (_, _) => OnExportForAiClick(this, new RoutedEventArgs());
         InitializeComponent();
         TitleBarTheme.Hook(this);
+        // The unfolded "Next steps" card lies over the page: it folds as soon as the user works outside it.
+        PreviewMouseDown += (_, e) => FoldNextSteps(e.OriginalSource);
+        PreviewMouseWheel += (_, e) => FoldNextSteps(e.OriginalSource);
+        PreviewKeyDown += (_, e) =>
+        {
+            // Moving to the card with the keyboard is not working outside it.
+            if (e.Key is not (Key.Tab or Key.LeftShift or Key.RightShift or Key.LeftCtrl or Key.RightCtrl or Key.System))
+                FoldNextSteps(e.OriginalSource);
+        };
         ApplyWorkspaceOrder();
         ApplyNavAvailability();
         UtilityPanelExpander.IsExpanded = AppSettingsStore.LoadUtilityPanelExpanded();
         _traceOverviewPreferredHeight = AppSettingsStore.LoadTraceOverviewHeight();
         TraceOverviewRow.Height = new GridLength(_traceOverviewPreferredHeight);
         ByteMatrixOverviewRow.Height = new GridLength(AppSettingsStore.LoadByteMatrixOverviewHeight());
+        ByteMatrixDecodedRow.Height = new GridLength(AppSettingsStore.LoadByteMatrixDecodedHeight());
+        MatrixDetailRow.Height = new GridLength(AppSettingsStore.LoadMatrixDetailHeight());
+        LimitDetailToPage(MatrixDetailRow);
+        LimitDetailToPage(ByteMatrixDecodedRow);
         InitializePanelLayouts();
         ApplyStartupPlacement();
         _viewModel.CaptureViewScreenshot = CaptureContentHostImage;
@@ -496,8 +509,23 @@ public partial class MainWindow : Window
         TraceTopScroll.MaxHeight = Math.Max(floor, available);
     }
 
-    private void OnByteMatrixOverviewResized(object sender, DragCompletedEventArgs e) =>
+    private void OnByteMatrixOverviewResized(object sender, DragCompletedEventArgs e)
+    {
         AppSettingsStore.SaveByteMatrixOverviewHeight(ByteMatrixOverviewRow.ActualHeight);
+        LimitDetail(ByteMatrixDecodedRow);
+    }
+
+    /// <summary>A height remembered on a large screen must not push the detail out of a small page.</summary>
+    private static void LimitDetailToPage(RowDefinition detail) =>
+        ((Grid)detail.Parent).SizeChanged += (_, _) => LimitDetail(detail);
+
+    private static void LimitDetail(RowDefinition detail)
+    {
+        var page = (Grid)detail.Parent;
+        var table = page.RowDefinitions.First(row => row.Height.IsStar);
+        var others = page.RowDefinitions.Where(row => row != detail && row != table).Sum(row => row.ActualHeight);
+        detail.MaxHeight = RbgCanInsight.Domain.WindowFit.DetailLimit(page.ActualHeight, others, table.MinHeight, detail.MinHeight);
+    }
 
     /// <summary>
     /// Places the window using the last saved position only if it still lands on a currently
@@ -543,17 +571,11 @@ public partial class MainWindow : Window
         return stream.ToArray();
     }
 
-    /// <summary>Remembers the height the user just dragged the Byte Matrix decoded-signal panel
-    /// to, so reopening it (by selecting another row) keeps that size instead of resetting to the
-    /// default 220px every time.</summary>
-    private void OnByteMatrixDecodedPanelResized(object sender, DragCompletedEventArgs e)
-    {
-        if (Resources["ByteMatrixDecodedHeight"] is CollapsibleRowHeightConverter converter &&
-            ByteMatrixDecodedRow.ActualHeight > 0)
-        {
-            converter.RememberedHeight = ByteMatrixDecodedRow.ActualHeight;
-        }
-    }
+    private void OnByteMatrixDecodedPanelResized(object sender, DragCompletedEventArgs e) =>
+        AppSettingsStore.SaveByteMatrixDecodedHeight(ByteMatrixDecodedRow.ActualHeight);
+
+    private void OnMatrixDetailResized(object sender, DragCompletedEventArgs e) =>
+        AppSettingsStore.SaveMatrixDetailHeight(MatrixDetailRow.ActualHeight);
 
     /// <summary>Safety net for a window stuck off-screen or on a disconnected monitor.</summary>
     private void OnResetWindowPositionClick(object sender, RoutedEventArgs e)
@@ -687,6 +709,15 @@ public partial class MainWindow : Window
     private void OnGlobalSearchClick(object sender, RoutedEventArgs e) => OpenGlobalSearch();
 
     private void OnQuickTourClick(object sender, RoutedEventArgs e) => OpenOnboardingTour();
+
+    private void FoldNextSteps(object source)
+    {
+        if (!_viewModel.NextSteps.IsVisible || _viewModel.NextSteps.IsCollapsed) return;
+        for (var node = source as DependencyObject; node is not null;
+             node = node is Visual ? VisualTreeHelper.GetParent(node) : LogicalTreeHelper.GetParent(node))
+            if (ReferenceEquals(node, NextStepsHost)) return;
+        _viewModel.NextSteps.IsCollapsed = true;
+    }
 
     private void OnShowNextStepsClick(object sender, RoutedEventArgs e)
     {
@@ -1027,12 +1058,12 @@ public partial class MainWindow : Window
         e.Handled = true;
     }
 
-    private void OnUdsCorrelationSelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void OnRevealSelectedRow(object sender, SelectionChangedEventArgs e)
     {
         if (sender is not DataGrid grid || grid.SelectedItem is not { } selected)
             return;
 
-        // Changing search filters and jumping from DBC/Trace can select a
+        // Opening the detail panel under a table shrinks it, and search filters or jumps from DBC/Trace can select a
         // virtualized row outside the currently realized viewport. Reveal
         // the chosen source AFTER WPF has applied the new ItemsSource.
         // Never force keyboard focus away from the active search box.

@@ -19,11 +19,11 @@
     </Border>
 
     <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
-      <Button x:Name="SaveButton" Content="{l:T 'Save as…'}" Click="OnSaveClick" Margin="0,0,8,0"
-              AutomationProperties.AutomationId="traceTools.saveAs" AutomationProperties.Name="Save result as"
+      <Button IsDefault="True" x:Name="SaveButton" Content="{l:T 'Save as…'}" Click="OnSaveClick" Margin="0,0,8,0"
+              AutomationProperties.AutomationId="traceTools.saveAs" AutomationProperties.Name="{l:T 'Save result as'}"
               ToolTip="{l:T 'Write the result to a new ASC, CSV, TRC, BLF or MF4 file'}" />
       <Button Content="{l:T 'Close'}" Click="OnCloseClick"
-              AutomationProperties.AutomationId="traceTools.close" AutomationProperties.Name="Close trace tools" />
+              AutomationProperties.AutomationId="traceTools.close" AutomationProperties.Name="{l:T 'Close trace tools'}" />
     </StackPanel>
 
     <Border Style="{StaticResource Card}" Padding="14">
@@ -32,45 +32,45 @@
       <StackPanel>
         <TextBlock Text="{l:T 'Operation'}" FontWeight="SemiBold" Margin="0,0,0,4" />
         <RadioButton x:Name="CutRadio" Content="{l:T 'Cut (keep a time range)'}" IsChecked="True" Checked="OnInputChanged"
-                     AutomationProperties.AutomationId="traceTools.op.cut" AutomationProperties.Name="Cut" />
+                     AutomationProperties.AutomationId="traceTools.op.cut" AutomationProperties.Name="{l:T 'Cut'}" />
         <Grid Margin="22,4,0,10">
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="Auto" /><ColumnDefinition Width="90" /><ColumnDefinition Width="Auto" /><ColumnDefinition Width="90" />
           </Grid.ColumnDefinitions>
           <TextBlock Text="{l:T 'From (s) '}" VerticalAlignment="Center" />
           <TextBox x:Name="FromBox" Grid.Column="1" TextChanged="OnInputChanged"
-                   AutomationProperties.AutomationId="traceTools.cut.from" AutomationProperties.Name="Cut from seconds" />
+                   AutomationProperties.AutomationId="traceTools.cut.from" AutomationProperties.Name="{l:T 'Cut from seconds'}" />
           <TextBlock Grid.Column="2" Text="{l:T '  To (s) '}" VerticalAlignment="Center" />
           <TextBox x:Name="ToBox" Grid.Column="3" TextChanged="OnInputChanged"
-                   AutomationProperties.AutomationId="traceTools.cut.to" AutomationProperties.Name="Cut to seconds" />
+                   AutomationProperties.AutomationId="traceTools.cut.to" AutomationProperties.Name="{l:T 'Cut to seconds'}" />
         </Grid>
 
         <RadioButton x:Name="ShiftRadio" Content="{l:T 'Shift time'}" Checked="OnInputChanged"
-                     AutomationProperties.AutomationId="traceTools.op.shift" AutomationProperties.Name="Shift time" />
+                     AutomationProperties.AutomationId="traceTools.op.shift" AutomationProperties.Name="{l:T 'Shift time'}" />
         <StackPanel Orientation="Horizontal" Margin="22,4,0,10">
           <TextBlock Text="{l:T 'Shift by (s) '}" VerticalAlignment="Center" />
           <TextBox x:Name="ShiftBox" Width="90" Text="0" TextChanged="OnInputChanged"
-                   AutomationProperties.AutomationId="traceTools.shift.seconds" AutomationProperties.Name="Shift seconds" />
+                   AutomationProperties.AutomationId="traceTools.shift.seconds" AutomationProperties.Name="{l:T 'Shift seconds'}" />
           <TextBlock Text="{l:T '  (negative moves earlier)'}" Style="{StaticResource MutedText}" VerticalAlignment="Center" />
         </StackPanel>
 
         <RadioButton x:Name="SplitRadio" Content="{l:T 'Split at gaps'}" Checked="OnInputChanged"
-                     AutomationProperties.AutomationId="traceTools.op.split" AutomationProperties.Name="Split at gaps" />
+                     AutomationProperties.AutomationId="traceTools.op.split" AutomationProperties.Name="{l:T 'Split at gaps'}" />
         <StackPanel Orientation="Horizontal" Margin="22,4,0,10">
           <TextBlock Text="{l:T 'Gap of at least (s) '}" VerticalAlignment="Center" />
           <TextBox x:Name="GapBox" Width="90" Text="1" TextChanged="OnInputChanged"
-                   AutomationProperties.AutomationId="traceTools.split.gap" AutomationProperties.Name="Split gap seconds" />
+                   AutomationProperties.AutomationId="traceTools.split.gap" AutomationProperties.Name="{l:T 'Split gap seconds'}" />
         </StackPanel>
 
         <RadioButton x:Name="RemapRadio" Content="{l:T 'Remap channel'}" Checked="OnInputChanged"
-                     AutomationProperties.AutomationId="traceTools.op.remap" AutomationProperties.Name="Remap channel" />
+                     AutomationProperties.AutomationId="traceTools.op.remap" AutomationProperties.Name="{l:T 'Remap channel'}" />
         <StackPanel Orientation="Horizontal" Margin="22,4,0,10">
           <TextBlock Text="{l:T 'From CAN '}" VerticalAlignment="Center" />
           <TextBox x:Name="ChFromBox" Width="50" Text="1" TextChanged="OnInputChanged"
-                   AutomationProperties.AutomationId="traceTools.remap.from" AutomationProperties.Name="Remap from channel" />
+                   AutomationProperties.AutomationId="traceTools.remap.from" AutomationProperties.Name="{l:T 'Remap from channel'}" />
           <TextBlock Text="{l:T '  to CAN '}" VerticalAlignment="Center" />
           <TextBox x:Name="ChToBox" Width="50" Text="2" TextChanged="OnInputChanged"
-                   AutomationProperties.AutomationId="traceTools.remap.to" AutomationProperties.Name="Remap to channel" />
+                   AutomationProperties.AutomationId="traceTools.remap.to" AutomationProperties.Name="{l:T 'Remap to channel'}" />
         </StackPanel>
 
         <Separator Margin="0,4,0,8" />

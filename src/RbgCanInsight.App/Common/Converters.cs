@@ -242,7 +242,7 @@ public sealed class CandidateLabelConverter : IValueConverter
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         value is CorrelationCandidate candidate
             ? $"{candidate.Message.Transmitter}.{candidate.Message.Name}.{candidate.Signal.Name}  ({candidate.Confidence:P0})"
-            : "— no mapping —";
+            : RbgCanInsight.App.Localization.UiText.Get("— no mapping —");
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         throw new NotSupportedException();
@@ -287,4 +287,15 @@ public sealed class FitWindowVisibilityConverter : IValueConverter
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         throw new NotSupportedException();
+}
+
+/// <summary>The height of a page: the space available, but never less than the parameter, so that in a low window
+/// the page scrolls instead of squeezing its tables.</summary>
+public sealed class AtLeastConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
+        // The content has a margin of 14 above and below: it must fit the viewport together with it.
+        Math.Max(value is double height ? height - 28 : 0, double.Parse((string)parameter, CultureInfo.InvariantCulture));
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
 }

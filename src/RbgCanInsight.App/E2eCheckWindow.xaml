@@ -18,25 +18,25 @@
     <DockPanel Grid.Column="0">
       <TextBlock DockPanel.Dock="Top" Text="{l:T '1. Pick a CAN ID (type to filter)'}" Style="{StaticResource SectionTitle}" Margin="0,0,0,6" />
       <TextBox DockPanel.Dock="Top" x:Name="SearchBox" Margin="0,0,0,6" TextChanged="OnSearchChanged"
-               AutomationProperties.AutomationId="e2e.search" AutomationProperties.Name="Search CAN IDs"
+               AutomationProperties.AutomationId="e2e.search" AutomationProperties.Name="{l:T 'Search CAN IDs'}"
                ToolTip="{l:T 'Filter by ID in hex (for example 1A0) or by channel (for example ch 1)'}" />
       <!-- The main action stays outside the scrolling settings so it can never be clipped. -->
-      <Button x:Name="CheckButton" DockPanel.Dock="Bottom" Content="{l:T 'Check'}" Style="{StaticResource AccentButton}" Padding="12,9" FontSize="14"
+      <Button IsDefault="True" x:Name="CheckButton" DockPanel.Dock="Bottom" Content="{l:T 'Check now'}" Style="{StaticResource AccentButton}" Padding="12,9" FontSize="14"
               Margin="0,8,0,0" IsEnabled="False"
               ToolTip="{l:T 'Select a CAN ID in step 1 to enable the check'}"
-              Click="OnCheckClick" AutomationProperties.AutomationId="e2e.check" AutomationProperties.Name="Check" />
+              Click="OnCheckClick" AutomationProperties.AutomationId="e2e.check" AutomationProperties.Name="{l:T 'Check now'}" />
       <ScrollViewer DockPanel.Dock="Bottom" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" MaxHeight="340" Margin="0,8,0,0">
         <StackPanel x:Name="SettingsPanel" IsEnabled="False" Margin="0,0,8,6">
           <TextBlock Text="{l:T '2. Choose the E2E settings'}" Style="{StaticResource SectionTitle}" Margin="0,0,0,6" />
           <TextBlock x:Name="Explainer" Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,0,0,8"
                      Text="{l:T 'E2E protects a message with a counter and a CRC; pick the profile your ECU uses.'}" />
           <Button x:Name="HintButton" Visibility="Collapsed" Margin="0,0,0,8" HorizontalContentAlignment="Left"
-                  Click="OnHintClick" AutomationProperties.AutomationId="e2e.hint" AutomationProperties.Name="Apply detected settings">
+                  Click="OnHintClick" AutomationProperties.AutomationId="e2e.hint" AutomationProperties.Name="{l:T 'Apply detected settings'}">
             <TextBlock x:Name="HintText" TextWrapping="Wrap" />
           </Button>
           <TextBlock Text="{l:T 'Profile'}" Margin="0,0,0,2" />
           <ComboBox x:Name="ProfileBox" SelectedIndex="0" Margin="0,0,0,8" SelectionChanged="OnProfileChanged"
-                    AutomationProperties.AutomationId="e2e.profile" AutomationProperties.Name="E2E profile">
+                    AutomationProperties.AutomationId="e2e.profile" AutomationProperties.Name="{l:T 'E2E profile'}">
             <ComboBoxItem Content="{l:T 'Profile 1'}" Tag="P01" />
             <ComboBoxItem Content="{l:T 'Profile 2'}" Tag="P02" />
             <ComboBoxItem Content="{l:T 'Profile 5'}" Tag="P05" />
@@ -47,11 +47,11 @@
           </ComboBox>
           <TextBlock Text="Data ID (hex)" Margin="0,0,0,2" />
           <TextBox x:Name="DataIdBox" Margin="0,0,0,8" MaxLength="10"
-                   AutomationProperties.AutomationId="e2e.dataId" AutomationProperties.Name="Data ID in hex"
+                   AutomationProperties.AutomationId="e2e.dataId" AutomationProperties.Name="{l:T 'Data ID in hex'}"
                    ToolTip="{l:T 'The 16-bit Data ID of this message from your E2E configuration, for example 1A2B'}" />
           <TextBlock Text="{l:T 'Expected cycle time (ms, optional)'}" Margin="0,0,0,2" />
           <TextBox x:Name="CycleBox" Margin="0,0,0,8"
-                   AutomationProperties.AutomationId="e2e.cycle" AutomationProperties.Name="Expected cycle time in milliseconds"
+                   AutomationProperties.AutomationId="e2e.cycle" AutomationProperties.Name="{l:T 'Expected cycle time in milliseconds'}"
                    ToolTip="{l:T 'Used to flag gaps longer than twice the cycle time'}" />
           <Grid Margin="0,0,0,8">
             <Grid.ColumnDefinitions>
@@ -62,20 +62,20 @@
             <StackPanel Grid.Column="0">
               <TextBlock x:Name="CrcByteLabel" Text="{l:T 'CRC byte'}" Margin="0,0,0,2" />
               <TextBox x:Name="CrcByteBox" Text="0"
-                       AutomationProperties.AutomationId="e2e.crcByte" AutomationProperties.Name="CRC byte index"
+                       AutomationProperties.AutomationId="e2e.crcByte" AutomationProperties.Name="{l:T 'CRC byte index'}"
                        ToolTip="{l:T 'Index of the CRC byte in the payload (0 is the first byte)'}" />
             </StackPanel>
             <StackPanel Grid.Column="2">
               <TextBlock x:Name="CounterBitLabel" Text="{l:T 'Counter bit'}" Margin="0,0,0,2" />
               <TextBox x:Name="CounterBitBox" Text="8"
-                       AutomationProperties.AutomationId="e2e.counterBit" AutomationProperties.Name="Counter start bit"
+                       AutomationProperties.AutomationId="e2e.counterBit" AutomationProperties.Name="{l:T 'Counter start bit'}"
                        ToolTip="{l:T 'Start bit of the counter: 8 is the low nibble of byte 1, 12 its high nibble'}" />
             </StackPanel>
           </Grid>
         </StackPanel>
       </ScrollViewer>
       <ListBox x:Name="IdList" SelectionChanged="OnIdSelected" FontFamily="Consolas"
-               AutomationProperties.AutomationId="e2e.idList" AutomationProperties.Name="CAN IDs in the trace" />
+               AutomationProperties.AutomationId="e2e.idList" AutomationProperties.Name="{l:T 'CAN IDs in the trace'}" />
     </DockPanel>
 
     <!-- Right: result -->
@@ -86,21 +86,21 @@
         <StackPanel>
           <TextBlock x:Name="SummaryHeadline" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"
                      Foreground="{DynamicResource TextPrimaryBrush}"
-                     AutomationProperties.AutomationId="e2e.summary" AutomationProperties.Name="E2E result"
+                     AutomationProperties.AutomationId="e2e.summary" AutomationProperties.Name="{l:T 'E2E result'}"
                      Text="{l:T 'Pick a CAN ID, choose the settings and press Check.'}" />
           <TextBlock x:Name="SummaryDetails" Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,4,0,0"
-                     AutomationProperties.AutomationId="e2e.details" AutomationProperties.Name="E2E result details" />
+                     AutomationProperties.AutomationId="e2e.details" AutomationProperties.Name="{l:T 'E2E result details'}" />
         </StackPanel>
       </Border>
       <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
         <Button DockPanel.Dock="Right" x:Name="ExportButton" Content="{l:T 'Export CSV…'}" IsEnabled="False" Click="OnExportClick"
-                AutomationProperties.AutomationId="e2e.export" AutomationProperties.Name="Export CSV" />
+                AutomationProperties.AutomationId="e2e.export" AutomationProperties.Name="{l:T 'Export CSV'}" />
         <CheckBox x:Name="ProblemsOnly" Content="{l:T 'Only problems'}" VerticalAlignment="Center" Checked="OnProblemsOnlyClick" Unchecked="OnProblemsOnlyClick"
-                  AutomationProperties.AutomationId="e2e.problemsOnly" AutomationProperties.Name="Only problems" />
+                  AutomationProperties.AutomationId="e2e.problemsOnly" AutomationProperties.Name="{l:T 'Only problems'}" />
       </DockPanel>
       <DataGrid common:GridEmptyState.Text="{l:T 'No frame results - run the check'}" x:Name="ResultGrid" IsReadOnly="True" AutoGenerateColumns="False" CanUserSortColumns="True"
                 SelectionMode="Extended" FontSize="12.5" HeadersVisibility="Column"
-                AutomationProperties.AutomationId="e2e.grid" AutomationProperties.Name="Per-frame results">
+                AutomationProperties.AutomationId="e2e.grid" AutomationProperties.Name="{l:T 'Per-frame results'}">
         <DataGrid.Columns>
           <DataGridTextColumn Header="{l:T 'Message'}" Binding="{Binding Message}" />
           <DataGridTextColumn Header="{l:T 'Time (s)'}" Binding="{Binding Time}" />

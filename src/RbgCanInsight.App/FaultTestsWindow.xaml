@@ -25,7 +25,7 @@
         <TextBlock Style="{StaticResource MutedText}" TextWrapping="Wrap" FontSize="11" Margin="0,6,0,0"
                    Text="{l:T 'Every reaction is measured again from the recorded frames. The report gives only the time of the fault (whole milliseconds) and the expected reaction. Load the DBC of the test for signal reactions.'}" />
         <WrapPanel Margin="0,10,0,0">
-          <Button Content="{l:T 'Open report…'}" Style="{StaticResource AccentButton}" Click="OnOpenReportClick" Margin="0,0,8,6"
+          <Button IsDefault="True" Content="{l:T 'Open report…'}" Style="{StaticResource AccentButton}" Click="OnOpenReportClick" Margin="0,0,8,6"
                   AutomationProperties.AutomationId="faultTests.open" />
           <Button Content="{l:T 'Compare with earlier report…'}" Click="OnCompareClick" Margin="0,0,8,6" AutomationProperties.AutomationId="faultTests.compare"
                   ToolTip="{l:T 'Open the report of an earlier run, for example with the previous ECU software: tests that got worse or slower are marked.'}" />
@@ -40,7 +40,7 @@
           <Button Content="{l:T 'Export…'}" Click="OnExportClick" Margin="0,0,16,6" AutomationProperties.AutomationId="faultTests.export" />
           <TextBlock Text="{l:T 'Time offset [s]:'}" VerticalAlignment="Center" Margin="0,0,6,6" />
           <TextBox Text="{Binding OffsetText, UpdateSourceTrigger=PropertyChanged}" Width="80" Margin="0,0,8,6" VerticalAlignment="Center"
-                   AutomationProperties.Name="Time offset in seconds" AutomationProperties.AutomationId="faultTests.offset"
+                   AutomationProperties.Name="{l:T 'Time offset in seconds'}" AutomationProperties.AutomationId="faultTests.offset"
                    ToolTip="{l:T 'Added to the times of the report. Leave 0 for a recording made during the measurement; change it only when the file was cut or shifted.'}" />
           <Button Content="{l:T 'Check again'}" Command="{Binding RefreshCommand}" Margin="0,0,8,6" AutomationProperties.AutomationId="faultTests.refresh" />
           <Button Content="{l:T 'Close'}" Click="OnCloseClick" Margin="0,0,0,6" AutomationProperties.AutomationId="faultTests.close" />
@@ -53,7 +53,7 @@
               IsReadOnly="True" AutoGenerateColumns="False" CanUserSortColumns="True" SelectionMode="Single"
               MouseDoubleClick="OnRowDoubleClick" FontSize="12.5"
               AutomationProperties.AutomationId="faultTests.grid"
-              AutomationProperties.Name="Fault reaction tests: bench verdict and recording verdict">
+              AutomationProperties.Name="{l:T 'Fault reaction tests: bench verdict and recording verdict'}">
       <DataGrid.Columns>
         <DataGridTextColumn Header="{l:T 'Test / loop'}" Binding="{Binding TestText}" Width="105" />
         <DataGridTextColumn Header="{l:T 'Requirement'}" Binding="{Binding Requirement, Converter={StaticResource SummaryText}}" Width="110" />

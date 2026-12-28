@@ -40,7 +40,7 @@ public sealed class OnboardingWelcomeTests
             Assert.Contains($"AutomationProperties.AutomationId=\"{id}\"", xaml);
 
         // Accessibility: ListBox must carry an explicit AutomationProperties.Name.
-        Assert.Contains("AutomationProperties.Name=\"Interactive guide chapters\"", xaml);
+        Assert.Contains("AutomationProperties.Name=\"{l:T 'Interactive guide chapters'}\"", xaml);
 
         // All 12 chapters must be defined.
         for (var i = 1; i <= 12; i++)

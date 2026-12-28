@@ -44,7 +44,7 @@ public sealed class TraceSourceCoverageWindow : Window
             TextWrapping = TextWrapping.Wrap
         };
         top.Children.Add(title);
-        var summary = new TextBlock { Text = report.Summary, TextWrapping = TextWrapping.Wrap,
+        var summary = new TextBlock { Text = UiText.Message(report.Summary), TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 0, 0, 6) };
         summary.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
         AutomationProperties.SetAutomationId(summary, "trace.coverage.summary");
@@ -80,7 +80,7 @@ public sealed class TraceSourceCoverageWindow : Window
         AddColumn(grid, "Ch", nameof(TraceSourceCoverageRow.ChannelText), 60);
         AddColumn(grid, "CAN ID", nameof(TraceSourceCoverageRow.IdText), 120);
         AddColumn(grid, "Presence", nameof(TraceSourceCoverageRow.PresenceText), 95);
-        AddColumn(grid, "Status", nameof(TraceSourceCoverageRow.Finding), 125);
+        AddColumn(grid, "Status", nameof(TraceSourceCoverageRow.Finding), 180);
         AddColumn(grid, "Total", nameof(TraceSourceCoverageRow.TotalFrames), 95);
         AddColumn(grid, "First [s]", nameof(TraceSourceCoverageRow.FirstSeconds), 118);
         AddColumn(grid, "Last [s]", nameof(TraceSourceCoverageRow.LastSeconds), 118);
@@ -127,8 +127,8 @@ public sealed class TraceSourceCoverageWindow : Window
     private static void AddColumn(DataGrid grid, string name, string binding, double width) =>
         grid.Columns.Add(new DataGridTextColumn
         {
-            Header = name,
-            Binding = new Binding(binding) { Mode = BindingMode.OneWay },
+            Header = UiText.Message(name),
+            Binding = new Binding(binding) { Mode = BindingMode.OneWay, Converter = new Localization.SummaryTextConverter() },
             Width = new DataGridLength(width),
             MinWidth = Math.Min(width, 55)
         });

@@ -131,7 +131,9 @@ public sealed class QueryBuilderViewModel : ObservableObject
 
     public RelayCommand ApplyCommand => _applyCommand ??= new RelayCommand(() =>
     {
-        if (IsValid) _apply(QueryText);
+        if (!IsValid) return;
+        _apply(QueryText);
+        Common.EscapeClosesWindows.Saved();
     }, () => IsValid);
 
     public RelayCommand SaveCommand => _saveCommand ??= new RelayCommand(() =>
@@ -142,6 +144,7 @@ public sealed class QueryBuilderViewModel : ObservableObject
         _savedChanged?.Invoke(items);
         _selectedSaved = items.FirstOrDefault(item => item.Name.Equals(SaveName.Trim(), StringComparison.OrdinalIgnoreCase));
         OnPropertyChanged(nameof(SelectedSaved));
+        Common.EscapeClosesWindows.Saved();
     });
 
     public RelayCommand DeleteSavedCommand => _deleteCommand ??= new RelayCommand(() =>

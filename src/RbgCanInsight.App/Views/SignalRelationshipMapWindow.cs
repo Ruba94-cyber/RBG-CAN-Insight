@@ -196,7 +196,7 @@ public sealed class SignalRelationshipMapWindow : Window
         };
         AutomationProperties.SetAutomationId(_links, "relationMap.links");
         static DataGridTextColumn Col(string title, string field, int width) =>
-            new() { Header = title, Binding = new Binding(field), Width = new DataGridLength(width) };
+            new() { Header = UiText.Message(title), Binding = new Binding(field), Width = new DataGridLength(width) };
         _links.Columns.Add(Col("Reference", nameof(SignalMapEdge.ALabel), 162));
         _links.Columns.Add(Col("Related", nameof(SignalMapEdge.BLabel), 162));
         _links.Columns.Add(Col("Evidence kind", nameof(SignalMapEdge.TypeText), 230));
@@ -249,7 +249,7 @@ public sealed class SignalRelationshipMapWindow : Window
         {
             var button = new Button
             {
-                Content = title, Margin = new Thickness(0, 0, 7, 5),
+                Content = UiText.Message(title), Margin = new Thickness(0, 0, 7, 5),
                 Padding = new Thickness(10, 5, 10, 5)
             };
             AutomationProperties.SetAutomationId(button, id);

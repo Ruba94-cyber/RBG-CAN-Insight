@@ -22,7 +22,7 @@
           <TextBlock Text="{Binding TraceHealthSummary, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}" />
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
-          <Button Content="{l:T 'Open selected'}" Click="OnOpenLargestGapClick" Margin="0,0,8,0"
+          <Button IsDefault="True" Content="{l:T 'Open selected'}" Click="OnOpenLargestGapClick" Margin="0,0,8,0"
                   ToolTip="{l:T 'Jump to the frame where the selected timing incident happened'}" />
           <Button Content="{l:T 'Close'}" Click="OnCloseClick" />
         </StackPanel>
@@ -44,7 +44,7 @@
     <TextBlock DockPanel.Dock="Top" Text="{l:T 'Every incident below, in the order it happened — not grouped by signal'}"
                Style="{StaticResource MutedText}" FontSize="11" Margin="2,0,0,6" />
 
-    <DataGrid common:GridEmptyState.Text="{l:T 'No incidents recorded'}" AutomationProperties.Name="Health table" x:Name="HealthGrid"
+    <DataGrid common:GridEmptyState.Text="{l:T 'No incidents recorded'}" AutomationProperties.Name="{l:T 'Health table'}" x:Name="HealthGrid"
               ItemsSource="{Binding TraceHealthRows}"
               IsReadOnly="True"
               AutoGenerateColumns="False"

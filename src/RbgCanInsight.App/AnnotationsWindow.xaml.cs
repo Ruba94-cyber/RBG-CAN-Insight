@@ -135,6 +135,7 @@ public partial class AnnotationsWindow : Window
         note.Author = Environment.UserName;
         Project.Annotations.Add(note);
         Refresh(note);
+        Common.EscapeClosesWindows.Saved(this);
     }
 
     private void OnUpdateClick(object sender, RoutedEventArgs e)
@@ -145,6 +146,7 @@ public partial class AnnotationsWindow : Window
         target.StartSeconds = edited.StartSeconds; target.EndSeconds = edited.EndSeconds;
         target.StartFrame = edited.StartFrame; target.EndFrame = edited.EndFrame;
         Refresh(target);
+        Common.EscapeClosesWindows.Saved(this);
     }
 
     private void OnDeleteClick(object sender, RoutedEventArgs e)
@@ -153,6 +155,7 @@ public partial class AnnotationsWindow : Window
         Project.Annotations.Remove(target);
         Refresh(null);
         TitleBox.Text = NoteBox.Text = TagsBox.Text = "";
+        Common.EscapeClosesWindows.Saved(this);
     }
 
     private void OnExportCsvClick(object sender, RoutedEventArgs e) =>

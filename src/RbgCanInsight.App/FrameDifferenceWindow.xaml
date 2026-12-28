@@ -21,12 +21,12 @@
           <TextBlock x:Name="SubtitleText" Style="{StaticResource MutedText}" TextWrapping="Wrap" />
         </StackPanel>
         <Button Grid.Column="1" Content="{l:T 'Close'}" Click="OnCloseClick" VerticalAlignment="Top"
-                AutomationProperties.Name="Close frame difference" />
+                AutomationProperties.Name="{l:T 'Close frame difference'}" />
       </Grid>
     </Border>
     <DataGrid common:GridEmptyState.Text="{l:T 'No frame differences to show'}" x:Name="DiffGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserSortColumns="False"
               HeadersVisibility="Column" GridLinesVisibility="Horizontal" FontFamily="Consolas"
-              AutomationProperties.Name="Frame difference table" AutomationProperties.AutomationId="frameDiff.grid">
+              AutomationProperties.Name="{l:T 'Frame difference table'}" AutomationProperties.AutomationId="frameDiff.grid">
       <DataGrid.RowStyle>
         <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
           <Style.Triggers>

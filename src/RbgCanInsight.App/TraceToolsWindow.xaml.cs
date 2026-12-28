@@ -151,6 +151,7 @@ public partial class TraceToolsWindow : Window
                 report.AppendLine($"Saved {outcome.Segments[i].Count:N0} frames to {path}.{note}");
             }
             ResultText.Text = UiText.Message(report.ToString().TrimEnd() + "\nThe original trace file was not modified.");
+            Common.EscapeClosesWindows.Saved(this);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
         {

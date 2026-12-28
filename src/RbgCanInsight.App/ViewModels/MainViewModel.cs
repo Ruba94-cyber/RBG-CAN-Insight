@@ -207,8 +207,10 @@ public sealed class WatchSignalRow : ObservableObject
     }
 }
 
-public sealed class StatisticsRowViewModel
+public sealed class StatisticsRowViewModel : Common.IRowIdentity
 {
+    public object RowKey => (Row.Channel, Row.Identifier, Row.IsExtended, SourceIndex, SourceName);
+
     public StatisticsRowViewModel(MessageStatisticsRow row, string messageName, string ecu,
         int? sourceIndex = null, string sourceName = "Combined")
     {

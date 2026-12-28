@@ -29,9 +29,9 @@ public sealed class DbcCycleTimingRowViewModel(DbcCycleTimingRow row)
     public string Detail =>
         "Compared with DBC GenMsgCycleTime; not a validated OEM deadline. " +
         $"Worst gap {Model.MaxPeriodMs:F2} ms; {Model.PotentialMissingFrames} possible scheduled slots absent " +
-        "(unverified hypothesis). " +
+        "(unverified hypothesis)." +
         (Model.NonMonotonicTimestampCount > 0
-            ? $"{Model.NonMonotonicTimestampCount} out-of-order timestamp(s) excluded." : "");
+            ? Environment.NewLine + $"{Model.NonMonotonicTimestampCount} out-of-order timestamp(s) excluded." : "");
 }
 
 public sealed class DbcCycleIncidentViewModel(DbcCycleTimingIncident incident)

@@ -31,7 +31,7 @@
       <TextBlock Text="{l:T 'No saved presets yet. Use &quot;Save preset&quot; in the sidebar, or Browse for an existing file.'}"
                  Style="{StaticResource MutedText}" TextWrapping="Wrap" HorizontalAlignment="Center" VerticalAlignment="Center"
                  Visibility="{Binding HasPresetLibraryEntries, Converter={StaticResource VisibleWhenFalse}, FallbackValue=Collapsed}" />
-      <DataGrid common:GridEmptyState.Text="{l:T 'No presets saved or loaded yet'}" AutomationProperties.Name="Library table" x:Name="LibraryGrid" ItemsSource="{Binding PresetLibraryEntries}"
+      <DataGrid common:GridEmptyState.Text="{l:T 'No presets saved or loaded yet'}" AutomationProperties.Name="{l:T 'Library table'}" x:Name="LibraryGrid" ItemsSource="{Binding PresetLibraryEntries}"
                 AutoGenerateColumns="False" CanUserSortColumns="True" SelectionMode="Single"
                 FontSize="12.5"
                 Visibility="{Binding HasPresetLibraryEntries, Converter={StaticResource VisibleWhenTrue}, FallbackValue=Collapsed}">

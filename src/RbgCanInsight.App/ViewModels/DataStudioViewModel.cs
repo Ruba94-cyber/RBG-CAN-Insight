@@ -573,7 +573,7 @@ public sealed class DataStudioViewModel : ObservableObject
         {
             SavedStatus = "Checking the original files…";
             var (_, message) = await _host.OpenStudioAnalysisAsync(row.Analysis, problems =>
-                System.Windows.MessageBox.Show(problems + "\n\nThese files differ from the ones used when the analysis was saved. Open it anyway?",
+                MessageBox.Show(problems + "\n\nThese files differ from the ones used when the analysis was saved. Open it anyway?",
                     "Saved analysis", System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Warning)
                 == System.Windows.MessageBoxResult.Yes);
             SavedStatus = message;

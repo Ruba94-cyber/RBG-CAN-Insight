@@ -22,7 +22,7 @@
     <None Include="../RbgCanInsight.Tests/fixtures/fault_tests/*" Link="fault_tests/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="../../src/RbgCanInsight.App/RbgCanInsight.App.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="../../src/RbgCanInsight.App/RbgCanInsight.App.csproj" />
     <ProjectReference Include="../../src/RbgCanInsight.TraceIO/RbgCanInsight.TraceIO.csproj" />
   </ItemGroup>
 </Project>

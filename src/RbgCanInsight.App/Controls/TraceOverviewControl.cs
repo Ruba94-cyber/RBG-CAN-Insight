@@ -149,7 +149,7 @@ public sealed class TraceOverviewControl : FrameworkElement
 
         if (_bucketCounts.Length == 0)
         {
-            DrawText(dc, "No trace loaded", new Point(8, 7));
+            DrawText(dc, Localization.UiText.Get("No trace loaded"), new Point(8, 7));
             return;
         }
 

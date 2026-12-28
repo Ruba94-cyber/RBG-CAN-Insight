@@ -13,7 +13,7 @@
       <TextBlock x:Name="Summary" Style="{StaticResource MutedText}" VerticalAlignment="Center" TextWrapping="Wrap" />
     </DockPanel>
     <Grid>
-    <DataGrid common:GridEmptyState.Text="{l:T 'No rows in this report'}" AutomationProperties.Name="Report table" x:Name="ReportGrid" IsReadOnly="True" AutoGenerateColumns="True" CanUserSortColumns="True" AutoGeneratingColumn="OnAutoGeneratingColumn"
+    <DataGrid common:GridEmptyState.Text="{l:T 'No rows in this report'}" AutomationProperties.Name="{l:T 'Report table'}" x:Name="ReportGrid" IsReadOnly="True" AutoGenerateColumns="True" CanUserSortColumns="True" AutoGeneratingColumn="OnAutoGeneratingColumn"
               SelectionMode="Extended" FontSize="12.5" AutomationProperties.AutomationId="report.grid">
       <DataGrid.CellStyle>
         <!-- Expose each cell's text to assistive technology (default name is the row object's type name). -->

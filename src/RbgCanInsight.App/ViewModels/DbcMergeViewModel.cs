@@ -191,6 +191,7 @@ public sealed class DbcMergeViewModel : ObservableObject
             var result = await Task.Run(() => DbcMerge.WriteMergedFile(basePath, incomingPath, destination, decisions));
             Status = $"Merged DBC saved as {Path.GetFileName(destination)}: {result.Applied.Count} selected " +
                      $"difference(s) applied, validated by re-parsing. Both source files are unchanged.";
+            Common.EscapeClosesWindows.Saved();
         }
         catch (Exception exception) when (exception is IOException or NotSupportedException
             or InvalidDataException or UnauthorizedAccessException or ArgumentException)

@@ -59,7 +59,7 @@ next start. The exported reports (except the DTC report, which follows the inter
 
 ### Next steps panel
 
-After a trace has been opened, a small **Next steps** card floats at the lower right of the window and suggests what to do with *this* file:
+After a trace has been opened, a small **Next steps** card opens at the lower right of the window (when you change page it folds to its title on the status bar, so it covers nothing) and suggests what to do with *this* file:
 
 - **Load a DBC to decode signals** when no DBC is loaded.
 - **Plot a signal** when decoded signals exist but nothing is plotted yet.
@@ -67,7 +67,7 @@ After a trace has been opened, a small **Next steps** card floats at the lower r
 - **Check N bus error frames** when the recording contains error frames (opens the Trace filtered to error frames).
 - **Explore the Trace view** as a fallback, and **Export for AI** to create a document you can ask an AI assistant about.
 
-The card is an overlay: showing or hiding it never moves what is underneath. It folds to its title when you open another page; click the title to unfold it. **Hide** removes it until you open another file; **Don't show again** turns it off for good (the choice is stored in the app settings). **Show next steps** in the utilities panel brings it back at any time.
+The card is an overlay: showing or hiding it never moves what is underneath. It folds to its title when you open another page, or click, scroll or type elsewhere; click the title to unfold it. **Hide** removes it until you open another file; **Don't show again** turns it off for good (the choice is stored in the app settings). **Show next steps** in the utilities panel brings it back at any time.
 
 ## 1. Load a Trace
 
@@ -673,6 +673,7 @@ Trace table keeps a minimum usable height, so enlarging the overview cannot hide
 | `Ctrl+Enter` | Open the selected signal in Quick Plot (Signals) |
 | `F1` | Guided tour |
 | `Esc` | Clear a focused local search |
+| `Esc` | Close a secondary window (not while typing in a text field; asks if you changed something) |
 | `Ctrl+G` | Go to time (Trace) |
 | `F3`, `Shift+F3` | Next / previous match (Trace), change (Signals) or correlation pair (UDS) |
 | `Ctrl+0` | Reset plot zoom (Signals) |

@@ -155,7 +155,7 @@ public sealed class FaultContextWindow : Window
         _changeGrid.SetValue(System.Windows.Automation.AutomationProperties.AutomationIdProperty,
             "faultContext.changesGrid");
         static DataGridTextColumn Column(string label, string property, double width) =>
-            new() { Header = label, Binding = new Binding(property), Width = new DataGridLength(width) };
+            new() { Header = UiText.Message(label), Binding = new Binding(property), Width = new DataGridLength(width) };
         _changeGrid.Columns.Add(Column("Signal", nameof(NearbySignalCandidateRow.Signal), 160));
         _changeGrid.Columns.Add(Column("Why suggested (NOT cause)", nameof(NearbySignalCandidateRow.CatalogMatchHint), 250));
         _changeGrid.Columns.Add(Column("Original source", nameof(NearbySignalCandidateRow.Source), 190));

@@ -533,6 +533,7 @@ public sealed partial class MainViewModel
             await DataStudio.CancelAndInvalidateAggregatesAsync();
             _loadedFrames = null;
             _frames = [];
+            Common.KeepSelectedRow.NewRecording();
             _framesSnapshot = [];
             _analysisSourceAt = null;
             lock (_sharedPrescanLock) { _sharedPrescan = null; } // drops the reference to the previous frames
@@ -608,6 +609,7 @@ public sealed partial class MainViewModel
             _loadedFrames = undo.Loaded;
             swapped = true;
             _frames = undo.Frames;
+            Common.KeepSelectedRow.NewRecording();
             _framesSnapshot = undo.Frames;
             _analysisSourceAt = BuildAnalysisSourceAt(undo.Frames, undo.SourceIndex, undo.TracePath);
             lock (_sharedPrescanLock) { _sharedPrescan = null; } // drops the reference to the previous frames

@@ -14,8 +14,10 @@ using RbgCanInsight.TraceIO;
 namespace RbgCanInsight.App.ViewModels;
 
 /// <summary>One DID row of the mapping table with its ranked signal candidates.</summary>
-public sealed class MappingRowViewModel : ObservableObject
+public sealed class MappingRowViewModel : ObservableObject, RbgCanInsight.App.Common.IRowIdentity
 {
+    public object RowKey => Did;
+
     public static readonly object NoCandidate = new();
 
     private object? _selectedCandidate;

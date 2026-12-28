@@ -19,6 +19,8 @@ public static class AppSettingsStore
         bool QuickPlotDetailsExpanded = true,
         double PlaybackSpeed = 1,
         double ByteMatrixOverviewHeight = 140,
+        double MatrixDetailHeight = 180,
+        double ByteMatrixDecodedHeight = 170,
         int TraceTimeDisplayModeIndex = 0,
         string? ReferenceTracePath = null,
         bool SignalsLinearInterpolation = false,
@@ -94,6 +96,14 @@ public static class AppSettingsStore
     public static double LoadByteMatrixOverviewHeight() => Math.Clamp(Load().ByteMatrixOverviewHeight, 70, 420);
     public static void SaveByteMatrixOverviewHeight(double height) =>
         Save(Load() with { ByteMatrixOverviewHeight = Math.Clamp(height, 70, 420) });
+
+    public static double LoadMatrixDetailHeight() => Math.Clamp(Load().MatrixDetailHeight, 80, 600);
+    public static void SaveMatrixDetailHeight(double height) =>
+        Save(Load() with { MatrixDetailHeight = Math.Clamp(height, 80, 600) });
+
+    public static double LoadByteMatrixDecodedHeight() => Math.Clamp(Load().ByteMatrixDecodedHeight, 80, 600);
+    public static void SaveByteMatrixDecodedHeight(double height) =>
+        Save(Load() with { ByteMatrixDecodedHeight = Math.Clamp(height, 80, 600) });
 
     /// <summary>Trace grid Time column mode: 0 Absolute, 1 Relative to trace start,
     /// 2 Delta from previous frame, 3 Delta from previous frame of the same identifier.</summary>

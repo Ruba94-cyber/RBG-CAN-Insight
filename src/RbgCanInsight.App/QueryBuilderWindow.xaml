@@ -22,9 +22,9 @@
     </Border>
 
     <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
-      <Button x:Name="ApplyButton" AutomationProperties.AutomationId="query.apply" Content="{l:T 'Apply to Trace'}" Command="{Binding ApplyCommand}" Click="OnApplyClick"
-              Style="{StaticResource AccentButton}" Margin="0,0,8,0" AutomationProperties.Name="Apply query to Trace" />
-      <Button Content="{l:T 'Close'}" Click="OnCloseClick" AutomationProperties.Name="Close query builder" AutomationProperties.AutomationId="query.close" />
+      <Button IsDefault="True" x:Name="ApplyButton" AutomationProperties.AutomationId="query.apply" Content="{l:T 'Apply to Trace'}" Command="{Binding ApplyCommand}" Click="OnApplyClick"
+              Style="{StaticResource AccentButton}" Margin="0,0,8,0" AutomationProperties.Name="{l:T 'Apply query to Trace'}" />
+      <Button Content="{l:T 'Close'}" Click="OnCloseClick" AutomationProperties.Name="{l:T 'Close query builder'}" AutomationProperties.AutomationId="query.close" />
     </StackPanel>
 
     <Grid>
@@ -38,15 +38,15 @@
         <TextBlock DockPanel.Dock="Top" Text="{l:T 'CONDITIONS'}" Style="{StaticResource MutedText}" FontWeight="Bold" Margin="0,0,0,6" />
         <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
           <Button Content="{l:T 'Add condition'}" Command="{Binding AddConditionCommand}" Margin="0,0,8,0"
-                  AutomationProperties.Name="Add condition" AutomationProperties.AutomationId="query.addCondition" />
-          <Button Content="{l:T 'Clear all'}" Command="{Binding ClearCommand}" AutomationProperties.Name="Clear all conditions" AutomationProperties.AutomationId="query.clear" />
+                  AutomationProperties.Name="{l:T 'Add condition'}" AutomationProperties.AutomationId="query.addCondition" />
+          <Button Content="{l:T 'Clear all'}" Command="{Binding ClearCommand}" AutomationProperties.Name="{l:T 'Clear all conditions'}" AutomationProperties.AutomationId="query.clear" />
         </StackPanel>
 
         <Border DockPanel.Dock="Bottom" Style="{StaticResource Card}" Padding="12" Margin="0,10,0,0">
           <StackPanel>
             <TextBlock Text="{l:T 'FILTER TEXT'}" Style="{StaticResource MutedText}" FontWeight="Bold" />
             <TextBox x:Name="QueryPreviewBox" AutomationProperties.AutomationId="query.preview" Text="{Binding QueryText, Mode=OneWay}" IsReadOnly="True"
-                     FontFamily="Consolas" Margin="0,4,0,6" AutomationProperties.Name="Resulting filter text" />
+                     FontFamily="Consolas" Margin="0,4,0,6" AutomationProperties.Name="{l:T 'Resulting filter text'}" />
             <TextBlock Text="{Binding Description, Converter={StaticResource SummaryText}}" TextWrapping="Wrap" />
             <TextBlock x:Name="MessagesText" Text="{Binding Messages, Converter={StaticResource SummaryText}}" TextWrapping="Wrap" Margin="0,6,0,0"
                        Foreground="{DynamicResource WarningBrush}" />
@@ -67,22 +67,22 @@
                   </Grid.ColumnDefinitions>
                   <CheckBox Grid.Column="0" Content="{l:T 'OR'}" IsChecked="{Binding OrWithPrevious}" VerticalAlignment="Center"
                             Margin="0,0,10,0" ToolTip="{l:T 'Start a new alternative: this condition and the ones after it are an OR-branch of the earlier ones'}"
-                            AutomationProperties.Name="OR with previous condition" />
+                            AutomationProperties.Name="{l:T 'OR with previous condition'}" />
                   <CheckBox Grid.Column="1" Content="{l:T 'Exclude'}" IsChecked="{Binding Exclude}" VerticalAlignment="Center"
                             Margin="0,0,10,0" ToolTip="{l:T 'Remove frames that match this condition instead of requiring it'}"
-                            AutomationProperties.Name="Exclude matching frames" />
+                            AutomationProperties.Name="{l:T 'Exclude matching frames'}" />
                   <ComboBox Grid.Column="2" ItemsSource="{Binding DataContext.FieldChoices, RelativeSource={RelativeSource AncestorType=Window}}"
                             SelectedItem="{Binding Field}" DisplayMemberPath="Label" Margin="0,0,8,0"
-                            AutomationProperties.Name="Condition field" />
+                            AutomationProperties.Name="{l:T 'Condition field'}" />
                   <TextBox Grid.Column="3" Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}"
                            Visibility="{Binding IsFreeText, Converter={StaticResource VisibleWhenTrue}}"
-                           AutomationProperties.Name="Condition value" />
+                           AutomationProperties.Name="{l:T 'Condition value'}" />
                   <ComboBox Grid.Column="3" ItemsSource="{Binding FrameKinds}" SelectedItem="{Binding Value}"
                             Visibility="{Binding IsFrameKind, Converter={StaticResource VisibleWhenTrue}}"
-                            AutomationProperties.Name="Frame kind" />
+                            AutomationProperties.Name="{l:T 'Frame kind'}" />
                   <Button Grid.Column="4" Content="{l:T 'Remove'}" Margin="8,0,0,0" Padding="8,2"
                           Command="{Binding DataContext.RemoveConditionCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                          CommandParameter="{Binding}" AutomationProperties.Name="Remove condition" />
+                          CommandParameter="{Binding}" AutomationProperties.Name="{l:T 'Remove condition'}" />
                 </Grid>
               </DataTemplate>
             </ItemsControl.ItemTemplate>
@@ -95,18 +95,18 @@
           <TextBlock DockPanel.Dock="Top" Text="{l:T 'SAVED QUERIES'}" Style="{StaticResource MutedText}" FontWeight="Bold" Margin="0,0,0,6" />
           <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
             <TextBox Text="{Binding SaveName, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,0,6"
-                     ToolTip="{l:T 'Name for the current query'}" AutomationProperties.Name="Saved query name" />
+                     ToolTip="{l:T 'Name for the current query'}" AutomationProperties.Name="{l:T 'Saved query name'}" />
             <TextBlock Text="{l:T 'Row colour in Trace'}" Style="{StaticResource MutedText}" Margin="0,0,0,2" />
             <ComboBox ItemsSource="{Binding ColourChoices}" SelectedItem="{Binding SaveColourName}" Margin="0,0,0,6"
                       ToolTip="{l:T 'Trace rows matching this saved query are tinted in this colour (first matching saved query wins)'}"
-                      AutomationProperties.Name="Row colour for saved query" />
+                      AutomationProperties.Name="{l:T 'Row colour for saved query'}" />
             <Button Content="{l:T 'Save current query'}" Command="{Binding SaveCommand}" Margin="0,0,0,6"
-                    AutomationProperties.Name="Save current query" />
+                    AutomationProperties.Name="{l:T 'Save current query'}" />
             <Button Content="{l:T 'Delete selected'}" Command="{Binding DeleteSavedCommand}"
-                    AutomationProperties.Name="Delete selected saved query" />
+                    AutomationProperties.Name="{l:T 'Delete selected saved query'}" />
           </StackPanel>
           <ListBox x:Name="SavedList" ItemsSource="{Binding SavedQueries}" SelectedItem="{Binding SelectedSaved}"
-                   DisplayMemberPath="Name" AutomationProperties.Name="Saved queries" />
+                   DisplayMemberPath="Name" AutomationProperties.Name="{l:T 'Saved queries'}" />
         </DockPanel>
       </Border>
     </Grid>

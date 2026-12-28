@@ -109,7 +109,7 @@ public sealed class SignalRelationshipsWindow : Window
         _grid.SetValue(System.Windows.Automation.AutomationProperties.AutomationIdProperty,
             "relations.grid");
         static DataGridTextColumn Col(string title, string property, int width) =>
-            new() { Header = title, Binding = new Binding(property), Width = new DataGridLength(width) };
+            new() { Header = UiText.Message(title), Binding = new Binding(property), Width = new DataGridLength(width) };
         _grid.Columns.Add(Col("Recorded signal", nameof(SignalRelationship.SignalText), 190));
         _grid.Columns.Add(Col("Relation observed", nameof(SignalRelationship.AssociationType), 175));
         _grid.Columns.Add(Col("What to inspect next", nameof(SignalRelationship.SuggestedNextCheck), 310));
@@ -216,7 +216,7 @@ public sealed class SignalRelationshipsWindow : Window
         {
             var button = new Button
             {
-                Content = caption, Padding = new Thickness(10, 5, 10, 5),
+                Content = UiText.Message(caption), Padding = new Thickness(10, 5, 10, 5),
                 Margin = new Thickness(0, 0, 7, 6)
             };
             button.SetValue(System.Windows.Automation.AutomationProperties.AutomationIdProperty, id);

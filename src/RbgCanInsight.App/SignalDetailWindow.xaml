@@ -27,7 +27,7 @@
         </Grid.ColumnDefinitions>
         <StackPanel>
           <TextBlock Text="{Binding SignalName}" FontSize="22" FontWeight="SemiBold" />
-          <TextBlock Text="{Binding DatabaseName, StringFormat='DBC: {0}'}" Style="{StaticResource MutedText}" FontSize="11" />
+          <TextBlock Text="{Binding DatabaseName, StringFormat={l:T 'DBC: {0}'}}" Style="{StaticResource MutedText}" FontSize="11" />
           <TextBlock Style="{StaticResource MutedText}">
             <Run Text="{Binding Transmitter, Mode=OneWay}" />
             <Run Text=" · " />
@@ -46,20 +46,20 @@
                   MinWidth="72" ToolTip="{l:T 'Replay this signal window from the current time'}" />
           <Button Content="⏮" Click="OnHeadClick" Margin="0,0,4,0" ToolTip="{l:T 'Jump to trace start'}"
                   AutomationProperties.AutomationId="quickplot.head"
-                  AutomationProperties.Name="Jump to trace start" />
+                  AutomationProperties.Name="{l:T 'Jump to trace start'}" />
           <Button Content="◀" Click="OnPreviousClick" Margin="0,0,4,0" ToolTip="{l:T 'Step back one window'}"
-                  AutomationProperties.Name="Step back one window" />
+                  AutomationProperties.Name="{l:T 'Step back one window'}" />
           <Button Content="▶" Click="OnNextClick" Margin="0,0,4,0" ToolTip="{l:T 'Step forward one window'}"
-                  AutomationProperties.Name="Step forward one window" />
+                  AutomationProperties.Name="{l:T 'Step forward one window'}" />
           <Button Content="⏭" Click="OnTailClick" Margin="0,0,8,0" ToolTip="{l:T 'Jump to trace end'}"
                   AutomationProperties.AutomationId="quickplot.tail"
-                  AutomationProperties.Name="Jump to trace end" />
+                  AutomationProperties.Name="{l:T 'Jump to trace end'}" />
           <TextBlock Text="{l:T 'Speed'}" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="0,0,4,0" />
           <ComboBox Width="76" Margin="0,0,8,0"
                     ItemsSource="{x:Static local:SignalDetailWindow.PlaybackSpeedChoices}"
                     SelectedItem="{Binding DetailPlaybackSpeed, ElementName=Root}"
                     ToolTip="{l:T 'Playback speed — shared with Trace, Signals &amp; Plot and Byte Matrix'}"
-                    AutomationProperties.Name="Playback speed" />
+                    AutomationProperties.Name="{l:T 'Playback speed'}" />
           <Button Content="{l:T 'Fit'}" Click="OnFitClick" Margin="0,0,4,0" />
           <Button Content="10s" Click="OnPresetClick" Tag="10" Margin="0,0,4,0" />
           <Button Content="30s" Click="OnPresetClick" Tag="30" Margin="0,0,4,0" />
@@ -72,10 +72,10 @@
                     ToolTip="{l:T 'Reveal this signal from the first sample up to the current playback time'}" />
           <TextBlock Text="{l:T 'Window'}" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="0,0,4,0" />
           <TextBox Width="68" Text="{Binding DetailTimeWindowSeconds, ElementName=Root, UpdateSourceTrigger=LostFocus}" Margin="0,0,8,0"
-                   AutomationProperties.Name="Time window seconds" />
+                   AutomationProperties.Name="{l:T 'Time window seconds'}" />
           <Button Content="{l:T 'Source frame'}" Click="OnOpenInTraceClick" Margin="0,0,4,0"
                   AutomationProperties.AutomationId="quickplot.sourceFrame"
-                  AutomationProperties.Name="Open original recorded CAN source frame"
+                  AutomationProperties.Name="{l:T 'Open original recorded CAN source frame'}"
                   ToolTip="{l:T 'Open the original CAN frame supporting the value at the cursor in Trace. No future samples are inferred.'}" />
           <ToggleButton x:Name="DetailsToggle" Content="{l:T 'Details'}" Margin="0,0,8,0"
                         IsChecked="{Binding DetailsExpanded, ElementName=Root}"
@@ -98,8 +98,8 @@
         <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="8" ClipToBounds="True">
           <controls:SignalPlotControl x:Name="Plot"
                                       AutomationProperties.AutomationId="quickplot.chart"
-                                      AutomationProperties.Name="Quick Plot of the selected recorded signal"
-                                      AutomationProperties.HelpText="Click to select X1; Shift-click or right-click for X2; mouse wheel zooms and Shift-wheel pans."
+                                      AutomationProperties.Name="{l:T 'Quick Plot of the selected recorded signal'}"
+                                      AutomationProperties.HelpText="{l:T 'Click to select X1; Shift-click or right-click for X2; mouse wheel zooms and Shift-wheel pans.'}"
                                       IgnorePlottedFilter="True"
                                       LinearInterpolation="{Binding DetailLinearInterpolation, ElementName=Root}"
                                       TimeWindowSeconds="{Binding DetailTimeWindowSeconds, ElementName=Root}"
@@ -114,7 +114,7 @@
                   Value="{Binding DetailTimelinePercent, ElementName=Root, UpdateSourceTrigger=PropertyChanged}"
                   AutomationProperties.AutomationId="quickplot.timeline"
                   ToolTip="{l:T 'Scrub the signal timeline'}"
-                  AutomationProperties.Name="Scrub the signal timeline" />
+                  AutomationProperties.Name="{l:T 'Scrub the signal timeline'}" />
           <TextBlock Text="{Binding DetailNavigationText, Converter={StaticResource SummaryText}, ElementName=Root}"
                      Style="{StaticResource MutedText}"
                      FontSize="11"
