@@ -40,7 +40,7 @@
           <Button Content="{l:T 'Export…'}" Click="OnExportClick" Margin="0,0,16,6" AutomationProperties.AutomationId="faultTests.export" />
           <TextBlock Text="{l:T 'Time offset [s]:'}" VerticalAlignment="Center" Margin="0,0,6,6" />
           <TextBox Text="{Binding OffsetText, UpdateSourceTrigger=PropertyChanged}" Width="80" Margin="0,0,8,6" VerticalAlignment="Center"
-                   AutomationProperties.Name="Time offset in seconds" AutomationProperties.AutomationId="faultTests.offset"
+                   AutomationProperties.Name="{l:T 'Time offset in seconds'}" AutomationProperties.AutomationId="faultTests.offset"
                    ToolTip="{l:T 'Added to the times of the report. Leave 0 for a recording made during the measurement; change it only when the file was cut or shifted.'}" />
           <Button Content="{l:T 'Check again'}" Command="{Binding RefreshCommand}" Margin="0,0,8,6" AutomationProperties.AutomationId="faultTests.refresh" />
           <Button Content="{l:T 'Close'}" Click="OnCloseClick" Margin="0,0,0,6" AutomationProperties.AutomationId="faultTests.close" />
@@ -53,7 +53,7 @@
               IsReadOnly="True" AutoGenerateColumns="False" CanUserSortColumns="True" SelectionMode="Single"
               MouseDoubleClick="OnRowDoubleClick" FontSize="12.5"
               AutomationProperties.AutomationId="faultTests.grid"
-              AutomationProperties.Name="Fault reaction tests: bench verdict and recording verdict">
+              AutomationProperties.Name="{l:T 'Fault reaction tests: bench verdict and recording verdict'}">
       <DataGrid.Columns>
         <DataGridTextColumn Header="{l:T 'Test / loop'}" Binding="{Binding TestText}" Width="105" />
         <DataGridTextColumn Header="{l:T 'Requirement'}" Binding="{Binding Requirement, Converter={StaticResource SummaryText}}" Width="110" />

@@ -56,6 +56,15 @@ public partial class MainWindow : Window
         _viewModel.ExportForAiRequested += (_, _) => OnExportForAiClick(this, new RoutedEventArgs());
         InitializeComponent();
         TitleBarTheme.Hook(this);
+        // The unfolded "Next steps" card lies over the page: it folds as soon as the user works outside it.
+        PreviewMouseDown += (_, e) => FoldNextSteps(e.OriginalSource);
+        PreviewMouseWheel += (_, e) => FoldNextSteps(e.OriginalSource);
+        PreviewKeyDown += (_, e) =>
+        {
+            // Moving to the card with the keyboard is not working outside it.
+            if (e.Key is not (Key.Tab or Key.LeftShift or Key.RightShift or Key.LeftCtrl or Key.RightCtrl or Key.System))
+                FoldNextSteps(e.OriginalSource);
+        };
         ApplyWorkspaceOrder();
         ApplyNavAvailability();
         UtilityPanelExpander.IsExpanded = AppSettingsStore.LoadUtilityPanelExpanded();
@@ -687,6 +696,15 @@ public partial class MainWindow : Window
     private void OnGlobalSearchClick(object sender, RoutedEventArgs e) => OpenGlobalSearch();
 
     private void OnQuickTourClick(object sender, RoutedEventArgs e) => OpenOnboardingTour();
+
+    private void FoldNextSteps(object source)
+    {
+        if (!_viewModel.NextSteps.IsVisible || _viewModel.NextSteps.IsCollapsed) return;
+        for (var node = source as DependencyObject; node is not null;
+             node = node is Visual ? VisualTreeHelper.GetParent(node) : LogicalTreeHelper.GetParent(node))
+            if (ReferenceEquals(node, NextStepsHost)) return;
+        _viewModel.NextSteps.IsCollapsed = true;
+    }
 
     private void OnShowNextStepsClick(object sender, RoutedEventArgs e)
     {

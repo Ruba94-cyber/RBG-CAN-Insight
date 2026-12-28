@@ -163,7 +163,7 @@ public sealed partial class MainViewModel
         }
         catch (Exception ex)
         {
-            System.Windows.MessageBox.Show(ex.Message, "DBC comparison failed",
+            MessageBox.Show(ex.Message, "DBC comparison failed",
                 System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
             return false;
         }
@@ -229,7 +229,7 @@ public sealed partial class MainViewModel
         }
         catch (Exception ex)
         {
-            System.Windows.MessageBox.Show(ex.Message, "DBC comparison export failed",
+            MessageBox.Show(ex.Message, "DBC comparison export failed",
                 System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Error);
         }
     }

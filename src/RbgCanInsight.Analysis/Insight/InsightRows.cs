@@ -29,6 +29,9 @@ internal static class InsightText
 /// <summary>One DTC lifecycle in the DTC stories list.</summary>
 public sealed record DtcStoryRow(DtcStory Story)
 {
+    /// <summary>The name screen readers announce for the row.</summary>
+    public override string ToString() => $"{Code} {Ecu}";
+
     public string Protocol => Story.Protocol switch { DtcProtocol.Uds => "UDS", DtcProtocol.Obd => "OBD-II", DtcProtocol.Kwp => "KWP2000", _ => "J1939" };
     /// <summary>The J1939 diagnostic message the code was last listed in (DM1, DM2, DM12, DM4); empty for UDS and OBD stories.</summary>
     public string DmLabel => Story.Protocol == DtcProtocol.J1939 ? Story.Memory : "";
@@ -167,6 +170,9 @@ public sealed record EcuIdentityCard(string Title, string Headline, IReadOnlyLis
 /// <summary>A flash / download session (RequestDownload to TransferExit) of the trace.</summary>
 public sealed record TransferSessionRow(UdsTransferSession Session)
 {
+    /// <summary>The name screen readers announce for the row.</summary>
+    public override string ToString() => $"{Direction} {Ecu} {StartText}";
+
     public string Ecu => Session.Ecu;
     public string Direction => Session.Direction == UdsTransferDirection.Download ? "Download" : "Upload";
     public string StartText => InsightText.Seconds(Session.StartTimestampNanoseconds);
@@ -220,6 +226,9 @@ public sealed record InsightFindingRow(
     string RuleId, string Title, VehicleEventSeverity Severity, string Ecu, string Message, long TimestampNanoseconds,
     IReadOnlyList<int> FrameIndices)
 {
+    /// <summary>The name screen readers announce for the row.</summary>
+    public override string ToString() => $"{SeverityText} {TimeText}";
+
     public string SeverityText => Severity.ToString();
     public string TimeText => InsightText.Seconds(TimestampNanoseconds);
     public int FirstFrameIndex => FrameIndices.Where(i => i >= 0).DefaultIfEmpty(-1).Min();
@@ -236,6 +245,9 @@ public sealed record InsightFindingRow(
 /// <summary>One SecurityAccess seed/key attempt. Only the length of seed and key is shown, never their values.</summary>
 public sealed record SecurityAttemptRow(SecurityAttempt Attempt)
 {
+    /// <summary>The name screen readers announce for the row.</summary>
+    public override string ToString() => $"{Ecu} {LevelText} {SeedTimeText}";
+
     public const string NoSecretsText = "Seed and key values are never shown; only their lengths and the outcome are listed.";
 
     public string Ecu => Attempt.Ecu;
@@ -275,6 +287,9 @@ public sealed record SecurityAttemptRow(SecurityAttempt Attempt)
 /// <summary>One stretch of a state lane (session, security, communication, DTC setting) of an ECU.</summary>
 public sealed record StateLaneRow(EcuStateSegment Segment, long TraceEndNanoseconds)
 {
+    /// <summary>The name screen readers announce for the row.</summary>
+    public override string ToString() => $"{Ecu} {Lane} {State}";
+
     public string Ecu => Segment.Ecu;
 
     public string Lane => Segment.Lane switch

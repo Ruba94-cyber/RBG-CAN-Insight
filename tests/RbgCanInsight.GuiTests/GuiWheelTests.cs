@@ -17,7 +17,7 @@ public sealed class GuiWheelTests
     {
         SetProcessDPIAware(); // the pointer position must be in real pixels
         using var ui = new GuiSession();
-        ui.ResizeTo(1600, 1000);
+        ui.ResizeTo(1600, 1280);
         ui.Click("dashboard.openDemo");
         ui.AwaitStatus("Trace loaded:");
         ui.Navigate("nav.dataStudio");

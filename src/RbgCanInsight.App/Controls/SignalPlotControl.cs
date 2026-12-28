@@ -904,7 +904,7 @@ public sealed class SignalPlotControl : FrameworkElement
         var hintY = 4d;
         if (_hoverEvidence is null)
         {
-            dc.DrawText(SmallText("○ = source change (sampled) · hover: time, value, Δ, frame"),
+            dc.DrawText(SmallText(Localization.UiText.Get("○ = source change (sampled) · hover: time, value, Δ, frame")),
                 new Point(46, hintY));
             hintY += 16;
         }
@@ -1243,7 +1243,7 @@ public sealed class SignalPlotControl : FrameworkElement
 
         var x = TimestampToX(cursor, minTime, timeRange);
         dc.DrawLine(_traceCursorPen, new Point(x, 0), new Point(x, ActualHeight));
-        var label = SmallText($"◄ trace {cursor / 1_000_000_000d:F4} s");
+        var label = SmallText($"◄ {Localization.UiText.Get("trace")} {cursor / 1_000_000_000d:F4} s");
         var labelX = x + 4 + label.Width > ActualWidth ? x - label.Width - 4 : x + 4;
         dc.DrawText(label, new Point(labelX, ActualHeight * 0.5));
     }

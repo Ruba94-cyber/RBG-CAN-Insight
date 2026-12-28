@@ -11,7 +11,7 @@
     Sorting is deliberately disabled: both hosts refresh this grid every playback tick, and a
     sortable column would reorder rows out from under the operator while replaying.
   -->
-  <DataGrid common:GridEmptyState.Text="{l:T 'No decoded signals to show'}" AutomationProperties.Name="Signal rows table" ItemsSource="{Binding SignalRows, ElementName=Root}"
+  <DataGrid common:GridEmptyState.Text="{l:T 'No decoded signals to show'}" AutomationProperties.Name="{l:T 'Signal rows table'}" ItemsSource="{Binding SignalRows, ElementName=Root}"
             IsReadOnly="True"
             CanUserSortColumns="False"
             HeadersVisibility="Column"
@@ -39,16 +39,16 @@
           <DataTemplate>
             <StackPanel Orientation="Horizontal">
               <Button Content="⚡" ToolTip="{l:T 'Quick Plot: open this exact recorded CAN signal in a standalone chart'}"
-                      AutomationProperties.Name="Quick plot this signal"
+                      AutomationProperties.Name="{l:T 'Quick plot this signal'}"
                       AutomationProperties.AutomationId="traceSignal.quickPlot"
                       Click="OnOpenSignalDetailClick" Padding="8,2" Margin="0,0,4,0" />
               <Button Content="＋" ToolTip="{l:T 'Add only this exact recorded signal to the main chart without changing pages or removing other curves'}"
-                      AutomationProperties.Name="Add this exact signal to the main plot without navigating"
+                      AutomationProperties.Name="{l:T 'Add this exact signal to the main plot without navigating'}"
                       AutomationProperties.AutomationId="traceSignal.addToMain"
                       Command="{Binding DataContext.QuickPlotTraceSignalCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                       CommandParameter="{Binding}" Padding="8,2" Margin="0,0,4,0" />
               <Button Content="★" ToolTip="{l:T 'Pin this signal in the watch list'}"
-                      AutomationProperties.Name="Pin this signal in the watch list"
+                      AutomationProperties.Name="{l:T 'Pin this signal in the watch list'}"
                       Command="{Binding DataContext.WatchTraceSignalCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                       CommandParameter="{Binding}" Padding="8,2" Margin="0,0,4,0" />
             </StackPanel>
@@ -67,7 +67,7 @@
         <DataGridTextColumn.ElementStyle>
           <Style TargetType="TextBlock">
             <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-            <Setter Property="ToolTip" Value="{Binding Meaning}" />
+            <Setter Property="ToolTip" Value="{Binding Meaning, Converter={StaticResource SummaryText}}" />
           </Style>
         </DataGridTextColumn.ElementStyle>
       </DataGridTextColumn>

@@ -48,7 +48,7 @@
                          Background="{DynamicResource SurfaceRaisedBrush}"
                          BorderThickness="0"
                          AutomationProperties.AutomationId="tour.progress"
-                         AutomationProperties.Name="Interactive guide progress" />
+                         AutomationProperties.Name="{l:T 'Interactive guide progress'}" />
           </StackPanel>
 
           <!-- Bundled synthetic demo card -->
@@ -96,7 +96,7 @@
                       Padding="10,5"
                       HorizontalAlignment="Stretch"
                       AutomationProperties.AutomationId="tour.loadDemo"
-                      AutomationProperties.Name="Load demo files into workspace without closing this guide"
+                      AutomationProperties.Name="{l:T 'Load demo files into workspace without closing this guide'}"
                       ToolTip="{l:T 'Load demo.asc, demo.dbc and demo.cdd into RBG CAN Insight while keeping this guide open'}"
                       Click="OnLoadDemoTourClick" />
             </StackPanel>
@@ -115,7 +115,7 @@
                    ScrollViewer.VerticalScrollBarVisibility="Auto"
                    SelectionChanged="OnChapterSelectionChanged"
                    AutomationProperties.AutomationId="tour.chapters"
-                   AutomationProperties.Name="Interactive guide chapters">
+                   AutomationProperties.Name="{l:T 'Interactive guide chapters'}">
             <ListBox.ItemContainerStyle>
               <Style TargetType="ListBoxItem">
                 <Setter Property="Padding" Value="7,6" />
@@ -254,7 +254,7 @@
                       Padding="14,7"
                       VerticalAlignment="Center"
                       AutomationProperties.AutomationId="tour.tryStep"
-                      AutomationProperties.Name="Try this step in RBG CAN Insight"
+                      AutomationProperties.Name="{l:T 'Try this step in RBG CAN Insight'}"
                       ToolTip="{l:T 'Load the bundled demo if needed and jump the workspace behind this guide to this chapter'}"
                       Click="OnTryStepClick" />
               <TextBlock x:Name="ActionFeedbackText"
@@ -304,7 +304,7 @@
                   Margin="0,0,8,0"
                   Style="{StaticResource SubtleButton}"
                   AutomationProperties.AutomationId="welcome.skip"
-                  AutomationProperties.Name="Skip interactive guide"
+                  AutomationProperties.Name="{l:T 'Skip interactive guide'}"
                   Click="OnSkipClick"
                   ToolTip="{l:T 'Close this guide (Esc). Reopen anytime with F1 or Interactive guide.'}" />
           <Button x:Name="OpenFileButton"
@@ -312,13 +312,13 @@
                   MinWidth="118"
                   Margin="0,0,8,0"
                   AutomationProperties.AutomationId="welcome.openFile"
-                  AutomationProperties.Name="Open my trace file"
+                  AutomationProperties.Name="{l:T 'Open my trace file'}"
                   Click="OnOpenFileClick" />
           <Button x:Name="OpenDemoButton"
                   Content="{l:T 'Open demo'}"
                   MinWidth="104"
                   AutomationProperties.AutomationId="welcome.openDemo"
-                  AutomationProperties.Name="Close guide and open demo"
+                  AutomationProperties.Name="{l:T 'Close guide and open demo'}"
                   ToolTip="{l:T 'Close this guide and load demo.asc, demo.dbc and demo.cdd'}"
                   Click="OnOpenDemoClick" />
         </StackPanel>
@@ -329,7 +329,7 @@
                   MinWidth="92"
                   Margin="0,0,8,0"
                   AutomationProperties.AutomationId="tour.back"
-                  AutomationProperties.Name="Previous chapter"
+                  AutomationProperties.Name="{l:T 'Previous chapter'}"
                   ToolTip="{l:T 'Previous chapter (Alt+Left or PageUp)'}"
                   Click="OnBackClick" />
           <Button x:Name="NextButton"
@@ -337,7 +337,7 @@
                   MinWidth="104"
                   Style="{StaticResource AccentButton}"
                   AutomationProperties.AutomationId="tour.next"
-                  AutomationProperties.Name="Next chapter"
+                  AutomationProperties.Name="{l:T 'Next chapter'}"
                   ToolTip="{l:T 'Next chapter (Alt+Right or PageDown)'}"
                   Click="OnNextClick" />
         </StackPanel>

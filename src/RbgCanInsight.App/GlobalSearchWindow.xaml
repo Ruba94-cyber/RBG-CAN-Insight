@@ -30,7 +30,7 @@
         <TextBox Grid.Column="0" x:Name="QueryBox" AutomationProperties.AutomationId="globalSearch.query"
                  FontSize="18" Padding="10,10"
                  common:PlaceholderService.Text="{l:T 'Search signals, CAN IDs, DBCs, DIDs…'}"
-                 AutomationProperties.Name="Search across loaded CAN and diagnostic evidence"
+                 AutomationProperties.Name="{l:T 'Search across loaded CAN and diagnostic evidence'}"
                  Text="{Binding Query, UpdateSourceTrigger=PropertyChanged}"
                  PreviewKeyDown="OnQueryPreviewKeyDown" />
         <Button Grid.Column="1" Content="{l:T 'Clear'}" Margin="8,0,0,0" Padding="9,4"
@@ -44,9 +44,9 @@
       <TextBlock DockPanel.Dock="Top" Margin="2,8,0,8" Style="{StaticResource MutedText}" FontSize="11.5"
                  Text="{l:T 'Type to search recorded signals, CAN IDs, DBCs and DIDs · Click Open or use ↑↓ + Enter · Esc closes'}" />
       <TextBlock DockPanel.Dock="Bottom" Margin="2,8,0,0" Style="{StaticResource MutedText}" FontSize="11"
-                 Text="{Binding Results.Count, StringFormat='{}{0} result(s)'}" />
+                 Text="{Binding Results.Count, StringFormat={l:T 'Results: {0}'}}" />
       <Grid>
-        <ListBox AutomationProperties.Name="Results list" x:Name="ResultsList" AutomationProperties.AutomationId="globalSearch.results"
+        <ListBox AutomationProperties.Name="{l:T 'Results list'}" x:Name="ResultsList" AutomationProperties.AutomationId="globalSearch.results"
                  ItemsSource="{Binding Results}" SelectedIndex="{Binding SelectedIndex}"
                  BorderThickness="0" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                  MouseDoubleClick="OnResultDoubleClick">
@@ -70,7 +70,7 @@
                 <Button Grid.Column="1" Content="{l:T 'Open'}" Margin="10,0,0,0" VerticalAlignment="Center"
                         Style="{StaticResource SubtleButton}" Click="OnResultOpenClick"
                         AutomationProperties.AutomationId="globalSearch.openResult"
-                        AutomationProperties.Name="Open this exact search result"
+                        AutomationProperties.Name="{l:T 'Open this exact search result'}"
                         ToolTip="{l:T 'Go to the recorded source and corresponding workspace'}" />
               </Grid>
             </DataTemplate>

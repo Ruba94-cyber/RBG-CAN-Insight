@@ -306,6 +306,7 @@
     <Setter Property="EnableRowVirtualization" Value="True" />
     <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling" />
     <Setter Property="RowHeight" Value="26" />
+    <Setter Property="common:KeepSelectedRow.Enabled" Value="True" />
   </Style>
 
   <!-- Row headers are never used in this app. Collapsing them explicitly (not just via

@@ -20,19 +20,19 @@
                     <Button Content="{l:T 'Add to chart'}" Style="{StaticResource AccentButton}" Margin="0,0,6,0"
                             Command="{Binding PlotSelectedDbcSignalCommand}" IsEnabled="{Binding DbcInspector.HasSelection}"
                             ToolTip="{l:T 'Plot this exact DBC signal, scoped by database and selected physical CAN channel; no ambiguous automatic channel guessing'}"
-                            AutomationProperties.Name="Plot selected DBC signal" />
+                            AutomationProperties.Name="{l:T 'Plot selected DBC signal'}" />
                     <Button Content="{l:T 'Quick Plot ↗'}" Margin="0,0,6,0" Click="OnQuickPlotClick"
                             IsEnabled="{Binding DbcInspector.HasSelection}"
                             AutomationProperties.AutomationId="dbc.quickPlot"
                             ToolTip="{l:T 'Open an independent signal graph for the selected DBC signal and CAN channel, without changing the main chart'}"
-                            AutomationProperties.Name="Quick plot selected DBC signal" />
+                            AutomationProperties.Name="{l:T 'Quick plot selected DBC signal'}" />
                     <Button Content="{l:T 'Related DIDs'}" Command="{Binding ShowRelatedDidsCommand}" Margin="0,0,6,0"
                             IsEnabled="{Binding DbcInspector.HasSelection}"
                             ToolTip="{l:T 'Show recorded UDS-to-CAN correlations that involve this exact DBC signal'}"
-                            AutomationProperties.Name="Show diagnostic DIDs correlated with the selected DBC signal" AutomationProperties.AutomationId="dbc.relatedDids" />
+                            AutomationProperties.Name="{l:T 'Show diagnostic DIDs correlated with the selected DBC signal'}" AutomationProperties.AutomationId="dbc.relatedDids" />
                     <Button Content="{l:T 'Source frame'}" Command="{Binding OpenSelectedDbcSignalFrameCommand}"
                             ToolTip="{l:T 'Jump to the actual raw frame used for the selected observed DBC value'}"
-                            AutomationProperties.Name="Show source CAN frame for selected DBC signal" />
+                            AutomationProperties.Name="{l:T 'Show source CAN frame for selected DBC signal'}" />
                   </StackPanel>
                   <TextBlock Text="{Binding DbcInspector.Header, Converter={StaticResource SummaryText}}" Style="{StaticResource SectionTitle}"
                              FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center"
@@ -40,8 +40,8 @@
                 </DockPanel>
                 <TextBlock Grid.Row="1" Text="{Binding DbcInspector.SourceText, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}"
                            FontSize="11" TextTrimming="CharacterEllipsis" Margin="0,0,0,5"
-                           ToolTip="{Binding DbcInspector.SourceText}"/>
-                <TabControl AutomationProperties.Name="DBC inspector sections" Grid.Row="2">
+                           ToolTip="{Binding DbcInspector.SourceText, Converter={StaticResource SummaryText}}"/>
+                <TabControl AutomationProperties.Name="{l:T 'DBC inspector sections'}" Grid.Row="2">
                   <TabItem Header="{l:T 'Bit layout'}" AutomationProperties.AutomationId="dbc.bitLayoutTab">
                     <Grid Margin="4">
                       <Grid.RowDefinitions>
@@ -55,7 +55,7 @@
                                  Style="{StaticResource MutedText}" FontSize="10.5"
                                  TextWrapping="Wrap" Margin="0,0,0,5"/>
                       <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto"
-                                    AutomationProperties.Name="DBC message payload bit map">
+                                    AutomationProperties.Name="{l:T 'DBC message payload bit map'}">
                         <ItemsControl ItemsSource="{Binding DbcInspector.BitRows}">
                           <ItemsControl.ItemTemplate>
                             <DataTemplate>
@@ -69,7 +69,7 @@
                                   <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                       <Border Width="49" Height="28" CornerRadius="3" BorderThickness="1"
-                                              Margin="1" ToolTip="{Binding Tooltip}">
+                                              Margin="1" ToolTip="{Binding Tooltip, Converter={StaticResource SummaryText}}">
                                         <Border.Style>
                                           <Style TargetType="Border">
                                             <Setter Property="Background" Value="{DynamicResource SurfaceInputBrush}"/>
@@ -118,8 +118,8 @@
                         <TextBlock Text="{Binding DbcInspector.CodedRangeText, Converter={StaticResource SummaryText}}" FontFamily="Consolas"
                                    TextWrapping="Wrap" Margin="0,0,0,5"/>
                         <TextBlock Text="{Binding DbcInspector.FormulaText, Converter={StaticResource SummaryText}}" FontFamily="Consolas" Margin="0,0,0,5"/>
-                        <TextBlock Text="{Binding DbcInspector.RangeText, StringFormat='Physical limits declared in DBC: {0}'}" Margin="0,0,0,5"/>
-                        <TextBlock Text="{Binding DbcInspector.MultiplexText, StringFormat='Multiplexing: {0}'}" Margin="0,0,0,5"/>
+                        <TextBlock Text="{Binding DbcInspector.RangeText, StringFormat={l:T 'Physical limits declared in DBC: {0}'}}" Margin="0,0,0,5"/>
+                        <TextBlock Text="{Binding DbcInspector.MultiplexText, StringFormat={l:T 'Multiplexing: {0}'}}" Margin="0,0,0,5"/>
                         <TextBlock Text="{Binding DbcInspector.CommentText}" Style="{StaticResource MutedText}"
                                    TextWrapping="Wrap" Margin="0,0,0,5"/>
                         <TextBlock Text="{Binding DbcInspector.WarningsText, Converter={StaticResource SummaryText}}" Foreground="{DynamicResource WarningBrush}"
@@ -131,7 +131,7 @@
                     <DockPanel Margin="6">
                       <TextBlock DockPanel.Dock="Top" Text="{Binding DbcInspector.EnumerationSummary, Converter={StaticResource SummaryText}}"
                                  Style="{StaticResource MutedText}" TextWrapping="Wrap" Margin="0,0,0,6"/>
-                      <DataGrid common:GridEmptyState.Text="{l:T 'No named values for the selected signal'}" AutomationProperties.Name="DBC inspector named values table" ItemsSource="{Binding DbcInspector.NamedValues}" IsReadOnly="True"
+                      <DataGrid common:GridEmptyState.Text="{l:T 'No named values for the selected signal'}" AutomationProperties.Name="{l:T 'DBC inspector named values table'}" ItemsSource="{Binding DbcInspector.NamedValues}" IsReadOnly="True"
                                 AutoGenerateColumns="False" CanUserSortColumns="True"
                                 EnableRowVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling">
                         <DataGrid.Columns>
@@ -151,7 +151,7 @@
                                   Margin="8,0,0,0" AutomationProperties.AutomationId="dbc.valueExplorerAnalyze"/>
                           <ComboBox ItemsSource="{Binding DbcValues.ChannelChoices}"
                                     SelectedItem="{Binding DbcValues.SelectedChoice}" DisplayMemberPath="Display"
-                                    MinWidth="220" AutomationProperties.Name="Physical CAN channel for exact raw-code analysis"
+                                    MinWidth="220" AutomationProperties.Name="{l:T 'Physical CAN channel for exact raw-code analysis'}"
                                     AutomationProperties.AutomationId="dbc.valueExplorerChannel"/>
                         </DockPanel>
                       <ScrollViewer DockPanel.Dock="Top" MaxHeight="130" VerticalScrollBarVisibility="Auto"
@@ -184,7 +184,7 @@
                                 AutoGenerateColumns="False" IsReadOnly="True"
                                 CanUserSortColumns="True" EnableRowVirtualization="True"
                                 AutomationProperties.AutomationId="dbc.valueExplorerGrid"
-                                AutomationProperties.Name="Exact observed raw CAN code histogram and declared meaning">
+                                AutomationProperties.Name="{l:T 'Exact observed raw CAN code histogram and declared meaning'}">
                         <DataGrid.Columns>
                           <DataGridTextColumn Header="{l:T 'Raw (exact)'}" Binding="{Binding ExactRaw}" Width="130"/>
                           <DataGridTextColumn Header="{l:T 'Raw HEX'}" Binding="{Binding HexRaw}" Width="145"/>
@@ -204,7 +204,7 @@
                       <DataGrid common:GridEmptyState.Text="{l:T 'No DBC attributes for the selection'}" ItemsSource="{Binding DbcInspector.SourceAttributes}" IsReadOnly="True"
                                 AutoGenerateColumns="False" CanUserSortColumns="True"
                                 EnableRowVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling"
-                                AutomationProperties.Name="Original message and signal DBC attributes">
+                                AutomationProperties.Name="{l:T 'Original message and signal DBC attributes'}">
                         <DataGrid.Columns>
                           <DataGridTextColumn Header="{l:T 'Scope'}" Binding="{Binding Scope, Converter={StaticResource SummaryText}}" Width="85"/>
                           <DataGridTextColumn Header="{l:T 'DBC attribute'}" Binding="{Binding Name}" Width="180"/>
@@ -228,7 +228,7 @@
                                  Text="{l:T 'Select a DBC and run the check. Each finding carries a rule ID (DBC-001 ...) with a severity.'}"/>
                       <DataGrid common:GridEmptyState.Text="{l:T 'No consistency findings - select a DBC and run the check'}" x:Name="ConsistencyGrid" IsReadOnly="True" AutoGenerateColumns="False" CanUserSortColumns="True"
                                 EnableRowVirtualization="True" VirtualizingPanel.VirtualizationMode="Recycling"
-                                AutomationProperties.Name="DBC consistency check findings">
+                                AutomationProperties.Name="{l:T 'DBC consistency check findings'}">
                         <DataGrid.Columns>
                           <DataGridTextColumn Header="{l:T 'Severity'}" Binding="{Binding Severity, Converter={StaticResource SummaryText}}" Width="75"/>
                           <DataGridTextColumn Header="{l:T 'Rule'}" Binding="{Binding Rule.Id}" Width="70"/>
@@ -253,10 +253,10 @@
                       <TextBlock DockPanel.Dock="Top" x:Name="NodesSummary" TextWrapping="Wrap" Margin="0,0,0,6"
                                  Style="{StaticResource MutedText}"
                                  Text="{l:T 'Select a DBC and read it. Tx/Rx comes from the database declaration, not from observed traffic.'}"/>
-                      <TabControl AutomationProperties.Name="DBC inspector node tabs">
+                      <TabControl AutomationProperties.Name="{l:T 'DBC inspector node tabs'}">
                         <TabItem Header="{l:T 'Nodes (Tx / Rx)'}">
                           <DataGrid common:GridEmptyState.Text="{l:T 'No nodes - select a DBC and read it'}" x:Name="NodesGrid" IsReadOnly="True" AutoGenerateColumns="False" CanUserSortColumns="True"
-                                    AutomationProperties.Name="DBC nodes with transmitted and received messages">
+                                    AutomationProperties.Name="{l:T 'DBC nodes with transmitted and received messages'}">
                             <DataGrid.Columns>
                               <DataGridTextColumn Header="{l:T 'Node'}" Binding="{Binding Name}" Width="160"/>
                               <DataGridTextColumn Header="{l:T 'Tx messages'}" Binding="{Binding TxText}" Width="*"/>
@@ -267,7 +267,7 @@
                         </TabItem>
                         <TabItem Header="{l:T 'Attribute definitions'}">
                           <DataGrid common:GridEmptyState.Text="{l:T 'No attribute definitions to show'}" x:Name="AttrDefGrid" IsReadOnly="True" AutoGenerateColumns="False" CanUserSortColumns="True"
-                                    AutomationProperties.Name="Typed DBC attribute definitions">
+                                    AutomationProperties.Name="{l:T 'Typed DBC attribute definitions'}">
                             <DataGrid.Columns>
                               <DataGridTextColumn Header="{l:T 'Attribute'}" Binding="{Binding Name}" Width="200"/>
                               <DataGridTextColumn Header="{l:T 'Object'}" Binding="{Binding Scope, Converter={StaticResource SummaryText}}" Width="90"/>
@@ -279,7 +279,7 @@
                         </TabItem>
                         <TabItem Header="{l:T 'Attribute values'}">
                           <DataGrid common:GridEmptyState.Text="{l:T 'No attribute values to show'}" x:Name="AttrValueGrid" IsReadOnly="True" AutoGenerateColumns="False" CanUserSortColumns="True"
-                                    AutomationProperties.Name="DBC attribute values">
+                                    AutomationProperties.Name="{l:T 'DBC attribute values'}">
                             <DataGrid.Columns>
                               <DataGridTextColumn Header="{l:T 'Attribute'}" Binding="{Binding Name}" Width="180"/>
                               <DataGridTextColumn Header="{l:T 'Object'}" Binding="{Binding Scope, Converter={StaticResource SummaryText}}" Width="90"/>
@@ -294,7 +294,7 @@
                   </TabItem>
                   <TabItem Header="{l:T 'Edit DBC (working copy)'}" AutomationProperties.AutomationId="dbc.editorTab">
                     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
-                                  Margin="8" AutomationProperties.Name="Non-destructive DBC signal editor">
+                                  Margin="8" AutomationProperties.Name="{l:T 'Non-destructive DBC signal editor'}">
                       <StackPanel>
                         <TextBlock Text="{Binding DbcEditor.SelectedSummary, Converter={StaticResource SummaryText}}" FontWeight="SemiBold"
                                    TextWrapping="Wrap" Margin="0,0,0,5"/>
@@ -304,47 +304,47 @@
                           <StackPanel Margin="0,0,10,5">
                             <TextBlock Text="{l:T 'Start bit'}" Style="{StaticResource MutedText}"/>
                             <TextBox Text="{Binding DbcEditor.StartBitText, UpdateSourceTrigger=PropertyChanged}"
-                                     IsEnabled="{Binding DbcEditor.CanEdit}" AutomationProperties.Name="Signal start bit"/>
+                                     IsEnabled="{Binding DbcEditor.CanEdit}" AutomationProperties.Name="{l:T 'Signal start bit'}"/>
                           </StackPanel>
                           <StackPanel Margin="0,0,10,5">
                             <TextBlock Text="{l:T 'Bit length'}" Style="{StaticResource MutedText}"/>
                             <TextBox Text="{Binding DbcEditor.BitLengthText, UpdateSourceTrigger=PropertyChanged}"
-                                     IsEnabled="{Binding DbcEditor.CanEdit}" AutomationProperties.Name="Signal length in bits"/>
+                                     IsEnabled="{Binding DbcEditor.CanEdit}" AutomationProperties.Name="{l:T 'Signal length in bits'}"/>
                           </StackPanel>
                           <StackPanel Margin="0,0,10,5">
                             <TextBlock Text="{l:T 'Byte order'}" Style="{StaticResource MutedText}"/>
                             <ComboBox ItemsSource="{Binding DbcEditor.ByteOrderChoices}"
                                       SelectedIndex="{Binding DbcEditor.ByteOrderIndex}"
-                                      IsEnabled="{Binding DbcEditor.CanEdit}" AutomationProperties.Name="Signal byte order"/>
+                                      IsEnabled="{Binding DbcEditor.CanEdit}" AutomationProperties.Name="{l:T 'Signal byte order'}"/>
                           </StackPanel>
                           <StackPanel Margin="0,0,10,5">
                             <TextBlock Text="{l:T 'Scale factor'}" Style="{StaticResource MutedText}"/>
                             <TextBox Text="{Binding DbcEditor.FactorText, UpdateSourceTrigger=PropertyChanged}"
-                                     IsEnabled="{Binding DbcEditor.CanEdit}" AutomationProperties.Name="Signal factor" AutomationProperties.AutomationId="dbc.editorFactor"/>
+                                     IsEnabled="{Binding DbcEditor.CanEdit}" AutomationProperties.Name="{l:T 'Signal factor'}" AutomationProperties.AutomationId="dbc.editorFactor"/>
                           </StackPanel>
                           <StackPanel Margin="0,0,10,5">
                             <TextBlock Text="Offset" Style="{StaticResource MutedText}"/>
                             <TextBox Text="{Binding DbcEditor.OffsetText, UpdateSourceTrigger=PropertyChanged}"
-                                     IsEnabled="{Binding DbcEditor.CanEdit}" AutomationProperties.Name="Signal offset"/>
+                                     IsEnabled="{Binding DbcEditor.CanEdit}" AutomationProperties.Name="{l:T 'Signal offset'}"/>
                           </StackPanel>
                           <StackPanel Margin="0,0,10,5">
                             <TextBlock Text="{l:T 'Physical unit'}" Style="{StaticResource MutedText}"/>
                             <TextBox Text="{Binding DbcEditor.UnitText, UpdateSourceTrigger=PropertyChanged}"
-                                     IsEnabled="{Binding DbcEditor.CanEdit}" AutomationProperties.Name="Signal unit" AutomationProperties.AutomationId="dbc.editorUnit"/>
+                                     IsEnabled="{Binding DbcEditor.CanEdit}" AutomationProperties.Name="{l:T 'Signal unit'}" AutomationProperties.AutomationId="dbc.editorUnit"/>
                           </StackPanel>
                           <StackPanel Margin="0,0,10,5">
                             <TextBlock Text="{l:T 'Physical min'}" Style="{StaticResource MutedText}"/>
                             <TextBox Text="{Binding DbcEditor.MinimumText, UpdateSourceTrigger=PropertyChanged}"
-                                     IsEnabled="{Binding DbcEditor.CanEdit}" AutomationProperties.Name="Signal minimum"/>
+                                     IsEnabled="{Binding DbcEditor.CanEdit}" AutomationProperties.Name="{l:T 'Signal minimum'}"/>
                           </StackPanel>
                           <StackPanel Margin="0,0,10,5">
                             <TextBlock Text="{l:T 'Physical max'}" Style="{StaticResource MutedText}"/>
                             <TextBox Text="{Binding DbcEditor.MaximumText, UpdateSourceTrigger=PropertyChanged}"
-                                     IsEnabled="{Binding DbcEditor.CanEdit}" AutomationProperties.Name="Signal maximum"/>
+                                     IsEnabled="{Binding DbcEditor.CanEdit}" AutomationProperties.Name="{l:T 'Signal maximum'}"/>
                           </StackPanel>
                           <StackPanel Margin="0,12,10,5">
                             <CheckBox Content="{l:T 'Signed'}" IsChecked="{Binding DbcEditor.IsSigned}"
-                                      IsEnabled="{Binding DbcEditor.CanEdit}" AutomationProperties.Name="Signed signal encoding"/>
+                                      IsEnabled="{Binding DbcEditor.CanEdit}" AutomationProperties.Name="{l:T 'Signed signal encoding'}"/>
                           </StackPanel>
                         </UniformGrid>
                         <TextBlock Text="{Binding DbcEditor.PreviewText, Converter={StaticResource SummaryText}}" TextWrapping="Wrap"
@@ -352,17 +352,17 @@
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                           <Button Content="{l:T 'Stage edit'}" Command="{Binding DbcEditor.StageCommand}"
                                   IsEnabled="{Binding DbcEditor.CanEdit}" Margin="0,0,7,0"
-                                  Style="{StaticResource AccentButton}" AutomationProperties.Name="Stage DBC signal edit" AutomationProperties.AutomationId="dbc.stageEdit"/>
+                                  Style="{StaticResource AccentButton}" AutomationProperties.Name="{l:T 'Stage DBC signal edit'}" AutomationProperties.AutomationId="dbc.stageEdit"/>
                           <Button Content="{l:T 'Revert signal'}" Command="{Binding DbcEditor.RevertSignalCommand}"
                                   IsEnabled="{Binding DbcEditor.CanEdit}" Margin="0,0,7,0"/>
                           <Button Content="{l:T 'Undo'}" Command="{Binding DbcEditor.UndoCommand}"
 IsEnabled="{Binding DbcEditor.CanUndo}" Margin="0,0,7,0"
-AutomationProperties.Name="Undo staged DBC edit"
+AutomationProperties.Name="{l:T 'Undo staged DBC edit'}"
 AutomationProperties.AutomationId="dbc.undo"
 ToolTip="{l:T 'Undo the most recent staged signal or VAL_ change; source and active decoder stay unchanged'}"/>
 <Button Content="{l:T 'Redo'}" Command="{Binding DbcEditor.RedoCommand}"
 IsEnabled="{Binding DbcEditor.CanRedo}" Margin="0,0,7,0"
-AutomationProperties.Name="Redo staged DBC edit"
+AutomationProperties.Name="{l:T 'Redo staged DBC edit'}"
 AutomationProperties.AutomationId="dbc.redo"
 ToolTip="{l:T 'Restore the most recently undone staged signal or VAL_ change'}"/>
 <Button Content="{l:T 'Discard all'}" AutomationProperties.AutomationId="dbc.discard" Command="{Binding DbcEditor.DiscardAllCommand}"
@@ -370,7 +370,7 @@ ToolTip="{l:T 'Restore the most recently undone staged signal or VAL_ change'}"/
                           <Button Content="{l:T 'Save DBC copy…'}" Command="{Binding DbcEditor.SaveAsCommand}"
                                   IsEnabled="{Binding DbcEditor.CanSave}"
                                   ToolTip="{l:T 'Validates and creates a new DBC; original and existing target files cannot be overwritten'}"
-                                  AutomationProperties.Name="Save staged DBC edits as a new DBC" AutomationProperties.AutomationId="dbc.saveCopy"/>
+                                  AutomationProperties.Name="{l:T 'Save staged DBC edits as a new DBC'}" AutomationProperties.AutomationId="dbc.saveCopy"/>
                         </StackPanel>
                         <TextBlock Text="{l:T 'Raw value meanings (VAL_) — source definitions, not observed trace values'}"
                                    FontWeight="SemiBold" Margin="0,8,0,4"/>
@@ -382,7 +382,7 @@ ToolTip="{l:T 'Restore the most recently undone staged signal or VAL_ change'}"/
                                   IsReadOnly="False" IsEnabled="{Binding DbcEditor.CanEdit}"
                                   AutoGenerateColumns="False" CanUserAddRows="False" CanUserDeleteRows="False"
                                   CanUserSortColumns="False" Height="140" RowHeight="26" Margin="0,0,0,6"
-                                  AutomationProperties.Name="Edit symbolic DBC raw value meanings">
+                                  AutomationProperties.Name="{l:T 'Edit symbolic DBC raw value meanings'}">
                           <DataGrid.Columns>
                             <DataGridTextColumn Header="{l:T 'Raw (dec / hex)'}"
                               Binding="{Binding RawCode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
@@ -395,15 +395,15 @@ ToolTip="{l:T 'Restore the most recently undone staged signal or VAL_ change'}"/
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                           <Button Content="{l:T 'Add code'}" Command="{Binding DbcEditor.AddNamedValueCommand}"
                                   IsEnabled="{Binding DbcEditor.CanEdit}" Margin="0,0,7,0"
-                                  AutomationProperties.Name="Add raw value code" AutomationProperties.AutomationId="dbc.addValue"/>
+                                  AutomationProperties.Name="{l:T 'Add raw value code'}" AutomationProperties.AutomationId="dbc.addValue"/>
                           <Button Content="{l:T 'Remove selected code'}"
                                   Command="{Binding DbcEditor.RemoveNamedValueCommand}"
                                   IsEnabled="{Binding DbcEditor.CanEdit}" Margin="0,0,7,0"
-                                  AutomationProperties.Name="Remove selected value code"/>
+                                  AutomationProperties.Name="{l:T 'Remove selected value code'}"/>
                           <Button Content="{l:T 'Stage VAL_ values'}" Command="{Binding DbcEditor.StageNamedValuesCommand}"
                                   IsEnabled="{Binding DbcEditor.CanEdit}"
                                   ToolTip="{l:T 'Validate decimal/hex codes and meanings in the working copy without changing the original DBC'}"
-                                  AutomationProperties.Name="Stage symbolic raw value meanings" AutomationProperties.AutomationId="dbc.stageValues"/>
+                                  AutomationProperties.Name="{l:T 'Stage symbolic raw value meanings'}" AutomationProperties.AutomationId="dbc.stageValues"/>
                         </StackPanel>
                         <TextBlock Text="{Binding DbcEditor.StatusText, Converter={StaticResource SummaryText}}" TextWrapping="Wrap"
                                    Margin="0,0,0,8"/>
@@ -413,7 +413,7 @@ ToolTip="{l:T 'Restore the most recently undone staged signal or VAL_ change'}"/
                                   AutoGenerateColumns="False" CanUserSortColumns="True"
                                   MinHeight="95" MaxHeight="180"
                                   EnableRowVirtualization="True"
-                                  AutomationProperties.Name="Staged DBC signal changes before Save As">
+                                  AutomationProperties.Name="{l:T 'Staged DBC signal changes before Save As'}">
                           <DataGrid.Columns>
                             <DataGridTextColumn Header="ID" Binding="{Binding Identifier}" Width="100"/>
                             <DataGridTextColumn Header="{l:T 'Message'}" Binding="{Binding Message}" Width="120"/>
@@ -430,7 +430,7 @@ ToolTip="{l:T 'Restore the most recently undone staged signal or VAL_ change'}"/
                       <ComboBox ItemsSource="{Binding DbcInspector.ChannelChoices}"
                                 SelectedIndex="{Binding DbcInspector.SelectedChannelIndex}" MaxWidth="360"
                                 HorizontalAlignment="Left" Margin="0,4,0,10"
-                                AutomationProperties.Name="DBC signal observed CAN channel"/>
+                                AutomationProperties.Name="{l:T 'DBC signal observed CAN channel'}"/>
                       <TextBlock Text="{Binding DbcInspector.ExampleText, Converter={StaticResource SummaryText}}" TextWrapping="Wrap"
                                  FontFamily="Consolas" FontSize="11.5" Margin="0,0,0,8"/>
                       <TextBlock Text="{l:T 'The Bit layout tab also overlays the actual raw 0/1 bits from this source frame. Original bit positions remain defined by DBC; a disabled multiplex branch is never decoded as an observed signal.'}"

@@ -46,6 +46,49 @@ public sealed class GuiLayoutStabilityTests
     }
 
     [Fact]
+    public void PickingADbcMessageDoesNotMoveTheTables()
+    {
+        using var ui = new GuiSession();
+        ui.Click("dashboard.openDemo");
+        ui.AwaitStatus("Trace loaded:");
+        ui.Navigate("nav.dbc");
+        Thread.Sleep(1500);
+        var grid = ui.Visible("dbc.messagesGrid");
+        var before = ui.Visible("dbc.signalsGrid").BoundingRectangle;
+        var top = grid.BoundingRectangle;
+        var row = ui.Until(() => grid.FindAllChildren(c => c.ByControlType(ControlType.DataItem)).Skip(1).FirstOrDefault(), "a message row");
+        row.Patterns.SelectionItem.Pattern.Select();
+        Thread.Sleep(800);
+        Assert.Equal(top, grid.BoundingRectangle);
+        Assert.Equal(before, ui.Visible("dbc.signalsGrid").BoundingRectangle);
+    }
+
+    [Fact]
+    public void WorkingOutsideTheUnfoldedNextStepsFoldsIt()
+    {
+        using var ui = new GuiSession(showNextSteps: true);
+        ui.Click("dashboard.openDemo");
+        ui.AwaitStatus("Trace loaded:");
+        ui.Navigate("nav.uds");
+        ui.Navigate("nav.trace");
+        bool Unfolded() => ui.Find("nextSteps.dismiss") is { } button && !button.IsOffscreen;
+        ui.Until(() => Unfolded() ? null : "folded", "card folded by the page choice");
+        ui.Click("nextSteps.toggle");
+        ui.Until(() => Unfolded() ? "open" : null, "card unfolds");
+        ui.Visible("trace.grid").Focus();
+        ui.PressKey(0x28); // Down arrow in the table
+        ui.Until(() => Unfolded() ? null : "folded", "card folds");
+    }
+
+    [Fact]
+    public void ControlNamesFollowTheItalianInterface()
+    {
+        using var ui = new GuiSession(languageIndex: 1);
+        ui.Navigate("nav.dbc");
+        Assert.Equal("Cerca nel catalogo DBC", ui.Visible("dbc.search").Name);
+    }
+
+    [Fact]
     public void EscClosesASecondaryWindow_ButNotTheMainWindow()
     {
         using var ui = new GuiSession();
@@ -79,6 +122,7 @@ public sealed class GuiLayoutStabilityTests
         ui.Until(() => Shows("DID visti nella traccia aperta") ? "ok" : null, "catalogue status in Italian");
         ui.Navigate("nav.events");
         ui.Click("insight.tab.dtc");
-        ui.Until(() => Shows("UDS 0x012300 su ECU 0") ? "ok" : null, "DTC story header in Italian");
+        ui.Until(() => Shows("UDS 0x012300 su ECU 0") ? "ok" : null, "DTC story header in Italian",
+            timeoutDetail: () => ui.Visible("dtc.detailText").Name);
     }
 }

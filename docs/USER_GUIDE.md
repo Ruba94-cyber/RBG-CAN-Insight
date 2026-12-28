@@ -67,7 +67,7 @@ After a trace has been opened, a small **Next steps** card opens at the lower ri
 - **Check N bus error frames** when the recording contains error frames (opens the Trace filtered to error frames).
 - **Explore the Trace view** as a fallback, and **Export for AI** to create a document you can ask an AI assistant about.
 
-The card is an overlay: showing or hiding it never moves what is underneath. It folds to its title when you open another page; click the title to unfold it. **Hide** removes it until you open another file; **Don't show again** turns it off for good (the choice is stored in the app settings). **Show next steps** in the utilities panel brings it back at any time.
+The card is an overlay: showing or hiding it never moves what is underneath. It folds to its title when you open another page, or click, scroll or type elsewhere; click the title to unfold it. **Hide** removes it until you open another file; **Don't show again** turns it off for good (the choice is stored in the app settings). **Show next steps** in the utilities panel brings it back at any time.
 
 ## 1. Load a Trace
 

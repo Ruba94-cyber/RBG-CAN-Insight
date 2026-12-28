@@ -980,10 +980,14 @@ public sealed partial class MainViewModel
         OnPropertyChanged(nameof(SelectedDbcMessage));
     }
 
+    // The picked signal, remembered while a filter hides it.
+    private (string, string, string, string) _keptDbcSignal;
+
     private void RebuildDbcSignalRows()
     {
         var previouslySelected = _selectedDbcSignal is { } item
-            ? (item.Database, item.Identifier, item.Message, item.Signal) : default;
+            ? (item.Database, item.Identifier, item.Message, item.Signal) : _keptDbcSignal;
+        _keptDbcSignal = previouslySelected;
         DbcSignals.Clear();
         // Exact database / 11-29-bit CAN identity / signal. An observed sample
         // never makes a DBC definition on a different physical bus proven.

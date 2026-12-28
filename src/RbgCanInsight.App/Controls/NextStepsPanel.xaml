@@ -3,7 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:common="clr-namespace:RbgCanInsight.App.Common"
              xmlns:l="clr-namespace:RbgCanInsight.App.Localization"
-             AutomationProperties.AutomationId="nextSteps.panel" AutomationProperties.Name="Next steps">
+             AutomationProperties.AutomationId="nextSteps.panel" AutomationProperties.Name="{l:T 'Next steps'}">
   <UserControl.Resources>
     <common:BoolToVisibilityConverter x:Key="VisibleWhenTrue" />
     <common:BoolToVisibilityConverter x:Key="VisibleWhenFalse" Invert="True" />
@@ -46,7 +46,7 @@
                 Command="{Binding HideCommand}" AutomationProperties.AutomationId="nextSteps.hide"
                 ToolTip="{l:T 'Hide until you open another file'}" />
         <Button Command="{Binding ToggleCommand}" Style="{StaticResource SubtleButton}" HorizontalAlignment="Left" Padding="4,2" MinHeight="0"
-                AutomationProperties.AutomationId="nextSteps.toggle" AutomationProperties.Name="Show or collapse the next steps"
+                AutomationProperties.AutomationId="nextSteps.toggle" AutomationProperties.Name="{l:T 'Show or collapse the next steps'}"
                 ToolTip="{l:T 'Show or collapse the suggestions'}">
           <StackPanel Orientation="Horizontal">
             <TextBlock Text="▾" Margin="0,0,6,0" VerticalAlignment="Center" Visibility="{Binding IsCollapsed, Converter={StaticResource VisibleWhenFalse}}" />

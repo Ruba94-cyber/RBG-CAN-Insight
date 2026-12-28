@@ -43,7 +43,7 @@
               VirtualizingPanel.VirtualizationMode="Recycling"
               FontSize="12.5"
               AutomationProperties.AutomationId="catalogCheck.grid"
-              AutomationProperties.Name="Catalog consistency check findings">
+              AutomationProperties.Name="{l:T 'Catalog consistency check findings'}">
       <DataGrid.Columns>
         <DataGridTextColumn Header="{l:T 'Severity'}" Binding="{Binding Severity, Converter={StaticResource SummaryText}}" Width="75" />
         <DataGridTextColumn Header="{l:T 'Rule'}" Binding="{Binding Rule.Id}" Width="70" />

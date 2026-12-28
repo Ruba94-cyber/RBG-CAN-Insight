@@ -150,8 +150,9 @@ public sealed class DiagnosticInsightViewModel : ObservableObject
         RaiseEvents();
 
         _dtcStories = DtcStoryRow.Build(report.DtcStories, report.DriveCycles, report.Catalog);
-        _selectedDtcStory = _dtcStories.FirstOrDefault();
         OnPropertyChanged(nameof(DtcStories));
+        // After the rows: replacing them clears the grid's selection, which writes null back here.
+        _selectedDtcStory = _dtcStories.FirstOrDefault();
         _signalsAroundDtcCommand?.RaiseCanExecuteChanged();
         OnPropertyChanged(nameof(SelectedDtcStory));
         // The first story is selected here, not by the grid: its detail and buttons have to be told.
@@ -163,7 +164,6 @@ public sealed class DiagnosticInsightViewModel : ObservableObject
         RebuildIdentity();
 
         _transfers = TransferSessionRow.Build(report.Transfers);
-        _selectedTransfer = _transfers.FirstOrDefault();
         _transferFindings = InsightFindingRow.FromTransfer(report.Transfers);
         _securityAttempts = SecurityAttemptRow.Build(report.Security, report.Catalog);
         _securityFindings = InsightFindingRow.FromSecurity(report.Security);
@@ -182,6 +182,9 @@ public sealed class DiagnosticInsightViewModel : ObservableObject
                  })
             OnPropertyChanged(name);
 
+        // After the rows are listed, for the same reason as the DTC stories above.
+        _selectedTransfer = _transfers.FirstOrDefault();
+        OnPropertyChanged(nameof(SelectedTransfer));
         OnPropertyChanged(nameof(SelectedTransferDetail));
         _openTransferFrameCommand?.RaiseCanExecuteChanged();
 

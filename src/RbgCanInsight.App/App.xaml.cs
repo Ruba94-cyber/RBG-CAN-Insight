@@ -21,6 +21,7 @@ public partial class App : Application
         ThemeManager.Apply(AppSettingsStore.LoadThemeIndex());
         Common.WheelForwarding.Register();
         Common.EscapeClosesWindows.Register();
+        Common.FitWindowsToScreen.Register();
         base.OnStartup(e);
         DispatcherUnhandledException += (_, args) =>
         {

@@ -26,7 +26,7 @@
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
           <Button Content="{l:T 'Open frame in Trace'}" Command="{Binding OpenFrameCommand}" Margin="0,0,8,0"
-                  AutomationProperties.Name="Open the first proving frame in the Trace view"
+                  AutomationProperties.Name="{l:T 'Open the first proving frame in the Trace view'}"
                   AutomationProperties.AutomationId="specTrace.openFrame" />
           <Button Content="{l:T 'Refresh'}" Command="{Binding RefreshCommand}" Margin="0,0,8,0"
                   AutomationProperties.AutomationId="specTrace.refresh" />
@@ -45,7 +45,7 @@
               MouseDoubleClick="OnRowDoubleClick"
               FontSize="12.5"
               AutomationProperties.AutomationId="specTrace.grid"
-              AutomationProperties.Name="Declared versus observed diagnostic findings">
+              AutomationProperties.Name="{l:T 'Declared versus observed diagnostic findings'}">
       <DataGrid.Columns>
         <DataGridTextColumn Header="{l:T 'Finding'}" Binding="{Binding KindText, Converter={StaticResource SummaryText}}" Width="210" />
         <DataGridTextColumn Header="{l:T 'Identifier'}" Binding="{Binding Identifier}" Width="170" />

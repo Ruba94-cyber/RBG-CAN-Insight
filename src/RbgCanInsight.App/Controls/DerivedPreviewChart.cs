@@ -36,7 +36,7 @@ public sealed class DerivedPreviewChart : FrameworkElement
 
         if (series is null || series.Count == 0)
         {
-            dc.DrawText(Label("Press Preview to compute the derived signal."), new Point(10, 10));
+            dc.DrawText(Label(Localization.UiText.Get("Press Preview to compute the derived signal.")), new Point(10, 10));
             return;
         }
 

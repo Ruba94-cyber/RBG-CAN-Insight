@@ -24,15 +24,15 @@
           <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
             <TextBlock Text="{l:T 'Signal'}" VerticalAlignment="Center" Margin="0,0,8,0" />
             <ComboBox ItemsSource="{Binding Signals}" SelectedItem="{Binding SelectedSignal}" DisplayMemberPath="Display"
-                      MinWidth="320" AutomationProperties.AutomationId="overlay.signal" AutomationProperties.Name="Signal to overlay" />
+                      MinWidth="320" AutomationProperties.AutomationId="overlay.signal" AutomationProperties.Name="{l:T 'Signal to overlay'}" />
             <TextBlock Text="{l:T 'Tolerance'}" VerticalAlignment="Center" Margin="16,0,8,0" />
             <TextBox Text="{Binding ToleranceText, UpdateSourceTrigger=LostFocus}" Width="80"
-                     AutomationProperties.AutomationId="overlay.tolerance" AutomationProperties.Name="Value tolerance" />
+                     AutomationProperties.AutomationId="overlay.tolerance" AutomationProperties.Name="{l:T 'Value tolerance'}" />
           </StackPanel>
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
           <Button Content="{l:T 'Open frame in Trace'}" Command="{Binding OpenFrameCommand}" Margin="0,0,8,0"
-                  AutomationProperties.Name="Open the selected loaded-trace frame in the Trace view"
+                  AutomationProperties.Name="{l:T 'Open the selected loaded-trace frame in the Trace view'}"
                   AutomationProperties.AutomationId="overlay.openFrame" />
           <Button Content="{l:T 'Close'}" Click="OnCloseClick" AutomationProperties.AutomationId="overlay.close" />
         </StackPanel>
@@ -46,13 +46,13 @@
 
     <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Padding="8" Height="240" Margin="0,0,0,10">
       <controls:SignalOverlayPlotControl Result="{Binding Result}" AutomationProperties.AutomationId="overlay.plot"
-                                         AutomationProperties.Name="Reference and loaded trace signal plot" />
+                                         AutomationProperties.Name="{l:T 'Reference and loaded trace signal plot'}" />
     </Border>
 
     <DataGrid common:GridEmptyState.Text="{l:T 'No differences to show'}" ItemsSource="{Binding Differences}" SelectedItem="{Binding SelectedRow}"
               IsReadOnly="True" AutoGenerateColumns="False" CanUserSortColumns="True" SelectionMode="Single"
               MouseDoubleClick="OnRowDoubleClick" FontSize="12.5"
-              AutomationProperties.AutomationId="overlay.grid" AutomationProperties.Name="Largest differences">
+              AutomationProperties.AutomationId="overlay.grid" AutomationProperties.Name="{l:T 'Largest differences'}">
       <DataGrid.Columns>
         <DataGridTextColumn Header="{l:T 'Time [s]'}" Binding="{Binding TimeText}" Width="120" />
         <DataGridTextColumn Header="{l:T 'Reference'}" Binding="{Binding ReferenceText}" Width="140" />

@@ -10,7 +10,7 @@
         Background="{DynamicResource BackgroundBrush}"
         Icon="Assets/RbgCanInsight.png"
         AutomationProperties.AutomationId="derived.window"
-        AutomationProperties.Name="Derived signals">
+        AutomationProperties.Name="{l:T 'Derived signals'}">
   <Window.Resources>
     <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
   </Window.Resources>
@@ -23,12 +23,12 @@
         <TextBlock Text="{l:T 'Expression'}" FontWeight="SemiBold" Margin="0,10,0,4" />
         <TextBox Text="{Binding Expression, UpdateSourceTrigger=PropertyChanged}" FontFamily="Consolas" FontSize="14"
                  AutomationProperties.AutomationId="derived.expression"
-                 AutomationProperties.Name="Derived signal expression" />
+                 AutomationProperties.Name="{l:T 'Derived signal expression'}" />
         <TextBlock Text="{Binding ErrorText, Converter={StaticResource SummaryText}}" Foreground="{DynamicResource ErrorBrush}" TextWrapping="Wrap" Margin="0,4,0,0"
                    Visibility="{Binding HasError, Converter={StaticResource BoolToVisibility}}"
                    AutomationProperties.AutomationId="derived.error"
                    AutomationProperties.LiveSetting="Polite" />
-        <TextBlock Text="{Binding CheatSheetText}" Style="{StaticResource MutedText}" FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0"
+        <TextBlock Text="{Binding CheatSheetText, Converter={StaticResource SummaryText}}" Style="{StaticResource MutedText}" FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0"
                    AutomationProperties.AutomationId="derived.cheatsheet" />
         <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
           <TextBlock Text="{l:T 'Examples:'}" Style="{StaticResource MutedText}" VerticalAlignment="Center" Margin="0,0,8,0" />
@@ -42,7 +42,7 @@
                         Command="{Binding DataContext.ExampleCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                         CommandParameter="{Binding}"
                         AutomationProperties.AutomationId="{Binding StringFormat=derived.example.{0}}"
-                        AutomationProperties.Name="{Binding StringFormat=Use example expression {0}}" />
+                        AutomationProperties.Name="{Binding StringFormat={l:T 'Use example expression {0}'}}" />
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
@@ -56,7 +56,7 @@
         <TextBlock Text="{l:T 'Type in a box to search by message, signal, channel or DBC name.'}"
                    Style="{StaticResource MutedText}" FontSize="11" Margin="0,0,0,6" />
         <ItemsControl ItemsSource="{Binding Variables}" MaxHeight="150"
-                      AutomationProperties.AutomationId="derived.variables" AutomationProperties.Name="Expression variables">
+                      AutomationProperties.AutomationId="derived.variables" AutomationProperties.Name="{l:T 'Expression variables'}">
           <ItemsControl.ItemTemplate>
             <DataTemplate>
               <Grid Margin="0,2">
@@ -70,7 +70,7 @@
                           SelectedItem="{Binding Selected, Mode=TwoWay}"
                           Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
                           AutomationProperties.AutomationId="{Binding AutomationId}"
-                          AutomationProperties.Name="{Binding AutomationName}" />
+                          AutomationProperties.Name="{Binding AutomationName, Converter={StaticResource SummaryText}}" />
               </Grid>
             </DataTemplate>
           </ItemsControl.ItemTemplate>
@@ -82,19 +82,19 @@
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
         <Button Content="{l:T 'Add to main chart'}" Click="OnAddToMainChart" Margin="0,0,8,0" Padding="10,4"
                 AutomationProperties.AutomationId="derived.addToChart"
-                AutomationProperties.Name="Add the derived signal to the main chart (computed, not recorded)" />
+                AutomationProperties.Name="{l:T 'Add the derived signal to the main chart (computed, not recorded)'}" />
         <Button Content="{l:T 'Open in Quick Plot'}" Click="OnOpenQuickPlot" Margin="0,0,8,0" Padding="10,4"
                 AutomationProperties.AutomationId="derived.quickplot"
-                AutomationProperties.Name="Open the derived signal in Quick Plot (not recorded)" />
+                AutomationProperties.Name="{l:T 'Open the derived signal in Quick Plot (not recorded)'}" />
         <Button Content="{l:T 'Export CSV…'}" Click="OnExportCsv" Margin="0,0,8,0" Padding="10,4"
                 AutomationProperties.AutomationId="derived.export"
-                AutomationProperties.Name="Export the derived signal as CSV" />
+                AutomationProperties.Name="{l:T 'Export the derived signal as CSV'}" />
         <Button Content="{l:T 'Close'}" Click="OnCloseClick" Padding="10,4"
-                AutomationProperties.AutomationId="derived.close" AutomationProperties.Name="Close the derived signals window" />
+                AutomationProperties.AutomationId="derived.close" AutomationProperties.Name="{l:T 'Close the derived signals window'}" />
       </StackPanel>
       <Button Content="{l:T 'Preview'}" Command="{Binding PreviewCommand}" Style="{StaticResource AccentButton}" HorizontalAlignment="Left"
               Padding="14,4" Margin="0,0,12,0"
-              AutomationProperties.AutomationId="derived.preview" AutomationProperties.Name="Preview the derived signal" />
+              AutomationProperties.AutomationId="derived.preview" AutomationProperties.Name="{l:T 'Preview the derived signal'}" />
       <TextBlock Text="{Binding StatusText, Converter={StaticResource SummaryText}}" VerticalAlignment="Center" TextWrapping="Wrap" Style="{StaticResource MutedText}"
                  AutomationProperties.AutomationId="derived.status" AutomationProperties.LiveSetting="Polite" />
     </DockPanel>
@@ -105,7 +105,7 @@
     <Border Style="{StaticResource Card}" Padding="8">
       <controls:DerivedPreviewChart Series="{Binding Result}" MinHeight="180"
                                     AutomationProperties.AutomationId="derived.chart"
-                                    AutomationProperties.Name="Derived signal preview chart" />
+                                    AutomationProperties.Name="{l:T 'Derived signal preview chart'}" />
     </Border>
   </DockPanel>
 </Window>
